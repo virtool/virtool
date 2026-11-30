@@ -18,7 +18,7 @@
 	},
 	"devDependencies": {
 		"@virtool/tsconfig": "workspace:*",
-		"prettier": "^3.9.10",
-		"vitest": "^5.1.0"
+		"prettier": "^3.10.1",
+		"vitest": "^5.1.2"
 	}
 }
