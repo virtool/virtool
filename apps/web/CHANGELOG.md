@@ -1,3 +1,12 @@
+## 42.67.2 (2026-11-30)
+
+### Maintenance
+
+#### Update auth dependencies ([#4244](https://github.com/virtool/virtool/pull/4244))
+
+- Bump `@better-auth/passkey` from 1.7.18 to 1.7.29.
+- Bump `better-auth` from 1.7.18 to 1.7.29.
+
 ## 42.67.1 (2026-11-17)
 
 ### Fixes
