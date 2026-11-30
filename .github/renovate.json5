@@ -4,7 +4,10 @@
 	enabledManagers: ["npm", "github-actions", "dockerfile"],
 	semanticCommits: "disabled",
 	timezone: "UTC",
-	schedule: ["* 0-3 * * 1"],
+	// Scheduled workflows run hours late, so each window is a full day.
+	schedule: ["* * * * 1"],
+	// One run in the window must open every scheduled pull request.
+	prHourlyLimit: 0,
 	// A range that already allows the new version would otherwise change
 	// only the lockfile, and the change file would then release every image.
 	// Security fixes need the same setting, because they default to a
@@ -80,7 +83,7 @@
 		{
 			matchManagers: ["github-actions"],
 			groupName: "GitHub Actions",
-			schedule: ["* 0-3 1 * *"],
+			schedule: ["* * 1 * *"],
 		},
 		// Only the Node base image reaches published images; the other stages
 		// compile tools. The dev image moves with them so `vtd` environments
