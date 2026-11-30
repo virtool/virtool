@@ -11,8 +11,9 @@ name: Renovate
 # issues and workflows.
 on:
     schedule:
-        # Each schedule window in the config is four hours long, so a run
-        # every two hours reaches each one.
+        # GitHub delays and drops scheduled runs, so the actual interval is
+        # often 8 to 12 hours. Frequent runs make sure that at least one
+        # reaches each one-day schedule window in the config.
         - cron: "17 */2 * * *"
     workflow_dispatch:
 
