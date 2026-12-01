@@ -1,18 +1,18 @@
-import type { ConnectionCounts } from "@virtool/data/metrics/data";
-import { HTTP_REQUEST_DURATION_BUCKETS } from "@virtool/data/metrics/httpBuckets";
 import {
 	Counter,
 	collectDefaultMetrics,
 	Gauge,
 	Histogram,
 	Registry,
-} from "prom-client";
+} from "@prometheus-io/client";
+import type { ConnectionCounts } from "@virtool/data/metrics/data";
+import { HTTP_REQUEST_DURATION_BUCKETS } from "@virtool/data/metrics/httpBuckets";
 import { config } from "../config";
 
 /**
  * The process-wide Prometheus registry.
  *
- * Private rather than a re-export of prom-client's global default, so a test
+ * Private rather than a re-export of the client library's global default, so a test
  * can render it without picking up whatever another suite happened to register.
  */
 const registry = new Registry();
