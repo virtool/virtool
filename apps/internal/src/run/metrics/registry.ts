@@ -1,4 +1,11 @@
 import {
+	Counter,
+	collectDefaultMetrics,
+	Gauge,
+	Histogram,
+	Registry,
+} from "@prometheus-io/client";
+import {
 	type EmailAvailability,
 	emailTemplateTypes,
 	PeriodicTaskName,
@@ -10,13 +17,6 @@ import type {
 	PeriodicSpawnOutcome,
 	TaskQueueSnapshot,
 } from "@virtool/data/tasks/data";
-import {
-	Counter,
-	collectDefaultMetrics,
-	Gauge,
-	Histogram,
-	Registry,
-} from "prom-client";
 
 /**
  * The label an unrecognised `tasks.type` value is folded into.
