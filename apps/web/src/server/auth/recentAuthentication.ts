@@ -26,6 +26,10 @@ const CHALLENGE_MESSAGES = new Map([
 		"INVALID_CODE",
 		"The code is not correct. Enter the code your app shows now.",
 	],
+	[
+		"SECOND_FACTOR_REQUIRED",
+		"Use your authenticator app or a passkey to continue.",
+	],
 ]);
 
 async function checkChallengeResponse(response: Response): Promise<void> {
@@ -91,7 +95,11 @@ export const getRecentAuthenticationRemainingFn = createServerFn({
 		return getSessionFreshRemainingMs(session.createdAt);
 	});
 
-/** Return the non-secret step-up methods enrolled for the current account. */
+/**
+ * Return the step-up methods that the current account can use.
+ *
+ * The password is offered only to an account without TOTP or a passkey.
+ */
 export const getRecentAuthenticationMethodsFn = createServerFn({
 	method: "GET",
 })
@@ -115,7 +123,7 @@ export const getRecentAuthenticationMethodsFn = createServerFn({
 
 		return {
 			passkey,
-			password: passwordAccount.length === 1,
+			password: passwordAccount.length === 1 && !totp && !passkey,
 			totp,
 		};
 	});

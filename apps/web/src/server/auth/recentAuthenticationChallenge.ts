@@ -9,6 +9,7 @@ import { RECENT_AUTHENTICATION_PASSKEY_OPTIONS_PATH } from "@virtool/contracts";
 import {
 	getPasskeyCredentialIds,
 	getUserPasskey,
+	hasPasskey,
 	setPasskeyCounter,
 } from "@virtool/data/auth/passkeys";
 import {
@@ -132,6 +133,14 @@ function getUsedCodeKey(userId: number, code: string): string {
 	return getRateLimitKey("step-up", "code", String(userId), digest);
 }
 
+async function hasSecondFactor(db: Db, userId: number): Promise<boolean> {
+	const [totp, passkey] = await Promise.all([
+		hasVerifiedTotp(db, userId),
+		hasPasskey(db, userId),
+	]);
+	return totp || passkey;
+}
+
 function toTransports(value: string | null): AuthenticatorTransportFuture[] {
 	return (value?.split(",") ?? []).filter(
 		(transport): transport is AuthenticatorTransportFuture =>
@@ -147,8 +156,10 @@ function toTransports(value: string | null): AuthenticatorTransportFuture[] {
  * `/passkey/verify-authentication`. That endpoint signs in whoever holds the
  * passkey and does not check that it belongs to the user of this session.
  *
- * Recovery codes are not accepted. Every TOTP user also has a password, so a
- * recovery code would only spend a code kept for a lost authenticator.
+ * A user with TOTP or a passkey must use one of them, because a password alone
+ * would let a stolen session and a phished password through. Recovery codes
+ * are not accepted: a user who lost their authenticator signs in again with a
+ * recovery code, and the new session is fresh.
  *
  * Better Auth counts TOTP failures only at sign-in, so password and TOTP
  * attempts spend from a per-user budget here. An attempt spends before its
@@ -245,6 +256,18 @@ export function recentAuthenticationPlugin({
 						throw new APIError("BAD_REQUEST", {
 							code: "TOTP_NOT_ENABLED",
 							message: "TOTP is not enabled",
+						});
+					}
+
+					// Refused before the password check, so the response says nothing
+					// about the password.
+					if (
+						ctx.body.method === "password" &&
+						(await hasSecondFactor(db, userId))
+					) {
+						throw new APIError("BAD_REQUEST", {
+							code: "SECOND_FACTOR_REQUIRED",
+							message: "A second factor is required",
 						});
 					}
 

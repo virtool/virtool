@@ -766,7 +766,7 @@ describe("step-up session replacement", () => {
 					0,
 				);
 			}
-			expect(password).toHaveBeenCalledTimes(3);
+			expect(password).not.toHaveBeenCalled();
 			expect(totp).toHaveBeenCalledTimes(2);
 			expect(totp).toHaveBeenCalledWith({
 				headers: expect.any(Headers),
@@ -774,16 +774,56 @@ describe("step-up session replacement", () => {
 			});
 			await db.update(authRateLimits).set({ lastRequest: Date.now() - 61_000 });
 			const request = post("/virtool-session/challenge", {
-				method: "password",
-				password: LEGACY_PASSWORD,
+				method: "totp",
+				code: await getCurrentTotpCode(),
 			});
 			request.headers.set("cookie", cookie);
 			expect((await auth.handler(request)).status).toBe(200);
-			expect(password).toHaveBeenCalledTimes(4);
+			expect(totp).toHaveBeenCalledTimes(3);
 		} finally {
 			password.mockRestore();
 			totp.mockRestore();
 		}
+	});
+
+	it("refuses a password from a user with TOTP before it checks the password", async () => {
+		const { cookie } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		await db.update(authTwoFactors).set({ verified: true });
+		const password = vi.spyOn(auth.api, "verifyPassword");
+		try {
+			const request = post("/virtool-session/challenge", {
+				method: "password",
+				password: LEGACY_PASSWORD,
+			});
+			request.headers.set("cookie", cookie);
+			const response = await auth.handler(request);
+
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({
+				code: "SECOND_FACTOR_REQUIRED",
+			});
+			expect(password).not.toHaveBeenCalled();
+		} finally {
+			password.mockRestore();
+		}
+		expect(
+			await db
+				.select()
+				.from(authRateLimits)
+				.where(like(authRateLimits.key, "virtool:step-up:user:%")),
+		).toEqual([]);
+	});
+
+	it("accepts a password from a user without a second factor", async () => {
+		const { cookie } = await signInForReplacement();
+		const request = post("/virtool-session/challenge", {
+			method: "password",
+			password: LEGACY_PASSWORD,
+		});
+		request.headers.set("cookie", cookie);
+
+		expect((await auth.handler(request)).status).toBe(200);
 	});
 
 	it("shares the challenge budget across instances under concurrent requests", async () => {
@@ -852,21 +892,20 @@ describe("step-up session replacement", () => {
 		return auth.handler(request);
 	}
 
-	async function spendFailures(cookie: string, count: number): Promise<void> {
+	async function spendFailures(
+		cookie: string,
+		count: number,
+		body: unknown = { method: "password", password: "wrong-password" },
+	): Promise<void> {
 		for (let attempt = 0; attempt < count; attempt++) {
-			const response = await challenge(
-				cookie,
-				{ method: "password", password: "wrong-password" },
-				`198.51.100.${attempt}`,
-			);
-			expect(response.status).toBe(400);
+			const response = await challenge(cookie, body, `198.51.100.${attempt}`);
+			expect(response.status).toBeGreaterThanOrEqual(400);
+			expect(response.status).toBeLessThan(429);
 		}
 	}
 
-	it("locks password and TOTP challenges after failures from any address", async () => {
+	it("locks password challenges after failures from any address", async () => {
 		const { cookie } = await signInForReplacement();
-		await startTotpEnrollment(cookie);
-		await db.update(authTwoFactors).set({ verified: true });
 		await spendFailures(cookie, 10);
 
 		const password = await challenge(
@@ -876,13 +915,21 @@ describe("step-up session replacement", () => {
 		);
 		expect(password.status).toBe(429);
 		expect(await password.json()).toMatchObject({ code: "STEP_UP_LOCKED" });
+	});
+
+	it("locks TOTP challenges after failures from any address", async () => {
+		const { cookie } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		await db.update(authTwoFactors).set({ verified: true });
+		await spendFailures(cookie, 10, { method: "totp", code: "000000" });
 
 		const totp = await challenge(
 			cookie,
 			{ method: "totp", code: await getCurrentTotpCode() },
-			"203.0.113.2",
+			"203.0.113.1",
 		);
 		expect(totp.status).toBe(429);
+		expect(await totp.json()).toMatchObject({ code: "STEP_UP_LOCKED" });
 	});
 
 	it("releases the lock after the window", async () => {
@@ -952,7 +999,7 @@ describe("step-up session replacement", () => {
 		const body = { method: "totp", code: await getCurrentTotpCode() };
 		await challenge(cookie, body, "203.0.113.1");
 
-		await spendFailures(cookie, 9);
+		await spendFailures(cookie, 9, { method: "totp", code: "000000" });
 		expect((await challenge(cookie, body, "203.0.113.2")).status).toBe(401);
 
 		const locked = await challenge(cookie, body, "203.0.113.3");
