@@ -212,6 +212,26 @@ describe("write-renovate-change-file", () => {
 		);
 	});
 
+	test("writes a refresh entry for lockfile maintenance", () => {
+		fixture.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n# changed\n");
+		write([
+			upgrade("package.json", "", {
+				depType: "",
+				currentValue: "",
+				newValue: "",
+				updateType: "lockFileMaintenance",
+			}),
+		]);
+
+		const files = changeFiles();
+
+		assert.equal(files.length, 1);
+		assert.equal(
+			fixture.read(`.changeset/${files[0]}`),
+			content(["nuvs", "pathoscope", "virtool"], "Refresh the lockfile"),
+		);
+	});
+
 	test("deletes the change file of an earlier run first", () => {
 		fixture.checkout("renovate/deps");
 		fixture.write(

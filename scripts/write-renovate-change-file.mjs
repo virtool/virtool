@@ -144,8 +144,15 @@ function getBody(title, bumps) {
 // has details so that Knope lists it after the other changes. Without
 // `virtool`, every package gets the full list.
 function getFiles(root, data, dirs, packages) {
-	const title = `Update ${data.groupName || "dependencies"}`;
-	const bumps = getBumps(root, data, dirs);
+	// Lockfile maintenance regenerates the whole lockfile, so its upgrade names
+	// no dependency to list.
+	const isLockFileMaintenance = data.upgrades.some(
+		({ updateType }) => updateType === "lockFileMaintenance",
+	);
+	const title = isLockFileMaintenance
+		? "Refresh the lockfile"
+		: `Update ${data.groupName || "dependencies"}`;
+	const bumps = isLockFileMaintenance ? [] : getBumps(root, data, dirs);
 	const body = getBody(title, bumps);
 
 	if (bumps.length <= 1 || !packages.includes("virtool")) {
