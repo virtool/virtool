@@ -2,7 +2,7 @@
 virtool: patch
 ---
 
-Require your authenticator app or passkey to confirm your identity when you have one
+Require your authenticator app or passkey to confirm your identity
 
 Before some sensitive actions, Virtool asks you to confirm your identity. If you
 have an authenticator app or a passkey, Virtool no longer accepts your password
