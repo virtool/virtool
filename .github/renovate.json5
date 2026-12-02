@@ -23,6 +23,14 @@
 	statusCheckNames: {
 		artifactError: "Renovate / Artifacts",
 	},
+	// Regenerating the lockfile picks up transitive security fixes that a
+	// parent's range already allows. Renovate fixes only direct dependencies
+	// of a pnpm project, and its own default window is too short for the
+	// delayed scheduled runs.
+	lockFileMaintenance: {
+		enabled: true,
+		schedule: ["* * * * 1"],
+	},
 	osvVulnerabilityAlerts: true,
 	vulnerabilityAlerts: {
 		rangeStrategy: "bump",
@@ -112,7 +120,7 @@
 			matchManagers: ["npm", "dockerfile"],
 			postUpgradeTasks: {
 				commands: ["node scripts/write-renovate-change-file.mjs"],
-				dataFileTemplate: '{"branchName": "{{{branchName}}}", "baseBranch": "{{{baseBranch}}}", "groupName": "{{{groupName}}}", "upgrades": [{{#each upgrades}}{"depName": "{{{depName}}}", "depType": "{{{depType}}}", "packageFile": "{{{packageFile}}}", "currentValue": "{{{currentValue}}}", "newValue": "{{{newValue}}}", "currentDigest": "{{{currentDigest}}}", "newDigest": "{{{newDigest}}}"}{{#unless @last}},{{/unless}}{{/each}}]}',
+				dataFileTemplate: '{"branchName": "{{{branchName}}}", "baseBranch": "{{{baseBranch}}}", "groupName": "{{{groupName}}}", "upgrades": [{{#each upgrades}}{"depName": "{{{depName}}}", "depType": "{{{depType}}}", "packageFile": "{{{packageFile}}}", "currentValue": "{{{currentValue}}}", "newValue": "{{{newValue}}}", "currentDigest": "{{{currentDigest}}}", "newDigest": "{{{newDigest}}}", "updateType": "{{{updateType}}}"}{{#unless @last}},{{/unless}}{{/each}}]}',
 				fileFilters: [".changeset/**"],
 				executionMode: "branch",
 			},
