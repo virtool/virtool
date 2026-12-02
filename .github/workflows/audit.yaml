@@ -1,0 +1,92 @@
+name: Audit
+
+# Renovate opens security pull requests only for direct dependencies of a pnpm
+# project. This workflow fixes the advisories in transitive dependencies and
+# opens one pull request as the `virtool-renovator` GitHub App, so that CI
+# runs on it.
+on:
+    schedule:
+        # Runs between the Renovate runs.
+        - cron: "47 */2 * * *"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}
+    cancel-in-progress: false
+
+jobs:
+    fix:
+        name: Fix
+        runs-on: ubuntu-26.04
+        timeout-minutes: 20
+        env:
+            BRANCH: audit/fix
+        steps:
+            - name: Token
+              id: app-token
+              uses: actions/create-github-app-token@v3
+              with:
+                  client-id: ${{ vars.RENOVATOR_CLIENT_ID }}
+                  private-key: ${{ secrets.RENOVATOR_PRIVATE_KEY }}
+            - name: Checkout
+              uses: actions/checkout@v7
+              with:
+                  ref: main
+                  token: ${{ steps.app-token.outputs.token }}
+            - name: Setup
+              uses: ./.github/actions/setup
+            # `--fix=update` moves vulnerable packages inside their parents'
+            # ranges and changes only the lockfile. `pnpm audit` exits with an
+            # error while advisories remain, so whether the lockfile changed
+            # decides what happens next.
+            #
+            # The rest need an override, which a person writes, because
+            # `pnpm audit --fix` forces a new major version when the
+            # vulnerable range covers every release of the major in use.
+            - name: Fix
+              run: pnpm audit --fix=update || true
+            - name: Pull request
+              env:
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
+              run: |
+                  if git diff --quiet; then
+                      echo "No fixes to apply"
+                      exit 0
+                  fi
+
+                  git switch -C "$BRANCH"
+
+                  # The Renovate change-file script names every image for a
+                  # change that touches only the lockfile.
+                  data="$(mktemp)"
+                  printf '{"branchName": "%s", "baseBranch": "main", "groupName": "vulnerable dependencies", "upgrades": []}' "$BRANCH" > "$data"
+                  RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE="$data" node scripts/write-renovate-change-file.mjs
+
+                  # A force push with the same files would start CI again for
+                  # nothing.
+                  if git fetch --no-tags origin "$BRANCH" 2>/dev/null; then
+                      git add -A
+                      if git diff --cached --quiet FETCH_HEAD; then
+                          echo "The open pull request already has these fixes"
+                          exit 0
+                      fi
+                  fi
+
+                  bot="virtool-renovator[bot]"
+                  id="$(gh api "/users/$bot" --jq .id)"
+                  git config user.name "$bot"
+                  git config user.email "$id+$bot@users.noreply.github.com"
+                  git add -A
+                  git commit -m "Fix vulnerable dependencies"
+                  git push --force origin "$BRANCH"
+
+                  if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then
+                      gh pr create \
+                          --base main \
+                          --head "$BRANCH" \
+                          --title "Fix vulnerable dependencies" \
+                          --body "Fixes the advisories that \`pnpm audit\` reports in transitive dependencies, inside their parents' ranges."
+                  fi

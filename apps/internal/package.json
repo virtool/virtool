@@ -1,6 +1,6 @@
 {
 	"name": "@virtool/internal",
-	"version": "42.67.3",
+	"version": "42.67.4",
 	"private": true,
 	"type": "module",
 	"files": [

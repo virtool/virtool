@@ -81,9 +81,15 @@ scripts.
 
 Renovate runs in the **Renovate** workflow. It opens grouped pull requests for
 production and development dependencies each week, and for GitHub Actions each
-month. Each major update gets its own pull request. Node base image digests and
-security fixes can arrive at any time. The **Dependency Dashboard** issue lists
+month. Each major update gets its own pull request. It also refreshes the
+lockfile each week. Node base image digests and security fixes for direct
+dependencies can arrive at any time. The **Dependency Dashboard** issue lists
 pending and postponed updates.
+
+The **Audit** workflow runs every 2 hours. It fixes advisories in transitive
+dependencies inside their parents' ranges and opens or updates the **Fix
+vulnerable dependencies** pull request. Run it by hand to get a fix at once.
+An advisory that it cannot fix needs a pnpm override.
 
 Renovate does not change the pnpm overrides or Node versions. Change them by
 hand.
@@ -92,6 +98,7 @@ Renovate writes the change file in the same commit as each bump. A bump is a
 `maintenance` change, and it releases a patch of each Knope package that it
 affects. A bump that ships nothing gets no change file.
 
-Renovate opens pull requests as the `virtool-renovator` GitHub App. The
+Renovate and the **Audit** workflow open pull requests as the
+`virtool-renovator` GitHub App. The
 `RENOVATOR_CLIENT_ID` Actions variable and the `RENOVATOR_PRIVATE_KEY` secret
 identify it.
