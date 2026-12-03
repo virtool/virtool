@@ -10,14 +10,51 @@
  * The unauthenticated forms render before their policy query resolves, and the
  * settings row may not exist at all on a database nothing has booted against.
  * Both fall back to this, which is why `DEFAULT_SETTINGS` seeds it.
+ *
+ * NIST SP 800-63B asks for 15 characters when a password is the only factor,
+ * and two-factor authentication is optional by default.
  */
-export const DEFAULT_MINIMUM_PASSWORD_LENGTH = 8;
+export const DEFAULT_MINIMUM_PASSWORD_LENGTH = 15;
+
+/** The lowest minimum length an administrator can set. */
+export const MINIMUM_PASSWORD_LENGTH_FLOOR = 8;
+
+/**
+ * The highest minimum length an administrator can set.
+ *
+ * Every password of up to 64 characters must be acceptable, so a minimum above
+ * that would refuse passwords the policy promises to accept.
+ */
+export const MINIMUM_PASSWORD_LENGTH_CEILING = 64;
+
+/** The message shown when a password is in the common-password list. */
+export const COMMON_PASSWORD_MESSAGE =
+	"This password is too common. Choose a different one.";
+
+/**
+ * Raised when a password being set breaks the password policy. Its message can
+ * be shown to the user.
+ */
+export class PasswordPolicyError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "PasswordPolicyError";
+	}
+}
 
 /** Raised when a password being set is shorter than the configured minimum. */
-export class PasswordTooShortError extends Error {
+export class PasswordTooShortError extends PasswordPolicyError {
 	constructor(readonly minimum: number) {
 		super(formatMinimumPasswordLengthMessage(minimum));
 		this.name = "PasswordTooShortError";
+	}
+}
+
+/** Raised when a password being set is in the common-password list. */
+export class CommonPasswordError extends PasswordPolicyError {
+	constructor() {
+		super(COMMON_PASSWORD_MESSAGE);
+		this.name = "CommonPasswordError";
 	}
 }
 

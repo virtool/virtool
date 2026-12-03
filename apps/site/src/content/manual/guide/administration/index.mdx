@@ -71,12 +71,22 @@ If the banner is shown, users see the change.
 
 ## Security
 
-Use the **Security** page to make two-factor authentication necessary for all users. You
-must be a full administrator.
+Use the **Security** page to set the minimum password length and to make two-factor
+authentication necessary for all users. You must be a full administrator.
 
-By default, two-factor authentication is optional.
+### Set the minimum password length
+
+1. In the sidebar, click **Security**.
+2. Under **Minimum Password Length**, type a number from 8 to 64.
+3. Click **Save**.
+
+The default is 15. The minimum applies when a user next sets a password. Existing
+passwords continue to work. Virtool also refuses common passwords. You can't turn off
+this check. See [password rules](/docs/guide/sign-in#password-rules).
 
 ### Require two-factor authentication
+
+By default, two-factor authentication is optional. To make it necessary:
 
 1. Turn on two-factor authentication or add a passkey for your own account. See
    [your account](/docs/guide/account#two-factor-authentication).

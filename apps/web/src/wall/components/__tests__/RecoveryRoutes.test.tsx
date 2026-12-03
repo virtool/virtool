@@ -154,7 +154,10 @@ it("refuses mismatched passwords before consuming the recovery link", async () =
 
 	await renderWithRouter(<RecoveryWall />, "/recover");
 	await screen.findByRole("heading", { name: "Choose a new password" });
-	await userEvent.type(screen.getByLabelText("New password"), "a-new-password");
+	await userEvent.type(
+		screen.getByLabelText("New password"),
+		"a-new-password-phrase",
+	);
 	await userEvent.type(
 		screen.getByLabelText("Confirm new password"),
 		"another-password",
@@ -230,11 +233,11 @@ it.each([
 		await screen.findByRole("heading", { name: "Choose a new password" });
 		await userEvent.type(
 			screen.getByLabelText("New password"),
-			"a-new-password",
+			"a-new-password-phrase",
 		);
 		await userEvent.type(
 			screen.getByLabelText("Confirm new password"),
-			"a-new-password",
+			"a-new-password-phrase",
 		);
 		await userEvent.click(
 			screen.getByRole("button", { name: "Change password" }),

@@ -8,6 +8,8 @@
 import {
 	MAX_UPLOAD_SIZE,
 	type MfaPolicy,
+	MINIMUM_PASSWORD_LENGTH_CEILING,
+	MINIMUM_PASSWORD_LENGTH_FLOOR,
 	type SampleGroup,
 } from "@virtool/contracts";
 import { sql } from "drizzle-orm";
@@ -65,6 +67,10 @@ export const settings = pgTable(
 		check(
 			"ck_settings_max_upload_size",
 			sql`${table.maxUploadSize} > 0 AND ${table.maxUploadSize} <= ${sql.raw(String(MAX_UPLOAD_SIZE))}`,
+		),
+		check(
+			"ck_settings_minimum_password_length",
+			sql`${table.minimumPasswordLength} >= ${sql.raw(String(MINIMUM_PASSWORD_LENGTH_FLOOR))} AND ${table.minimumPasswordLength} <= ${sql.raw(String(MINIMUM_PASSWORD_LENGTH_CEILING))}`,
 		),
 		check(
 			"ck_settings_sample_group",

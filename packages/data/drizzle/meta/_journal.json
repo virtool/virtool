@@ -372,6 +372,13 @@
       "when": 1794354356528,
       "tag": "0052_consolidate_username",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796340635181,
+      "tag": "0053_raise_minimum_password_length",
+      "breakpoints": true
     }
   ]
 }

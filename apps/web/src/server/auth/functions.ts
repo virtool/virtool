@@ -7,7 +7,7 @@ import {
 	INVALID_EMAIL_MESSAGE,
 	isValidEmail,
 	normalizeEmail,
-	PasswordTooShortError,
+	PasswordPolicyError,
 } from "@virtool/contracts";
 import { upgradePasswordHash } from "@virtool/data/auth/credential";
 import {
@@ -62,7 +62,7 @@ import { UnauthorizedError } from "./middleware";
 import { authenticated, open, setupOnly } from "./policy";
 import { safeRedirect } from "./redirect";
 import { resolveRestrictedSetup } from "./restricted";
-import { checkConfiguredPasswordLength } from "./service";
+import { checkConfiguredPassword } from "./service";
 import {
 	createReplacementSession,
 	signInUsername,
@@ -136,7 +136,7 @@ function rethrowAsHttp(err: unknown): never {
 			429,
 		);
 	}
-	if (err instanceof PasswordTooShortError) {
+	if (err instanceof PasswordPolicyError) {
 		throw new ClientError(err.message, 400);
 	}
 	if (err instanceof FirstUserExistsError) {
@@ -274,7 +274,7 @@ export const createFirstUserFn = createServerFn({ method: "POST" })
 		if (!isValidEmail(email)) {
 			throw new ClientError(INVALID_EMAIL_MESSAGE, 400);
 		}
-		await checkConfiguredPasswordLength(db, data.password).catch(rethrowAsHttp);
+		await checkConfiguredPassword(db, data.password).catch(rethrowAsHttp);
 
 		try {
 			const result = await createFirstUser(db, {
@@ -316,7 +316,7 @@ export const acceptAccountSetupFn = createServerFn({ method: "POST" })
 	.handler(async ({ data }) => {
 		checkUsername(data.username);
 		checkReservedUsername(data.username);
-		await checkConfiguredPasswordLength(db, data.password).catch(rethrowAsHttp);
+		await checkConfiguredPassword(db, data.password).catch(rethrowAsHttp);
 
 		try {
 			const completed = await completeAccountSetup(db, {

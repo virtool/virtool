@@ -6,7 +6,7 @@ import {
 	isValidEmail,
 	normalizeEmail,
 	PATHOSCOPE_COLUMNS,
-	PasswordTooShortError,
+	PasswordPolicyError,
 	REFERENCE_EXPORT_FASTA_HEADERS,
 	REFERENCE_EXPORT_TABLE_FORMATS,
 	SORT_DIRECTIONS,
@@ -57,7 +57,7 @@ import {
 	authenticated,
 	recentlyAuthenticated,
 } from "../auth/policy";
-import { checkConfiguredPasswordLength } from "../auth/service";
+import { checkConfiguredPassword } from "../auth/service";
 import { createReplacementSession } from "../auth/sessionActions";
 import { checkReservedUsername, checkUsername } from "../auth/username";
 import { getReleaseDate } from "../changelog/release";
@@ -125,7 +125,7 @@ const accountSettingsSchema = z
 	})
 	.partial();
 
-// Password length is enforced by checkConfiguredPasswordLength in the handlers
+// The password policy is enforced by checkConfiguredPassword in the handlers
 // below, not here — see that function for why the validator is the wrong place
 // for it.
 const createUserSchema = z.object({
@@ -147,7 +147,7 @@ const accountUsernameSchema = z.object({
 	username: z.string().trim().min(1),
 });
 
-// Password length is enforced by checkConfiguredPasswordLength in the handler,
+// The password policy is enforced by checkConfiguredPassword in the handler,
 // not here. `oldPassword` carries no length rule at all: it authenticates the
 // password the user already has, and if the minimum were raised, checking it
 // here would lock a user with a shorter existing password out of the very form
@@ -162,7 +162,7 @@ const setAdministratorRoleSchema = userIdSchema.extend({
 });
 
 function rethrowAsHttp(err: unknown): never {
-	if (err instanceof PasswordTooShortError) {
+	if (err instanceof PasswordPolicyError) {
 		throw new ClientError(err.message, 400);
 	}
 	if (err instanceof InvalidPasswordError) {
@@ -468,7 +468,7 @@ export const changePasswordFn = createServerFn({ method: "POST" })
 	.validator(changePasswordSchema)
 	.handler(async ({ context, data }) => {
 		try {
-			await checkConfiguredPasswordLength(db, data.password);
+			await checkConfiguredPassword(db, data.password);
 
 			const account = await changePassword(db, {
 				userId: context.principal.userId,

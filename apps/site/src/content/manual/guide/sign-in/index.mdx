@@ -36,8 +36,7 @@ underscores (`_`), and periods (`.`). You can type it in any case. Virtool keeps
 lowercase, and shows it in lowercase. You can't use the username `virtool` or a username
 that another account uses.
 
-By default, your password must contain at least 8 characters. An administrator can set a
-different minimum.
+Your password must follow the [password rules](#password-rules).
 
 When you click **Create account**, Virtool signs you in. Then it does one of these
 actions:
@@ -55,6 +54,19 @@ If the link expired, was replaced, or was used, the page shows **Invitation
 unavailable**. Ask an administrator to
 [reissue the invitation](/docs/guide/users#reissue-an-invitation). Use the new link. The
 old link does not work again.
+
+### Password rules
+
+These rules apply each time you set a password:
+
+- By default, a password must contain at least 15 characters. An administrator can set a
+  minimum from 8 to 64 characters.
+- Virtool refuses a common password. It shows the message **This password is too common.
+  Choose a different one.**
+- You can use all characters, including spaces. A long phrase of words is a good
+  password.
+
+A password that you set before a rule changed continues to work.
 
 ## Sign in
 
@@ -211,7 +223,8 @@ If you do not get an email, ask an administrator to
 4. Click **Change password**.
 
 The link works one time. A link that Virtool sends by email expires 7 hours after
-Virtool creates it. Your new password must be different from your current password.
+Virtool creates it. Your new password must be different from your current password and
+must follow the [password rules](#password-rules).
 
 When your password changes, Virtool signs out all your browsers. Your other recovery and
 verification links stop working. If email delivery is set up, Virtool sends an email

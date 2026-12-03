@@ -1,10 +1,9 @@
 import { parseArgs } from "node:util";
+import { normalizeEmail, normalizeUsername } from "@virtool/contracts";
 import {
 	type AccountCredentials,
 	checkAccountCredentials,
-	normalizeEmail,
-	normalizeUsername,
-} from "@virtool/contracts";
+} from "@virtool/contracts/accountCredentials";
 import { createKeyring } from "@virtool/data/crypto/keyring";
 import { createDb, type Db } from "@virtool/data/db/pg";
 import { users } from "@virtool/data/db/schema/users";

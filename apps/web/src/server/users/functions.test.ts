@@ -1,4 +1,9 @@
-import { CLIENT_ERROR_NAME } from "@virtool/contracts";
+import {
+	CLIENT_ERROR_NAME,
+	COMMON_PASSWORD_MESSAGE,
+	DEFAULT_MINIMUM_PASSWORD_LENGTH,
+	formatMinimumPasswordLengthMessage,
+} from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import {
 	authAccounts,
@@ -243,7 +248,9 @@ describe("changePassword", () => {
 			}),
 		).rejects.toMatchObject({
 			name: CLIENT_ERROR_NAME,
-			message: "Password must have at least 8 characters.",
+			message: formatMinimumPasswordLengthMessage(
+				DEFAULT_MINIMUM_PASSWORD_LENGTH,
+			),
 			status: 400,
 		});
 
@@ -254,6 +261,21 @@ describe("changePassword", () => {
 				(await readUser(userId))?.password as Buffer,
 			),
 		).toBe(true);
+	});
+
+	it("responds with 400 for a common password", async () => {
+		await signIn();
+
+		await expect(
+			call("changePasswordFn", {
+				oldPassword: "old_password_123",
+				password: "1qaz2wsx3edc4rfv",
+			}),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: COMMON_PASSWORD_MESSAGE,
+			status: 400,
+		});
 	});
 });
 

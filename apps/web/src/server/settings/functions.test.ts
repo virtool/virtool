@@ -295,6 +295,26 @@ describe("updateSettings", () => {
 		).rejects.toThrow();
 	});
 
+	it.each([7, 65])(
+		"rejects a minimum password length of %i",
+		async (minimumPasswordLength) => {
+			await signIn(db, getRequest, { administratorRole: "settings" });
+			await expect(
+				call("updateSettingsFn", { minimumPasswordLength }),
+			).rejects.toThrow();
+		},
+	);
+
+	it.each([8, 64])(
+		"accepts a minimum password length of %i",
+		async (minimumPasswordLength) => {
+			await signIn(db, getRequest, { administratorRole: "settings" });
+			await expect(
+				call("updateSettingsFn", { minimumPasswordLength }),
+			).resolves.toMatchObject({ minimumPasswordLength });
+		},
+	);
+
 	it("rejects an empty patch", async () => {
 		await signIn(db, getRequest, { administratorRole: "settings" });
 		await expect(call("updateSettingsFn", {})).rejects.toThrow();
