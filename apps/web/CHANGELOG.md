@@ -1,3 +1,21 @@
+## 42.67.6 (2026-12-03)
+
+### Fixes
+
+#### Send all server function calls as POST ([#4262](https://github.com/virtool/virtool/pull/4262))
+
+The web app now sends every server function call as a POST request with a JSON
+body. Web application firewalls no longer block page loads as SQL injection
+because of JSON in the query string. Open browser tabs from an earlier version
+must reload after the upgrade.
+
+#### Write list filters in page addresses without JSON ([#4260](https://github.com/virtool/virtool/pull/4260))
+
+Page addresses now give each selected filter value as a separate parameter,
+for example `/jobs?state=pending&state=running`. Web application firewalls no
+longer block these addresses as SQL injection. Links in the old format
+continue to work.
+
 ## 42.67.5 (2026-12-03)
 
 ### Fixes
