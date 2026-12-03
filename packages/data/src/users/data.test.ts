@@ -887,6 +887,19 @@ describe("findUsers", () => {
 		expect(inactive.items.map((user) => user.username)).toEqual(["bob"]);
 	});
 
+	it("fills each page and counts without excluded users", async () => {
+		const a = await seedUser(db, { username: "a" });
+		const b = await seedUser(db, { username: "b" });
+		await seedUser(db, { username: "c" });
+		await seedUser(db, { username: "d" });
+
+		const result = await findUsers(db, { perPage: 2, excludeIds: [a, b] });
+
+		expect(result.items.map((user) => user.username)).toEqual(["c", "d"]);
+		expect(result.foundCount).toBe(2);
+		expect(result.pageCount).toBe(1);
+	});
+
 	it("paginates and reports the page count", async () => {
 		for (const username of ["a", "b", "c"]) {
 			await seedUser(db, { username });

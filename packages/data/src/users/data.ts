@@ -42,6 +42,7 @@ import {
 	isNotNull,
 	isNull,
 	lt,
+	notInArray,
 	or,
 	type SQL,
 	sql,
@@ -177,6 +178,8 @@ export type FindUsersFilters = {
 	perPage?: number;
 	administrator?: boolean;
 	active?: boolean;
+	/** User ids to leave out of the results and counts. */
+	excludeIds?: readonly number[];
 };
 
 /** Values accepted when creating a user. */
@@ -396,6 +399,7 @@ export async function findUsers(
 		perPage = 25,
 		administrator,
 		active = true,
+		excludeIds = [],
 	} = filters;
 
 	const conditions = [
@@ -410,6 +414,9 @@ export async function findUsers(
 	}
 	if (term) {
 		conditions.push(ilike(usersTable.username, toSearchPattern(term)));
+	}
+	if (excludeIds.length) {
+		conditions.push(notInArray(usersTable.id, [...excludeIds]));
 	}
 	const filter = and(...conditions);
 

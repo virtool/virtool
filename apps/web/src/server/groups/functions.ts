@@ -15,6 +15,7 @@ import { adminRole, authenticated } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
 import {
+	excludeIdsSchema,
 	pageSchema,
 	perPageSchema,
 	rowIdSchema,
@@ -30,6 +31,7 @@ const findGroupsSchema = z
 		term: searchTermSchema,
 		page: pageSchema,
 		perPage: perPageSchema,
+		excludeIds: excludeIdsSchema,
 	})
 	.optional();
 
@@ -62,7 +64,13 @@ export const findGroupsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findGroupsSchema)
 	.handler(async ({ data }) =>
-		findGroups(db, data?.term ?? "", data?.page ?? 1, data?.perPage ?? 25),
+		findGroups(
+			db,
+			data?.term ?? "",
+			data?.page ?? 1,
+			data?.perPage ?? 25,
+			data?.excludeIds ?? [],
+		),
 	);
 
 export const getGroupFn = createServerFn({ method: "POST" })

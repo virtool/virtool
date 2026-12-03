@@ -66,6 +66,7 @@ import { config } from "../config";
 import { isEmailDeliveryAvailable } from "../email/delivery";
 import { ClientError } from "../errors";
 import {
+	excludeIdsSchema,
 	pageSchema,
 	perPageSchema,
 	rowIdSchema,
@@ -101,6 +102,7 @@ const searchUsersSchema = z
 		term: searchTermSchema,
 		page: pageSchema,
 		perPage: perPageSchema,
+		excludeIds: excludeIdsSchema,
 	})
 	.optional();
 
@@ -247,6 +249,7 @@ export const searchUsersFn = createServerFn({ method: "POST" })
 			term: data?.term ?? "",
 			page: data?.page ?? 1,
 			perPage: data?.perPage ?? 25,
+			excludeIds: data?.excludeIds ?? [],
 		}),
 	);
 
