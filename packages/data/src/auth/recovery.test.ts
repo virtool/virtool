@@ -19,6 +19,7 @@ import {
 import {
 	beginEmailVerification,
 	completeEmailVerification,
+	EmailChangeAccountMismatchError,
 	EmailVerificationRateLimitedError,
 	inspectEmailVerificationLink,
 } from "./emailVerification";
@@ -131,6 +132,34 @@ describe("email verification", () => {
 		await expect(
 			completeEmailVerification(db, link, "change", userId),
 		).rejects.toBeInstanceOf(SetupCredentialError);
+	});
+
+	it("keeps a change link usable when another account opens it", async () => {
+		const userId = await seedMigratedUser();
+		const otherUserId = await seedMigratedUser({
+			username: "grace",
+			email: "grace@example.com",
+		});
+		let link = "";
+		await beginEmailVerification(db, {
+			userId,
+			email: "new@example.com",
+			deliveryAvailable: true,
+			keyring,
+			getVerificationUrl(token) {
+				link = token;
+				return `https://virtool.test/verify-email#token=${token}`;
+			},
+		});
+
+		await expect(
+			completeEmailVerification(db, link, "change", otherUserId),
+		).rejects.toBeInstanceOf(EmailChangeAccountMismatchError);
+		expect(await inspectEmailVerificationLink(db, link)).toBe("change");
+
+		await completeEmailVerification(db, link, "change", userId);
+		const [after] = await db.select().from(users).where(eq(users.id, userId));
+		expect(after?.email).toBe("new@example.com");
 	});
 
 	it("rolls back a challenge when delivery is unavailable", async () => {

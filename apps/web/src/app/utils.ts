@@ -99,8 +99,14 @@ export function getWorkflowDisplayName(workflow: string): string {
  * survives a logout. A key whose meaning depends on the logged-in user must
  * either be cleared here as well or be scoped by user id, or the next user on
  * the same browser picks up the stale value.
+ *
+ * Entries in `keep` are written back after the clear, for state that belongs
+ * to the browser tab rather than to the user who signed out.
  */
-export function resetClient() {
+export function resetClient(keep: Record<string, string> = {}) {
 	sessionStorage.clear();
+	for (const [key, value] of Object.entries(keep)) {
+		sessionStorage.setItem(key, value);
+	}
 	reloadPage();
 }
