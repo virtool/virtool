@@ -260,7 +260,13 @@ export const inspectPasswordRecoveryFn = createServerFn({ method: "POST" })
 		status: await inspectRecoveryLink(db, data.token, data.purpose),
 	}));
 
-/** Issue a one-time administrator recovery URL for an eligible user. */
+/**
+ * Issue a one-time administrator recovery link for an eligible user.
+ *
+ * The URL is returned only when it can't be emailed. An emailed link stays in
+ * the user's mailbox, so an administrator can't use it to set the user's
+ * password without the user knowing.
+ */
 export const issueAdministratorRecoveryFn = createServerFn({ method: "POST" })
 	.middleware([
 		adminRole("users"),
@@ -290,13 +296,16 @@ export const issueAdministratorRecoveryFn = createServerFn({ method: "POST" })
 						purpose: "administrator_recovery",
 					}),
 			});
+			if (issued.delivery === "queued") {
+				return { delivery: "queued" as const, expiresAt: issued.expiresAt };
+			}
 			return {
+				delivery: "copy_only" as const,
+				expiresAt: issued.expiresAt,
 				url: getPublicLink("/recover", {
 					token: issued.token,
 					purpose: "administrator_recovery",
 				}),
-				expiresAt: issued.expiresAt,
-				delivery: issued.delivery,
 			};
 		} catch (error) {
 			if (error instanceof RecoveryNotEligibleError) {
