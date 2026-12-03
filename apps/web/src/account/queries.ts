@@ -474,14 +474,16 @@ function invalidateTwoFactorQueries(queryClient: QueryClient) {
 /**
  * Initializes a mutator for logging out a user
  *
+ * The optional variables are session storage entries kept across the reload.
+ *
  * @returns A mutator for logging out a user
  */
 export function useLogout() {
-	return useMutation<null, Error>({
+	return useMutation<null, Error, Record<string, string> | undefined>({
 		mutationFn: () => logoutFn(),
-		onSuccess: () => {
+		onSuccess: (_data, keep) => {
 			Sentry.setUser(null);
-			resetClient();
+			resetClient(keep);
 		},
 	});
 }

@@ -5,6 +5,7 @@ import { normalizeUsername, PasswordTooShortError } from "@virtool/contracts";
 import {
 	beginEmailVerification,
 	completeEmailVerification,
+	EmailChangeAccountMismatchError,
 	EmailVerificationError,
 	EmailVerificationRateLimitedError,
 	EmailVerificationUnavailableError,
@@ -158,6 +159,9 @@ export const completeAccountEmailChangeFn = createServerFn({ method: "POST" })
 			);
 			return { status: "verified" as const };
 		} catch (error) {
+			if (error instanceof EmailChangeAccountMismatchError) {
+				return { status: "wrong_account" as const };
+			}
 			if (
 				error instanceof SetupCredentialError ||
 				error instanceof EmailInUseError

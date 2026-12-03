@@ -1,5 +1,7 @@
-import { screen } from "@testing-library/react";
+import { reloadPage } from "@app/navigation";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { authServerFnMocks } from "@tests/server-fn/auth";
 import { recoveryServerFnMocks } from "@tests/server-fn/recovery";
 import { renderWithRouter } from "@tests/setup";
 
@@ -11,6 +13,8 @@ import {
 import EmailVerificationWall from "@wall/components/EmailVerificationWall";
 import RecoveryWall from "@wall/components/RecoveryWall";
 import { beforeEach, expect, it, vi } from "vitest";
+
+vi.mock("@app/navigation", () => ({ reloadPage: vi.fn() }));
 
 const token = "a".repeat(64);
 
@@ -290,4 +294,25 @@ it("says an outage interrupted email verification", async () => {
 			name: "Virtool is temporarily unavailable",
 		}),
 	).toBeInTheDocument();
+});
+
+it("keeps an email-change link opened in another account", async () => {
+	window.history.replaceState({}, "", `/verify-email?token=${token}`);
+	recoveryServerFnMocks.inspectEmailVerificationFn.mockResolvedValue({
+		status: "change",
+	});
+	recoveryServerFnMocks.completeAccountEmailChangeFn.mockResolvedValue({
+		status: "wrong_account",
+	});
+	authServerFnMocks.logoutFn.mockResolvedValue(null);
+
+	await renderWithRouter(<EmailVerificationWall />, "/verify-email");
+	await screen.findByRole("heading", { name: "Sign in to change your email" });
+	expect(window.sessionStorage.getItem("vt-pending-email-change")).toBe(token);
+
+	await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+	await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
+	expect(authServerFnMocks.logoutFn).toHaveBeenCalledOnce();
+	expect(window.sessionStorage.getItem("vt-pending-email-change")).toBe(token);
 });
