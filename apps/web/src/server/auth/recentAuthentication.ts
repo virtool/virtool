@@ -76,7 +76,7 @@ function rethrowReplacementError(err: unknown): never {
 
 /** Return how many milliseconds the current browser session remains fresh. */
 export const getRecentAuthenticationRemainingFn = createServerFn({
-	method: "GET",
+	method: "POST",
 })
 	.middleware([authenticated()])
 	.handler(async ({ context }) => {
@@ -93,7 +93,7 @@ export const getRecentAuthenticationRemainingFn = createServerFn({
 
 /** Return the non-secret step-up methods enrolled for the current account. */
 export const getRecentAuthenticationMethodsFn = createServerFn({
-	method: "GET",
+	method: "POST",
 })
 	.middleware([authenticated()])
 	.handler(async ({ context }) => {

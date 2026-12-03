@@ -212,20 +212,20 @@ async function requireInvitationAuthority(
 	await requireAdminRole(principal, administratorRole ? "full" : "users");
 }
 
-export const listAdministratorRolesFn = createServerFn({ method: "GET" })
+export const listAdministratorRolesFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("base")])
 	.handler(async () => listAdministratorRoles());
 
 /** Whether invitation email can currently be delivered. */
 export const getInvitationEmailAvailabilityFn = createServerFn({
-	method: "GET",
+	method: "POST",
 })
 	.middleware([adminRole("users")])
 	.handler(isEmailDeliveryAvailable);
 
 // Any authenticated user can see who else exists — the handles are already
 // visible on samples, jobs, and analyses they can read.
-export const listUsersFn = createServerFn({ method: "GET" })
+export const listUsersFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async () => listUsers(db));
 
@@ -253,11 +253,11 @@ export const searchUsersFn = createServerFn({ method: "POST" })
 // Not on the authentication exception list, so an anonymous call gets a 401.
 // The login wall and the authenticated route guard both rely on that: a
 // rejected call is how they learn there is no session.
-export const getAccountFn = createServerFn({ method: "GET" })
+export const getAccountFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async ({ context }) => getAccount(db, context.principal.userId));
 
-export const getUserFn = createServerFn({ method: "GET" })
+export const getUserFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("users")])
 	.validator(userIdSchema)
 	.handler(async ({ data }) => {
@@ -315,7 +315,7 @@ export const createUserFn = createServerFn({ method: "POST" })
 		}
 	});
 
-export const getInvitationFn = createServerFn({ method: "GET" })
+export const getInvitationFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("users")])
 	.validator(userIdSchema)
 	.handler(async ({ context, data }) => {

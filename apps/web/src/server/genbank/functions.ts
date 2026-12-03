@@ -59,7 +59,7 @@ function rethrowAsHttp(err: unknown): never {
  * use the deployment as an unmetered relay to NCBI, under Virtool's `tool` and
  * `email` identifiers and its API key.
  */
-export const getGenbankFn = createServerFn({ method: "GET" })
+export const getGenbankFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(accessionSchema)
 	.handler(async ({ data }): Promise<Genbank> => {

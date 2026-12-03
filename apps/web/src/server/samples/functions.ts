@@ -176,7 +176,7 @@ export const findSamplesFn = createServerFn({ method: "POST" })
 		);
 	});
 
-export const findRecentlyViewedSamplesFn = createServerFn({ method: "GET" })
+export const findRecentlyViewedSamplesFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(z.object({ perPage: perPageSchema }))
 	.handler(async ({ context, data }) => {
@@ -205,14 +205,14 @@ export const recordSampleViewFn = createServerFn({ method: "POST" })
 		}
 	});
 
-export const listSampleGroupsFn = createServerFn({ method: "GET" })
+export const listSampleGroupsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async ({ context }) => {
 		const actor = await resolveSampleActor(db, context.principal.userId);
 		return listSampleGroups(db, actor);
 	});
 
-export const getSampleFn = createServerFn({ method: "GET" })
+export const getSampleFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(sampleIdSchema)
 	.handler(async ({ context, data }) => {

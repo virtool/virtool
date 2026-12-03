@@ -417,7 +417,7 @@ async function finishEmailRemediation(
 }
 
 /** Read resumable state for the restricted email-remediation wall. */
-export const getEmailRemediationFn = createServerFn({ method: "GET" })
+export const getEmailRemediationFn = createServerFn({ method: "POST" })
 	.middleware([setupOnly("email_remediation")])
 	.handler(async ({ context }) => {
 		try {

@@ -76,7 +76,7 @@ function rethrowAsHttp(err: unknown): never {
  * that row is instance configuration that no unauthenticated caller has any
  * business reading.
  */
-export const getPasswordPolicyFn = createServerFn({ method: "GET" })
+export const getPasswordPolicyFn = createServerFn({ method: "POST" })
 	.middleware([open()])
 	.handler(async (): Promise<PasswordPolicy> => {
 		const { minimumPasswordLength } = await getSettings(db);
@@ -116,11 +116,11 @@ const updateSettingsSchema = z
 		message: "At least one setting must be provided.",
 	});
 
-export const getSettingsFn = createServerFn({ method: "GET" })
+export const getSettingsFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])
 	.handler(async (): Promise<Settings> => toSettings(await getSettings(db)));
 
-export const getCacheUsageFn = createServerFn({ method: "GET" })
+export const getCacheUsageFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])
 	.handler(async (): Promise<CacheUsageSnapshot[]> => listCacheUsage(db));
 

@@ -1,0 +1,10 @@
+language js
+
+`createServerFn($args)` as $call where {
+	not $args <: contains `method: "POST"`,
+	register_diagnostic(
+		span = $call,
+		message = "Server functions must use POST. A GET call puts its JSON payload in the query string, which web application firewalls block as SQL injection.",
+		severity = "error"
+	)
+}

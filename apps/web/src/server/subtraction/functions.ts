@@ -64,11 +64,11 @@ export const findSubtractionsFn = createServerFn({ method: "POST" })
 		}),
 	);
 
-export const listSubtractionsShortlistFn = createServerFn({ method: "GET" })
+export const listSubtractionsShortlistFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async () => listSubtractionsShortlist(db));
 
-export const getSubtractionFn = createServerFn({ method: "GET" })
+export const getSubtractionFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(subtractionIdSchema)
 	.handler(async ({ data }) => {

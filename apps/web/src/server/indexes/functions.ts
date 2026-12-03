@@ -87,7 +87,7 @@ const authorizeBuild = createServerOnlyFn(
 	},
 );
 
-export const findIndexesFn = createServerFn({ method: "GET" })
+export const findIndexesFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findIndexesSchema)
 	.handler(async ({ context, data }) => {
@@ -104,7 +104,7 @@ export const findIndexesFn = createServerFn({ method: "GET" })
 		}
 	});
 
-export const listReadyIndexesFn = createServerFn({ method: "GET" })
+export const listReadyIndexesFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(listReadyIndexesSchema)
 	.handler(async ({ context, data }) => {
@@ -113,7 +113,7 @@ export const listReadyIndexesFn = createServerFn({ method: "GET" })
 		return listReadyIndexes(db, actor, data.archived);
 	});
 
-export const getIndexFn = createServerFn({ method: "GET" })
+export const getIndexFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(indexIdSchema)
 	.handler(async ({ context, data }) => {
@@ -126,7 +126,7 @@ export const getIndexFn = createServerFn({ method: "GET" })
 		}
 	});
 
-export const findUnbuiltChangesFn = createServerFn({ method: "GET" })
+export const findUnbuiltChangesFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findUnbuiltChangesSchema)
 	.handler(async ({ context, data }) => {

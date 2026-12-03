@@ -160,7 +160,7 @@ export const listAnalysisUsersFn = createServerFn({ method: "POST" })
 		);
 	});
 
-export const findRecentlyViewedAnalysesFn = createServerFn({ method: "GET" })
+export const findRecentlyViewedAnalysesFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(z.object({ perPage: perPageSchema }))
 	.handler(async ({ context, data }) => {
@@ -191,7 +191,7 @@ export const recordAnalysisViewFn = createServerFn({ method: "POST" })
 		}
 	});
 
-export const getAnalysisFn = createServerFn({ method: "GET" })
+export const getAnalysisFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(analysisIdSchema)
 	.handler(async ({ context, data }) => {
@@ -205,7 +205,7 @@ export const getAnalysisFn = createServerFn({ method: "GET" })
 		}
 	});
 
-export const getAnalysisResultsFn = createServerFn({ method: "GET" })
+export const getAnalysisResultsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(analysisIdSchema)
 	.handler(async ({ context, data }) => {

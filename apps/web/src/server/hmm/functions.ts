@@ -41,7 +41,7 @@ export const findHmmsFn = createServerFn({ method: "POST" })
 	.validator(findHmmsSchema)
 	.handler(async ({ data }) => findHmms(db, data));
 
-export const getHmmFn = createServerFn({ method: "GET" })
+export const getHmmFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(hmmIdSchema)
 	.handler(async ({ data }) => {

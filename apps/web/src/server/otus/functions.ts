@@ -190,7 +190,7 @@ export const findOtusFn = createServerFn({ method: "POST" })
 		}
 	});
 
-export const getOtuFn = createServerFn({ method: "GET" })
+export const getOtuFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(otuIdSchema)
 	.handler(async ({ context, data }) => {
@@ -203,7 +203,7 @@ export const getOtuFn = createServerFn({ method: "GET" })
 		}
 	});
 
-export const listOtuHistoryFn = createServerFn({ method: "GET" })
+export const listOtuHistoryFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(otuIdSchema)
 	.handler(async ({ context, data }) => {
