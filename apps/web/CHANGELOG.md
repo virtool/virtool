@@ -1,3 +1,19 @@
+## 42.67.5 (2026-12-03)
+
+### Fixes
+
+#### Keep email change links opened in another account ([#4257](https://github.com/virtool/virtool/pull/4257))
+
+An email change link opened while signed in to a different account now tells
+the user to sign out and sign in to the account that requested the change. The
+link stays usable, and the change completes after sign-in in the same tab.
+
+#### Keep idle real-time update connections open behind proxies ([#4259](https://github.com/virtool/virtool/pull/4259))
+
+The server now sends a heartbeat on the real-time update stream every 15
+seconds. Proxies with a short idle timeout no longer close the connection when
+there are no updates.
+
 ## 42.67.4 (2026-12-02)
 
 ### Maintenance
