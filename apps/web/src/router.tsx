@@ -4,6 +4,7 @@ import {
 	isServiceUnavailable,
 	shouldRetryQuery,
 } from "@app/queryErrors";
+import { parseSearch, stringifySearch } from "@app/searchParams";
 import { readDsnFromMeta } from "@app/sentryDsn";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import RouteError from "@base/RouteError";
@@ -53,6 +54,8 @@ export function getRouter() {
 	const router = createRouter({
 		routeTree,
 		context: { queryClient },
+		parseSearch,
+		stringifySearch,
 		// Every route inherits this error boundary unless it sets its own
 		// `errorComponent`. It catches both rejected loaders and errors thrown
 		// from `useSuspenseQuery` during render, so a failed query surfaces a

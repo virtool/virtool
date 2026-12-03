@@ -192,7 +192,7 @@ describe("<Dashboard />", () => {
 		});
 		expect(
 			screen.getByRole("link", { name: "View 13 more samples of yours" }),
-		).toHaveAttribute("href", `/samples?users=%5B${account.id}%5D`);
+		).toHaveAttribute("href", `/samples?users=${account.id}`);
 	});
 
 	it("contains a failed card without taking down the rest of the dashboard", async () => {
