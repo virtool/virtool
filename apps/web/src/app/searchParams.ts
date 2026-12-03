@@ -8,12 +8,11 @@
  * are validated with these dependency-free helpers instead. Keep this module
  * free of dependencies for the same reason.
  *
- * URLs carry no JSON: the web application firewall reads JSON quotes and
- * commas as SQL injection. {@link parseSearch} gives every param as a string,
- * or as a string array when its key repeats, so the helpers coerce strings.
- * They also take typed values, because the router validates the search objects
- * that links and navigations supply. Older links encoded params as JSON
- * (`?state=["running"]`, `?term="2024"`), and the helpers still read them.
+ * URLs carry no JSON. {@link parseSearch} gives only strings, so the helpers
+ * coerce them. They also take typed values, because the router
+ * validates the search objects that links and navigations supply. Older links
+ * encoded params as JSON (`?state=["running"]`, `?term="2024"`), and the
+ * helpers still read them.
  *
  * Every helper takes `unknown` and falls back rather than throwing — a
  * malformed URL should render the page, not an error boundary.
