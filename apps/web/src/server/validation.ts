@@ -10,6 +10,12 @@ export const rowIdSchema = z.number().int().positive();
 /** A search term, bounded independently of the RPC transport. */
 export const searchTermSchema = z.string().trim().max(1000).default("");
 
+/**
+ * Row ids a search leaves out, such as the current members of a reference.
+ * Capped so a caller cannot send an unbounded list.
+ */
+export const excludeIdsSchema = z.array(rowIdSchema).max(1000).default([]);
+
 /** The page number a paginated server function accepts. */
 export const pageSchema = z.number().int().positive().default(1);
 

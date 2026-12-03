@@ -103,6 +103,22 @@ describe("findGroups", () => {
 		expect(underscore.items.map((group) => group.name)).toEqual(["lab_admins"]);
 	});
 
+	it("fills each page and counts without excluded groups", async () => {
+		const a = await seedGroup(db, { name: "group-a" });
+		const b = await seedGroup(db, { name: "group-b" });
+		await seedGroup(db, { name: "group-c" });
+		await seedGroup(db, { name: "group-d" });
+
+		const result = await findGroups(db, "", 1, 2, [a, b]);
+
+		expect(result.items.map((group) => group.name)).toEqual([
+			"group-c",
+			"group-d",
+		]);
+		expect(result.foundCount).toBe(2);
+		expect(result.pageCount).toBe(1);
+	});
+
 	it("paginates the matches", async () => {
 		for (const letter of ["a", "b", "c"]) {
 			await seedGroup(db, { name: `group-${letter}` });

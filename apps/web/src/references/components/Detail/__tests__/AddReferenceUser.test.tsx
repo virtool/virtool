@@ -6,10 +6,10 @@ import { describe, expect, it } from "vitest";
 import AddReferenceUser from "../AddReferenceUser";
 
 describe("<AddReferenceUser />", () => {
-	it("omits users already members of the reference", async () => {
+	it("asks the server to leave out current members", async () => {
 		const alice = createFakeUser({ username: "alice" });
 		const bob = createFakeUser({ username: "bob" });
-		mockSearchUsers([alice, bob]);
+		const searchUsers = mockSearchUsers([bob]);
 
 		renderWithProviders(
 			<AddReferenceUser
@@ -31,6 +31,8 @@ describe("<AddReferenceUser />", () => {
 		);
 
 		expect(await screen.findByText("bob")).toBeInTheDocument();
-		expect(screen.queryByText("alice")).not.toBeInTheDocument();
+		expect(searchUsers).toHaveBeenCalledWith({
+			data: { page: 1, perPage: 25, term: "", excludeIds: [alice.id] },
+		});
 	});
 });

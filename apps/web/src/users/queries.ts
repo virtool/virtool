@@ -61,11 +61,22 @@ export function useListUsers() {
  * @param term - The search term to filter users by
  * @returns An UseInfiniteQueryResult object containing the user search results
  */
-export function useInfiniteFindUsers(perPage: number, term: string) {
+export function useInfiniteFindUsers(
+	perPage: number,
+	term: string,
+	excludeIds: readonly number[],
+) {
 	return useInfiniteQuery({
-		queryKey: userQueryKeys.infiniteList([perPage, term]),
+		queryKey: userQueryKeys.infiniteList([perPage, term, excludeIds]),
 		queryFn: ({ pageParam }) =>
-			searchUsersFn({ data: { page: pageParam as number, perPage, term } }),
+			searchUsersFn({
+				data: {
+					page: pageParam as number,
+					perPage,
+					term,
+					excludeIds: [...excludeIds],
+				},
+			}),
 		initialPageParam: 1,
 		getNextPageParam: (lastPage) => {
 			if (lastPage.page >= lastPage.pageCount) {

@@ -32,8 +32,9 @@ export default function AddReferenceGroup({
 }: AddReferenceGroupProps) {
 	const mutation = useAddReferenceMember(refId, "group");
 	const [term, setTerm] = useState("");
+	const groupIds = groups.map((g) => g.id);
 	const { data, isPending, isError, isFetchingNextPage, fetchNextPage } =
-		useInfiniteFindGroups(25, term);
+		useInfiniteFindGroups(25, term, groupIds);
 
 	function onOpenChange() {
 		onHide();
@@ -55,9 +56,7 @@ export default function AddReferenceGroup({
 		return null;
 	}
 
-	const groupIds = groups.map((g) => g.id);
 	const items = data.pages.flatMap((page) => page.items);
-	const filteredItems = items.filter((item) => !groupIds.includes(item.id));
 
 	// CompactScrollList types its rows as `unknown`; the items are groups.
 	function renderRow(item: unknown) {
@@ -91,13 +90,13 @@ export default function AddReferenceGroup({
 					placeholder="Group name"
 					value={term}
 				/>
-				{filteredItems.length ? (
+				{items.length ? (
 					<CompactScrollList
 						className="border border-gray-300 rounded overflow-y-auto h-80"
 						fetchNextPage={fetchNextPage}
 						isFetchingNextPage={isFetchingNextPage}
 						isPending={isPending}
-						items={filteredItems}
+						items={items}
 						renderRow={renderRow}
 					/>
 				) : (
