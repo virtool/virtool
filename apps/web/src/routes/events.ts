@@ -1,11 +1,16 @@
 import { requireAuthenticatedRequest } from "@server/auth/middleware";
-import { eventToSseMessage, isEventForUser } from "@server/events/broadcast";
 import { listenForClientEvents } from "@server/events/listen";
 import { watchForRevocation } from "@server/events/revocation";
-import { logger } from "@server/logger";
+import { createEventStreamBody } from "@server/events/stream";
 import { createFileRoute } from "@tanstack/react-router";
 
-const KEEPALIVE_MS = 25_000;
+/**
+ * Shorter than the idle timeout of any proxy likely to sit in front of the
+ * stream, so an idle stream stays open.
+ */
+const HEARTBEAT_MS = 15_000;
+
+const REVOCATION_CHECK_MS = 25_000;
 
 /**
  * Answer the client's probe for why its stream was rejected.
@@ -38,92 +43,15 @@ async function handleEvents({
 		return gate;
 	}
 
-	const encoder = new TextEncoder();
-	const stream = listenForClientEvents();
-
-	let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
-	let stopRevocationWatch: (() => void) | null = null;
-	let aborted = false;
-
-	const body = new ReadableStream<Uint8Array>({
-		async start(controller) {
-			function send(chunk: string) {
-				try {
-					controller.enqueue(encoder.encode(chunk));
-				} catch {
-					// controller already closed
-				}
-			}
-
-			send(`: connected\n\n`);
-
-			keepaliveTimer = setInterval(() => {
-				send(`: keepalive\n\n`);
-			}, KEEPALIVE_MS);
-
-			const onAbort = async () => {
-				if (aborted) {
-					return;
-				}
-				aborted = true;
-				if (keepaliveTimer) {
-					clearInterval(keepaliveTimer);
-					keepaliveTimer = null;
-				}
-				stopRevocationWatch?.();
-				stopRevocationWatch = null;
-				await stream.close();
-				try {
-					controller.close();
-				} catch {
-					// already closed
-				}
-			};
-
-			request.signal.addEventListener("abort", () => {
-				void onAbort();
-			});
-
-			// Closing the stream is the whole revocation signal. The client
-			// reconnects, the handshake above answers 401, and it ends the session
-			// from there — one path, rather than a second in-stream frame type.
-			stopRevocationWatch = watchForRevocation(request, KEEPALIVE_MS, () => {
-				void onAbort();
-			});
-
-			try {
-				for await (const event of stream.events) {
-					if (aborted) {
-						break;
-					}
-
-					if (!isEventForUser(event, gate.userId)) {
-						continue;
-					}
-
-					try {
-						const message = eventToSseMessage(event);
-						send(`data: ${JSON.stringify(message)}\n\n`);
-					} catch (err) {
-						logger.warn({ err, event }, "failed to deliver sse message");
-					}
-				}
-			} catch (err) {
-				logger.warn({ err }, "sse client event stream errored");
-			} finally {
-				await onAbort();
-			}
-		},
-		async cancel() {
-			aborted = true;
-			if (keepaliveTimer) {
-				clearInterval(keepaliveTimer);
-				keepaliveTimer = null;
-			}
-			stopRevocationWatch?.();
-			stopRevocationWatch = null;
-			await stream.close();
-		},
+	const body = createEventStreamBody({
+		source: listenForClientEvents(),
+		userId: gate.userId,
+		signal: request.signal,
+		heartbeatMs: HEARTBEAT_MS,
+		// Closing the stream is the whole revocation signal. The client
+		// reconnects, the handshake answers 401, and it ends the session from
+		// there — one path, rather than a second in-stream frame type.
+		watch: (close) => watchForRevocation(request, REVOCATION_CHECK_MS, close),
 	});
 
 	return new Response(body, {
