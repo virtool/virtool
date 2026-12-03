@@ -167,6 +167,55 @@ it("gives each default administrator value as one argument", async () => {
 	]);
 });
 
+it("fails a startup when the desired state changes during a stage", async () => {
+	const store = new StateStore(
+		mkdtempSync(join(tmpdir(), "virtool-dev-lifecycle-")),
+	);
+	stores.push(store);
+	const worktree = join(import.meta.dirname, "../../../..");
+	store.synchronizeWorktrees([{ branch: "main", id: "wt-1", path: worktree }]);
+	const environmentId = store.setDesired("wt-1", "up");
+	const { promise: buildStarted, resolve: startBuild } =
+		Promise.withResolvers<void>();
+	const { promise: buildFinished, resolve: finishBuild } =
+		Promise.withResolvers<void>();
+	const run = vi.fn<CommandRunner>(async (_command, args) => {
+		if (args.includes("build")) {
+			startBuild();
+			await buildFinished;
+		}
+		return { stderr: "", stdout: "" };
+	});
+	const reconciler = new Reconciler(
+		store,
+		run,
+		worktree,
+		vi.fn(),
+		new BuildCoordinator(),
+	);
+
+	reconciler.start();
+	await buildStarted;
+	store.setDesired("wt-1", "stopped");
+	finishBuild();
+	await reconciler.stop();
+
+	expect(store.getDesiredByEnvironment(environmentId)).toBe("stopped");
+	expect(store.listEnvironments(new Map())[0]).toMatchObject({
+		lastError: null,
+		operation: {
+			error:
+				"Interrupted because the desired state changed before startup finished",
+			finishedAt: expect.any(Number),
+			progress: "building core image",
+			status: "failed",
+		},
+	});
+	expect(run.mock.calls.some(([, args]) => args.at(-1) === "migration")).toBe(
+		false,
+	);
+});
+
 describe("default administrator step", () => {
 	function startEnvironment(createDefaultAdministrator?: boolean) {
 		const store = new StateStore(
