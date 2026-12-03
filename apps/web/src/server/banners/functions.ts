@@ -41,11 +41,11 @@ function rethrowAsHttp(err: unknown): never {
 	throw err;
 }
 
-export const findBannerFn = createServerFn({ method: "GET" })
+export const findBannerFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async () => findBanner(db));
 
-export const findBannersFn = createServerFn({ method: "GET" })
+export const findBannersFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])
 	.handler(async () => findBanners(db));
 

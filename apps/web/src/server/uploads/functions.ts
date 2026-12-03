@@ -46,7 +46,7 @@ function rethrowAsHttp(err: unknown): never {
 	throw err;
 }
 
-export const findUploadsFn = createServerFn({ method: "GET" })
+export const findUploadsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findUploadsSchema)
 	.handler(async ({ data }) =>
@@ -85,7 +85,7 @@ export const initUploadFn = createServerFn({ method: "POST" })
 	});
 
 /** Expose the upload limit to authenticated users without exposing other settings. */
-export const getUploadPolicyFn = createServerFn({ method: "GET" })
+export const getUploadPolicyFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async (): Promise<UploadPolicy> => {
 		const { maxUploadSize } = await getSettings(db);

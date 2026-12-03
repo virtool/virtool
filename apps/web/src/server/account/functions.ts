@@ -91,7 +91,7 @@ function rethrowSessionManagementError(
  * are off. Browser, OS, and IP are hints from client headers, not device
  * identity.
  */
-export const findActiveBrowserSessionsFn = createServerFn({ method: "GET" })
+export const findActiveBrowserSessionsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async ({ context }) => {
 		try {
@@ -151,7 +151,7 @@ export const revokeOtherBrowserSessionsFn = createServerFn({ method: "POST" })
 		}
 	});
 
-export const findApiKeysFn = createServerFn({ method: "GET" })
+export const findApiKeysFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async ({ context }) => findApiKeys(db, context.principal.userId));
 
@@ -252,7 +252,7 @@ async function loadAuth() {
 }
 
 /** List the signed-in user's passkeys without any credential material. */
-export const findPasskeysFn = createServerFn({ method: "GET" })
+export const findPasskeysFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async () => {
 		const { auth, headers } = await loadAuth();
@@ -315,7 +315,7 @@ export const removePasskeyFn = createServerFn({ method: "POST" })
  *
  * Only the number of recovery codes leaves the server, never the codes.
  */
-export const getAccountSecurityFn = createServerFn({ method: "GET" })
+export const getAccountSecurityFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async ({ context }): Promise<AccountSecurity> => {
 		const security = await getAccountSecurity(db, context.principal.userId);

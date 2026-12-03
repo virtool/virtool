@@ -54,7 +54,7 @@ function rethrowAsHttp(err: unknown): never {
 
 // Ordinary users need the group list to set sample rights and to pick a primary
 // group, so the reads are open to any signed-in user.
-export const listGroupsFn = createServerFn({ method: "GET" })
+export const listGroupsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async () => listGroups(db));
 
@@ -65,7 +65,7 @@ export const findGroupsFn = createServerFn({ method: "POST" })
 		findGroups(db, data?.term ?? "", data?.page ?? 1, data?.perPage ?? 25),
 	);
 
-export const getGroupFn = createServerFn({ method: "GET" })
+export const getGroupFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(groupIdSchema)
 	.handler(async ({ data }) => {

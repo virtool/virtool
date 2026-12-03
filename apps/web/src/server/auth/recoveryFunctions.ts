@@ -89,7 +89,7 @@ function rethrowVerificationError(error: unknown): never {
 }
 
 /** Report whether this instance can send email, without saying why it cannot. */
-export const getEmailDeliveryAvailableFn = createServerFn({ method: "GET" })
+export const getEmailDeliveryAvailableFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async () => ({
 		available: await isEmailDeliveryAvailable(),

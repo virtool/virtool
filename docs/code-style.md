@@ -48,7 +48,7 @@ so it keeps the unsuffixed name:
 ```ts
 import { listGroups } from "./data";
 
-export const listGroupsFn = createServerFn({ method: "GET" })
+export const listGroupsFn = createServerFn({ method: "POST" })
   .middleware([authenticated()])
   .handler(async () => listGroups(db));
 ```

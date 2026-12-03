@@ -113,7 +113,7 @@ function toWireJobCounts(
 	};
 }
 
-export const findJobsFn = createServerFn({ method: "GET" })
+export const findJobsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findJobsSchema)
 	.handler(async ({ data }): Promise<JobSearchResult> => {
@@ -135,7 +135,7 @@ export const getJobsFn = createServerFn({ method: "POST" })
 		return found.map(toWireJob);
 	});
 
-export const getJobFn = createServerFn({ method: "GET" })
+export const getJobFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(jobIdSchema)
 	.handler(async ({ data }): Promise<Job> => {

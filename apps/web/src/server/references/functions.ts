@@ -143,7 +143,7 @@ export const findReferencesFn = createServerFn({ method: "POST" })
 		);
 	});
 
-export const getReferenceFn = createServerFn({ method: "GET" })
+export const getReferenceFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(referenceIdSchema)
 	.handler(async ({ context, data }) => {

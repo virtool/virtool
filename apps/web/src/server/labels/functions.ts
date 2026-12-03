@@ -56,7 +56,7 @@ export const findLabelsFn = createServerFn({ method: "POST" })
 	.validator(findLabelsSchema)
 	.handler(async ({ data }) => findLabels(db, data?.term ?? ""));
 
-export const getLabelFn = createServerFn({ method: "GET" })
+export const getLabelFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(labelIdSchema)
 	.handler(async ({ data }) => {

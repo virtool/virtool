@@ -29,7 +29,7 @@ export const getTasksFn = createServerFn({ method: "POST" })
 	.validator(taskIdsSchema)
 	.handler(async ({ data }) => getTasks(db, data.taskIds));
 
-export const getTaskFn = createServerFn({ method: "GET" })
+export const getTaskFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(taskIdSchema)
 	.handler(async ({ data }) => {

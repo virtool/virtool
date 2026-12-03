@@ -6,7 +6,7 @@
 	"ignoreWorkspaces": ["apps/site"],
 	"workspaces": {
 		".": {
-			"entry": ["scripts/write-renovate-change-file.mjs", "scripts/*.test.mjs"]
+			"entry": ["scripts/*.test.mjs"]
 		},
 		"apps/create-sample": {
 			"ignoreDependencies": [
