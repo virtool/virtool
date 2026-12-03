@@ -13,7 +13,7 @@ React 19 treats `ref` as an ordinary prop. Type a wrapper with
 
 ```tsx
 function Input(props: ComponentPropsWithRef<"input">) {
-  return <input {...props} />;
+	return <input {...props} />;
 }
 ```
 
@@ -31,7 +31,7 @@ comes first in editor hovers:
 ```ts
 /** The configuration for a workflow run. */
 export type WorkflowConfig = {
-  image: string;
+	image: string;
 };
 ```
 
@@ -49,8 +49,8 @@ so it keeps the unsuffixed name:
 import { listGroups } from "./data";
 
 export const listGroupsFn = createServerFn({ method: "POST" })
-  .middleware([authenticated()])
-  .handler(async () => listGroups(db));
+	.middleware([authenticated()])
+	.handler(async () => listGroups(db));
 ```
 
 Import the domain function under its own name. The suffix already separates the

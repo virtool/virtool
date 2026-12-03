@@ -77,15 +77,15 @@ It logs one warning for each outage.
 
 ## Outcomes and exit codes
 
-| Event | Job transition | Pod exit code |
-| --- | --- | ---: |
-| Workflow succeeds and `finish` succeeds | `running` to `succeeded` | `0` |
-| Workflow fails | `running` to `failed` later, by the stalled-job sweep | `0` |
-| User cancels the job | active state to `cancelled`; the next ping cancels the run | `0` |
-| Finish can't be reported | `running` to `failed` later, by the stalled-job sweep | `0` |
-| Claim times out before a job is acquired | none | `0` |
-| Pod infrastructure or preparation fails | no runner-driven terminal transition | `1` |
-| Pod receives `SIGTERM` | no runner-driven terminal transition | `124` |
+| Event                                    | Job transition                                             | Pod exit code |
+| ---------------------------------------- | ---------------------------------------------------------- | ------------: |
+| Workflow succeeds and `finish` succeeds  | `running` to `succeeded`                                   |           `0` |
+| Workflow fails                           | `running` to `failed` later, by the stalled-job sweep      |           `0` |
+| User cancels the job                     | active state to `cancelled`; the next ping cancels the run |           `0` |
+| Finish can't be reported                 | `running` to `failed` later, by the stalled-job sweep      |           `0` |
+| Claim times out before a job is acquired | none                                                       |           `0` |
+| Pod infrastructure or preparation fails  | no runner-driven terminal transition                       |           `1` |
+| Pod receives `SIGTERM`                   | no runner-driven terminal transition                       |         `124` |
 
 If a pod stops after its claim without a terminal transition, the stalled-job
 sweep handles the job.
