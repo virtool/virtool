@@ -17,6 +17,7 @@ import {
 } from "@server/users/functions";
 import {
 	keepPreviousData,
+	type MutationMeta,
 	queryOptions,
 	useInfiniteQuery,
 	useMutation,
@@ -155,6 +156,7 @@ export function useCreateUser() {
 			primaryGroup?: number | null;
 		}
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: (result) => {
 			invalidateChange(queryClient, {
@@ -187,6 +189,7 @@ export function useRegenerateInvitation() {
 		}) => regenerateInvitationFn({ data: { userId, deliveryIntent } }),
 	);
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: (result) => {
 			queryClient.setQueryData(
@@ -204,6 +207,7 @@ export function useDeletePendingUser() {
 		deletePendingUserFn({ data: { userId } }),
 	);
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: (_data, userId) => {
 			invalidateChange(queryClient, {
@@ -253,7 +257,7 @@ export type UserUpdate = {
  *
  * @returns A mutator for updating a user
  */
-export function useUpdateUser() {
+export function useUpdateUser(meta?: MutationMeta) {
 	const queryClient = useQueryClient();
 	const mutationFn = useRecentlyAuthenticatedMutation(
 		({ userId, update }: { userId: number; update: UserUpdate }) =>
@@ -264,6 +268,7 @@ export function useUpdateUser() {
 		Error,
 		{ userId: number; update: UserUpdate }
 	>({
+		meta,
 		mutationFn,
 		onSuccess: (_data, { userId }) => {
 			invalidateChange(queryClient, {
@@ -314,6 +319,7 @@ export function useRevokeUserAccess() {
 		revokeUserAccessFn({ data: { userId } }),
 	);
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: (_data, userId) => {
 			invalidateChange(queryClient, {
@@ -332,6 +338,7 @@ export function useResetUserTotp() {
 		resetUserTotpFn({ data: { userId } }),
 	);
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: (_data, userId) => {
 			invalidateChange(queryClient, {

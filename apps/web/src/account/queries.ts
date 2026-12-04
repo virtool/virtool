@@ -36,6 +36,7 @@ import {
 	updateAccountUsernameFn,
 } from "@server/users/functions";
 import {
+	type MutationMeta,
 	type QueryClient,
 	queryOptions,
 	useMutation,
@@ -84,6 +85,7 @@ export function useUpdateAccount() {
 		Error,
 		{ email: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.security() });
@@ -108,6 +110,7 @@ export function useUpdateUsername() {
 		Error,
 		{ username: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.all() });
@@ -126,7 +129,7 @@ export function useUpdateUsername() {
  *
  * @returns A mutator for changing the account settings
  */
-export function useUpdateAccountSettings() {
+export function useUpdateAccountSettings(meta?: MutationMeta) {
 	const queryClient = useQueryClient();
 
 	return useMutation<
@@ -135,6 +138,7 @@ export function useUpdateAccountSettings() {
 		Partial<AccountSettings>,
 		{ previous: Account | undefined }
 	>({
+		meta,
 		mutationFn: (settings) => updateAccountSettingsFn({ data: settings }),
 		mutationKey: accountSettingsMutationKey,
 		scope: { id: "account-settings" },
@@ -199,6 +203,7 @@ export function useChangePassword() {
 		Error,
 		{ oldPassword: string; password: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.all() });
@@ -349,6 +354,7 @@ export function useRegisterPasskey() {
 	}
 
 	return useMutation<PasskeyRegistration, Error, void>({
+		meta: { errorToast: false },
 		mutationFn: register,
 		onSuccess: (result) => {
 			if (result === "added") {
@@ -373,6 +379,7 @@ export function useRenamePasskey() {
 		Error,
 		{ managementId: number; name: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.passkeys() });
@@ -389,6 +396,7 @@ export function useRemovePasskey() {
 	);
 
 	return useMutation<null, Error, { managementId: number }>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.passkeys() });
@@ -404,6 +412,7 @@ export function useRemovePasskey() {
  */
 export function useEnableTotp() {
 	return useMutation<TotpEnrollment, Error, { password: string }>({
+		meta: { errorToast: false },
 		gcTime: 0,
 		mutationFn: ({ password }) => enableTotp(password),
 	});
@@ -419,6 +428,7 @@ export function useConfirmTotp() {
 	const queryClient = useQueryClient();
 
 	return useMutation<void, Error, { code: string }>({
+		meta: { errorToast: false },
 		gcTime: 0,
 		mutationFn: ({ code }) => confirmTotp(code),
 		onSuccess: () => invalidateTwoFactorQueries(queryClient),
@@ -434,6 +444,7 @@ export function useRegenerateRecoveryCodes() {
 	);
 
 	return useMutation<string[], Error, { password: string }>({
+		meta: { errorToast: false },
 		gcTime: 0,
 		mutationFn,
 		onSuccess: () => {
@@ -456,6 +467,7 @@ export function useDisableTotp() {
 	);
 
 	return useMutation<null, Error, { password: string }>({
+		meta: { errorToast: false },
 		gcTime: 0,
 		mutationFn,
 		onSuccess: () => invalidateTwoFactorQueries(queryClient),

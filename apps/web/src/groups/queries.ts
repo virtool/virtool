@@ -122,6 +122,7 @@ export function useUpdateGroup() {
 export function useDeleteGroup() {
 	const queryClient = useQueryClient();
 	return useMutation<null, Error, { id: string | number }>({
+		meta: { errorToast: false },
 		mutationFn: ({ id }) =>
 			deleteGroupFn({ data: { groupId: Number(id) } }) as Promise<null>,
 		onSuccess: (_data, { id }) => {
