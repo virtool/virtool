@@ -1,0 +1,64 @@
+---
+title: "Analyses"
+description: "Start and read analyses through the API."
+order: 4
+---
+
+## Overview
+
+Start an analysis of a [sample](/docs/api/samples) through the API. Then read the
+analysis to see the state of its job.
+
+An analysis uses the [rights](/docs/api/access#rights) of its sample.
+
+## Start an analysis
+
+<Endpoint method="POST" path="/api/v1/samples/{sampleId}/analyses" right="write" />
+
+```bash
+VT_URL="https://virtool.example.com"
+VT_USERNAME="alice"
+VT_API_KEY="your-api-key"
+
+curl --user "$VT_USERNAME:$VT_API_KEY" \
+  --header "Content-Type: application/json" \
+  --data '{"refId":7,"workflow":"pathoscope","subtractionIds":[3]}' \
+  "$VT_URL/api/v1/samples/42/analyses"
+```
+
+| Field            | Type              | Rule                                     |
+| ---------------- | ----------------- | ---------------------------------------- |
+| `refId`          | integer           | Required. The ID of the reference.       |
+| `workflow`       | string            | Required. One of `pathoscope` or `nuvs`. |
+| `subtractionIds` | array of integers | Optional. Subtraction IDs.               |
+
+You must be able to see the reference. The reference must not be archived, and it must
+have a built index.
+
+The server sends back a `201` response with the new analysis. Virtool then starts a job
+that runs the workflow.
+
+## Read an analysis
+
+<Endpoint method="GET" path="/api/v1/analyses/{analysisId}" right="read" />
+
+```bash
+curl --user "$VT_USERNAME:$VT_API_KEY" \
+  "$VT_URL/api/v1/analyses/17"
+```
+
+The server sends back a `200` response with the analysis. The `job` field shows the
+state of the job. When the analysis is complete, `ready` is `true`.
+
+## Responses
+
+| Status | Meaning                                                                                 |
+| ------ | --------------------------------------------------------------------------------------- |
+| `200`  | The analysis was read.                                                                  |
+| `201`  | The analysis was created.                                                               |
+| `400`  | The JSON body or an ID in the path is malformed.                                        |
+| `401`  | The API credentials are missing or invalid.                                             |
+| `403`  | You can't change the sample, or you can't read the analysis.                            |
+| `404`  | The sample or the analysis doesn't exist.                                               |
+| `409`  | The reference or a subtraction doesn't exist, or the reference can't start an analysis. |
+| `422`  | The analysis fields are invalid.                                                        |

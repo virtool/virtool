@@ -16,6 +16,15 @@ export const AnalysisWorkflow = z.enum(["pathoscope", "nuvs"]);
 
 export type AnalysisWorkflow = z.infer<typeof AnalysisWorkflow>;
 
+/** Fields accepted when starting an analysis of a sample. */
+export const AnalysisCreateRequest = z.object({
+	refId: z.number().int().positive(),
+	subtractionIds: z.array(z.number().int().positive()).default([]),
+	workflow: AnalysisWorkflow,
+});
+
+export type AnalysisCreateRequest = z.infer<typeof AnalysisCreateRequest>;
+
 /**
  * A format an analysis result file can be stored in.
  *
