@@ -1,6 +1,6 @@
 packages:
-  - 'apps/*'
-  - 'packages/*'
+  - "apps/*"
+  - "packages/*"
 
 # `pnpm deploy` requires injected workspace packages. Record their portable
 # snapshots in the checked-in lockfile for production deployments. Regenerate
@@ -13,8 +13,8 @@ injectWorkspacePackages: true
 minimumReleaseAge: 1440
 
 allowBuilds:
-  '@sentry/node-cpu-profiler': true
-  '@sentry/cli': true
+  "@sentry/node-cpu-profiler": true
+  "@sentry/cli": true
   bcrypt: true
   cpu-features: true
   esbuild: true
@@ -34,23 +34,23 @@ allowBuilds:
 # entry can't cover both without forcing a consumer onto a major version it
 # never asked for.
 overrides:
-  'brace-expansion@<1.1.21': ^1.1.21
-  'brace-expansion@>=2.0.0 <2.1.7': ^2.1.7
-  'brace-expansion@>=5.0.0 <5.0.12': ^5.0.12
-  'undici@>=6.0.0 <6.28.1': ^6.28.1
-  'undici@>=7.0.0 <7.29.1': ^7.29.1
-  'undici@>=8.0.0 <8.9.0': ^8.9.0
-  'sharp@<0.35.5': ^0.35.5
-  'js-yaml@>=4.0.0 <4.3.2': ^4.3.2
-  'fast-xml-parser@>=5.9.3 <5.10.1': ^5.10.1
-  'esbuild@<=0.24.2': ^0.25.0
-  'uuid@<11.1.1': ^11.1.1
-  'protobufjs@>=7.5.0 <=7.6.4': ^7.6.5
-  'postcss@<=8.5.22': ^8.5.23
-  'svgo@>=4.0.0 <4.1.0': ^4.1.0
-  'handlebars@>=4.0.0 <4.7.10': ^4.7.10
-  'source-map-js@>=1.0.0 <1.2.2': ^1.2.2
-  'http-cache-semantics@<4.3.0': ^4.3.0
+  "brace-expansion@<1.1.21": ^1.1.21
+  "brace-expansion@>=2.0.0 <2.1.7": ^2.1.7
+  "brace-expansion@>=5.0.0 <5.0.12": ^5.0.12
+  "undici@>=6.0.0 <6.28.1": ^6.28.1
+  "undici@>=7.0.0 <7.29.1": ^7.29.1
+  "undici@>=8.0.0 <8.9.0": ^8.9.0
+  "sharp@<0.35.5": ^0.35.5
+  "js-yaml@>=4.0.0 <4.3.2": ^4.3.2
+  "fast-xml-parser@>=5.9.3 <5.10.1": ^5.10.1
+  "esbuild@<=0.24.2": ^0.25.0
+  "uuid@<11.1.1": ^11.1.1
+  "protobufjs@>=7.5.0 <=7.6.4": ^7.6.5
+  "postcss@<=8.5.22": ^8.5.23
+  "svgo@>=4.0.0 <4.1.0": ^4.1.0
+  "handlebars@>=4.0.0 <4.7.10": ^4.7.10
+  "source-map-js@>=1.0.0 <1.2.2": ^1.2.2
+  "http-cache-semantics@<4.3.0": ^4.3.0
 minimumReleaseAgeExclude:
   # Renovate security update: fast-xml-parser@5.12.0
   - fast-xml-parser@5.12.0

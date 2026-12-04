@@ -10,38 +10,38 @@ name: Renovate
 # separate from `virtool-releaser` because Renovate also needs write access to
 # issues and workflows.
 on:
-    schedule:
-        # GitHub delays and drops scheduled runs, so the actual interval is
-        # often 8 to 12 hours. Frequent runs make sure that at least one
-        # reaches each one-day schedule window in the config.
-        - cron: "17 */2 * * *"
-    workflow_dispatch:
+  schedule:
+    # GitHub delays and drops scheduled runs, so the actual interval is
+    # often 8 to 12 hours. Frequent runs make sure that at least one
+    # reaches each one-day schedule window in the config.
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
 
 permissions:
-    contents: read
+  contents: read
 
 concurrency:
-    group: ${{ github.workflow }}
-    cancel-in-progress: false
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
-    renovate:
-        name: Renovate
-        runs-on: ubuntu-26.04
-        timeout-minutes: 30
-        steps:
-            - name: Token
-              id: app-token
-              uses: actions/create-github-app-token@v3
-              with:
-                  client-id: ${{ vars.RENOVATOR_CLIENT_ID }}
-                  private-key: ${{ secrets.RENOVATOR_PRIVATE_KEY }}
-            - name: Renovate
-              uses: renovatebot/github-action@v48.0.1
-              with:
-                  token: ${{ steps.app-token.outputs.token }}
-              env:
-                  RENOVATE_REPOSITORIES: ${{ github.repository }}
-                  RENOVATE_ONBOARDING: "false"
-                  RENOVATE_REQUIRE_CONFIG: "required"
-                  RENOVATE_ALLOWED_COMMANDS: '["^node scripts/write-renovate-change-file\\.mjs$"]'
+  renovate:
+    name: Renovate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RENOVATOR_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATOR_PRIVATE_KEY }}
+      - name: Renovate
+        uses: renovatebot/github-action@v48.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: "required"
+          RENOVATE_ALLOWED_COMMANDS: '["^node scripts/write-renovate-change-file\\.mjs$"]'

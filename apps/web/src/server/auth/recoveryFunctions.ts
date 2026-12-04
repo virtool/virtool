@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 
 import { createServerFn } from "@tanstack/react-start";
-import { normalizeUsername, PasswordTooShortError } from "@virtool/contracts";
+import { normalizeUsername, PasswordPolicyError } from "@virtool/contracts";
 import {
 	beginEmailVerification,
 	completeEmailVerification,
@@ -46,7 +46,7 @@ import {
 	open,
 	recentlyAuthenticated,
 } from "./policy";
-import { checkConfiguredPasswordLength } from "./service";
+import { checkConfiguredPassword } from "./service";
 
 const tokenSchema = z.string().max(256);
 const recoveryRequestSchema = z.object({
@@ -226,7 +226,7 @@ export const completePasswordRecoveryFn = createServerFn({ method: "POST" })
 	.validator(recoveryCompletionSchema)
 	.handler(async ({ data }) => {
 		try {
-			await checkConfiguredPasswordLength(db, data.password);
+			await checkConfiguredPassword(db, data.password);
 			const { emailVerificationCancelled } = await completePasswordRecovery(
 				db,
 				data.token,
@@ -239,7 +239,7 @@ export const completePasswordRecoveryFn = createServerFn({ method: "POST" })
 				emailVerificationCancelled,
 			};
 		} catch (error) {
-			if (error instanceof PasswordTooShortError) {
+			if (error instanceof PasswordPolicyError) {
 				throw new ClientError(error.message, 400);
 			}
 			if (error instanceof RecoveryPasswordReuseError) {

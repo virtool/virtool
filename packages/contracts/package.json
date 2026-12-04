@@ -6,8 +6,10 @@
 	"sideEffects": false,
 	"exports": {
 		".": "./src/index.ts",
+		"./accountCredentials": "./src/accountCredentials.ts",
 		"./bearer": "./src/bearer.ts",
 		"./blog": "./src/blog.ts",
+		"./passwordCheck": "./src/passwordCheck.ts",
 		"./userAgent": "./src/userAgent.ts"
 	},
 	"scripts": {

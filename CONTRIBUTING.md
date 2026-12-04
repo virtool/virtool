@@ -51,13 +51,13 @@ Fix the sample table sort order
 
 Write the names without quotes. These are the Knope packages:
 
-| Name | Releases |
-| --- | --- |
-| `virtool` | The web and internal images, with one shared version |
-| `create-sample` | The Create Sample image |
-| `create-subtraction` | The Create Subtraction image |
-| `pathoscope` | The Pathoscope image |
-| `nuvs` | The Nuvs image |
+| Name                 | Releases                                             |
+| -------------------- | ---------------------------------------------------- |
+| `virtool`            | The web and internal images, with one shared version |
+| `create-sample`      | The Create Sample image                              |
+| `create-subtraction` | The Create Subtraction image                         |
+| `pathoscope`         | The Pathoscope image                                 |
+| `nuvs`               | The Nuvs image                                       |
 
 The check finds the apps that your pull request affects through the workspace
 graph. A change to a shared `packages/*` workspace affects every app that

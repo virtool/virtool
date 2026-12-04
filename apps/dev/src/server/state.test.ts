@@ -157,7 +157,7 @@ describe("default administrator", () => {
 		store.setDefaultAdministrator({
 			email: "admin@example.com",
 			username: "admin",
-			password: "hello world",
+			password: "hello wide world",
 		});
 		store.setDefaultAdministrator({
 			email: " new@example.com ",
@@ -170,7 +170,7 @@ describe("default administrator", () => {
 			username: "boss",
 		});
 		expect(store.getDefaultAdministratorCredentials()?.password).toBe(
-			"hello world",
+			"hello wide world",
 		);
 	});
 
@@ -188,10 +188,15 @@ describe("default administrator", () => {
 	});
 
 	it.each([
-		["ad", "admin@example.com", "hello world", "Username must have 3 to 30"],
-		["virtool", "admin@example.com", "hello world", "Reserved username"],
-		["admin", "admin", "hello world", "Enter a valid email address."],
-		["admin", "admin@example.com", "short", "must have at least 8 characters"],
+		[
+			"ad",
+			"admin@example.com",
+			"hello wide world",
+			"Username must have 3 to 30",
+		],
+		["virtool", "admin@example.com", "hello wide world", "Reserved username"],
+		["admin", "admin", "hello wide world", "Enter a valid email address."],
+		["admin", "admin@example.com", "short", "must have at least 15 characters"],
 	])(
 		"rejects username %j, email %j, and password %j",
 		(username, email, password, message) => {
@@ -209,7 +214,7 @@ describe("default administrator", () => {
 		store.setDefaultAdministrator({
 			email: "admin@example.com",
 			username: "admin",
-			password: "hello world",
+			password: "hello wide world",
 		});
 
 		expect(() =>
@@ -226,7 +231,7 @@ describe("default administrator", () => {
 		const store = createStore();
 		store.setDefaultAdministrator({
 			email: "admin@example.com",
-			password: "hello world",
+			password: "hello wide world",
 			username: " Admin ",
 		});
 
@@ -238,7 +243,7 @@ describe("default administrator", () => {
 		const legacy = new StateStore(directory);
 		legacy.setMeta("default_administrator_handle", "Admin");
 		legacy.setMeta("default_administrator_email", "admin@example.com");
-		legacy.setMeta("default_administrator_password", "hello world");
+		legacy.setMeta("default_administrator_password", "hello wide world");
 		legacy.close();
 
 		const store = new StateStore(directory);
@@ -246,7 +251,7 @@ describe("default administrator", () => {
 
 		expect(store.getDefaultAdministratorCredentials()).toEqual({
 			email: "admin@example.com",
-			password: "hello world",
+			password: "hello wide world",
 			username: "admin",
 		});
 		expect(store.getMeta("default_administrator_handle")).toBeNull();
@@ -257,7 +262,7 @@ describe("default administrator", () => {
 		store.setDefaultAdministrator({
 			email: "admin@example.com",
 			username: "admin",
-			password: "hello world",
+			password: "hello wide world",
 		});
 
 		store.clearDefaultAdministrator();

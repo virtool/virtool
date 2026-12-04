@@ -197,7 +197,7 @@ describe("DEFAULT_SETTINGS", () => {
 			emailSenderName: "",
 			enableSentry: true,
 			maxUploadSize: 5_000_000_000,
-			minimumPasswordLength: 8,
+			minimumPasswordLength: 15,
 			mfaPolicy: "optional",
 			ncbiApiKey: null,
 			sampleAllRead: true,

@@ -26,7 +26,7 @@ beforeEach(async () => {
 
 const input = {
 	email: "Admin@Example.com",
-	password: "hello world",
+	password: "hello wide world",
 	username: "Admin",
 };
 
@@ -76,7 +76,7 @@ describe("createAdministrator", () => {
 	it("rejects a password shorter than the configured minimum", async () => {
 		await expect(
 			createAdministrator(db, { ...input, password: "short" }),
-		).rejects.toThrow("Password must have at least 8 characters.");
+		).rejects.toThrow("Password must have at least 15 characters.");
 	});
 
 	it("does not check the credentials when users exist", async () => {

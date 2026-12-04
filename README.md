@@ -23,14 +23,14 @@ data safety, workflow scheduling, and troubleshooting.
 Every image ships from its app's `Dockerfile`. A release publishes only the
 images whose app version changed; see [Continuous integration](docs/ci.md).
 
-| Target | Published image |
-| --- | --- |
-| `web` | `ghcr.io/virtool/web` |
-| `internal` | `ghcr.io/virtool/internal` |
-| `create-sample` | `ghcr.io/virtool/create-sample` |
+| Target               | Published image                      |
+| -------------------- | ------------------------------------ |
+| `web`                | `ghcr.io/virtool/web`                |
+| `internal`           | `ghcr.io/virtool/internal`           |
+| `create-sample`      | `ghcr.io/virtool/create-sample`      |
 | `create-subtraction` | `ghcr.io/virtool/create-subtraction` |
-| `pathoscope` | `ghcr.io/virtool/pathoscope` |
-| `nuvs` | `ghcr.io/virtool/nuvs` |
+| `pathoscope`         | `ghcr.io/virtool/pathoscope`         |
+| `nuvs`               | `ghcr.io/virtool/nuvs`               |
 
 Build one image locally by naming its Bake target:
 

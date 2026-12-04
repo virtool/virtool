@@ -1,7 +1,5 @@
 {
-	"plugins": [
-		"./biome/plugins/server-fn-post.grit"
-	],
+	"plugins": ["./biome/plugins/server-fn-post.grit"],
 	"vcs": {
 		"enabled": true,
 		"clientKind": "git",

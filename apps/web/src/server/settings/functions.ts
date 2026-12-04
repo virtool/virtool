@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import {
 	type CacheUsageSnapshot,
 	MAX_UPLOAD_SIZE,
+	MINIMUM_PASSWORD_LENGTH_CEILING,
+	MINIMUM_PASSWORD_LENGTH_FLOOR,
 	mfaPolicies,
 	type SampleGroup,
 	type Settings,
@@ -98,7 +100,12 @@ const updateSettingsSchema = z
 		defaultSourceTypes: z.array(z.string()).optional(),
 		enableSentry: z.boolean().optional(),
 		maxUploadSize: z.number().int().positive().max(MAX_UPLOAD_SIZE).optional(),
-		minimumPasswordLength: z.number().int().min(1).optional(),
+		minimumPasswordLength: z
+			.number()
+			.int()
+			.min(MINIMUM_PASSWORD_LENGTH_FLOOR)
+			.max(MINIMUM_PASSWORD_LENGTH_CEILING)
+			.optional(),
 		sampleAllRead: z.boolean().optional(),
 		sampleAllWrite: z.boolean().optional(),
 		sampleGroup: z

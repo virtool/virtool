@@ -132,7 +132,7 @@ repository-wide rules in view:
   `Date`; raw JSON schemas use the shared `Timestamp`.
 - Virtool-owned environment variables use the `VT_` prefix, and every configured
   key supports a file-backed variant. Follow [the shared environment
-  configuration pattern](docs/env.md).
+configuration pattern](docs/env.md).
 - Server code logs through `@virtool/logger`, with structured fields first and
   a stable message second. Data functions receive a `Logger`; apps own logger
   construction and optional Sentry forwarding. See
