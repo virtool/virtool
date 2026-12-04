@@ -6,8 +6,6 @@ import {
 	SORT_DIRECTIONS,
 } from "@virtool/contracts";
 import {
-	checkSampleRight,
-	createSample,
 	deleteSample,
 	findRecentlyViewedSamples,
 	findSamples,
@@ -16,21 +14,10 @@ import {
 	listSampleGroups,
 	recordSampleView,
 	resolveSampleActor,
-	SampleFileDuplicateError,
-	SampleGroupNotFoundError,
-	SampleGroupRequiredError,
-	SampleLabelsNotFoundError,
-	SampleNameConflictError,
-	SampleNotFoundError,
 	type SampleRight,
-	SampleSubtractionsNotFoundError,
 	updateSample,
 	updateSampleRights,
 } from "@virtool/data/samples/data";
-import {
-	UploadNotFoundError,
-	UploadReservedError,
-} from "@virtool/data/uploads/data";
 import { z } from "zod";
 import { ForbiddenError } from "../auth/middleware";
 import { authenticated, permission } from "../auth/policy";
@@ -44,6 +31,8 @@ import {
 	rowIdSchema,
 	searchTermSchema,
 } from "../validation";
+import { getSampleErrorResponse } from "./errors";
+import { createSampleForUser, hasSampleRight } from "./service";
 
 const sampleIdSchema = z.object({
 	sampleId: rowIdSchema,
@@ -84,43 +73,22 @@ const updateRightsSchema = sampleIdSchema.extend({
 const DELETABLE_JOB_STATES = new Set(["cancelled", "failed", "succeeded"]);
 
 function rethrowAsHttp(err: unknown): never {
-	if (err instanceof SampleNotFoundError) {
-		throw new ClientError("Sample not found.", 404);
-	}
-	if (err instanceof SampleNameConflictError) {
-		throw new ClientError("Sample name is already in use.", 400);
-	}
-	if (
-		err instanceof SampleLabelsNotFoundError ||
-		err instanceof SampleSubtractionsNotFoundError ||
-		err instanceof SampleGroupNotFoundError ||
-		err instanceof SampleGroupRequiredError ||
-		err instanceof SampleFileDuplicateError
-	) {
-		throw new ClientError(err.message, 400);
-	}
-	if (err instanceof UploadNotFoundError) {
-		throw new ClientError("File does not exist.", 400);
-	}
-	if (err instanceof UploadReservedError) {
-		throw new ClientError("File is already reserved.", 400);
+	const response = getSampleErrorResponse(err);
+	if (response) {
+		throw new ClientError(response.message, response.status);
 	}
 	throw err;
 }
 
 // The `authenticated()` floor guarantees a signed-in caller; this enforces the
-// per-sample right the operation needs on top of it. A lookup for a nonexistent
-// sample returns "allowed", so the subsequent fetch surfaces the 404 rather than
-// a misleading 403.
+// per-sample right the operation needs on top of it.
 const authorizeSample = createServerOnlyFn(
 	async (
 		sampleId: number,
 		userId: number,
 		right: SampleRight,
 	): Promise<void> => {
-		const actor = await resolveSampleActor(db, userId);
-
-		if (!(await checkSampleRight(db, sampleId, actor, right))) {
+		if (!(await hasSampleRight(sampleId, userId, right))) {
 			throw new ForbiddenError();
 		}
 	},
@@ -139,13 +107,6 @@ function startOfNextUtcDay(date: string): Date {
 	const start = startOfUtcDay(date);
 	start.setUTCDate(start.getUTCDate() + 1);
 	return start;
-}
-
-function coerceGroup(group: string | number | null | undefined): number | null {
-	if (group == null || group === "" || group === "none") {
-		return null;
-	}
-	return typeof group === "number" ? group : Number(group);
 }
 
 export const findSamplesFn = createServerFn({ method: "POST" })
@@ -229,20 +190,7 @@ export const createSampleFn = createServerFn({ method: "POST" })
 	.validator(SampleCreateRequest)
 	.handler(async ({ context, data }) => {
 		try {
-			const sample = await createSample(db, {
-				name: data.name,
-				host: data.host,
-				isolate: data.isolate,
-				locale: data.locale,
-				notes: data.notes,
-				libraryType: data.libraryType,
-				group: coerceGroup(data.group),
-				subtractions: data.subtractions,
-				labels: data.labels,
-				files: data.files,
-				userId: context.principal.userId,
-			});
-			return sample;
+			return await createSampleForUser(data, context.principal.userId);
 		} catch (err) {
 			return rethrowAsHttp(err);
 		}

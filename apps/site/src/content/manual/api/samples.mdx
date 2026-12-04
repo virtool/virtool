@@ -1,0 +1,74 @@
+---
+title: "Samples"
+description: "Create and read samples through the API."
+---
+
+## Overview
+
+Create a sample from read files that you [uploaded](/docs/api/uploads) through the API.
+Then read the sample back.
+
+## Authenticate
+
+Authenticate requests to Virtool with HTTP Basic authentication. Use your Virtool
+username as the username and an API key as the password.
+
+To create a sample, the API key and its owner must both have the `create_sample`
+permission. To read a sample, the owner of the API key must be able to read the sample.
+
+## Create a sample
+
+Send a `POST` request to `/api/v1/samples`.
+
+```bash
+VT_URL="https://virtool.example.com"
+VT_USERNAME="alice"
+VT_API_KEY="your-api-key"
+
+curl --user "$VT_USERNAME:$VT_API_KEY" \
+  --header "Content-Type: application/json" \
+  --data '{"name":"Sample 1","files":[123,124]}' \
+  "$VT_URL/api/v1/samples"
+```
+
+| Field          | Type              | Rule                                                                                          |
+| -------------- | ----------------- | --------------------------------------------------------------------------------------------- |
+| `name`         | string            | Required. Must be unique.                                                                     |
+| `files`        | array of integers | Required. One upload ID for unpaired reads, or two for paired reads.                          |
+| `host`         | string            | Optional.                                                                                     |
+| `isolate`      | string            | Optional.                                                                                     |
+| `locale`       | string            | Optional.                                                                                     |
+| `notes`        | string            | Optional.                                                                                     |
+| `libraryType`  | string            | One of `normal`, `srna`, `amplicon`, or `other`. Defaults to `normal`.                        |
+| `group`        | integer or null   | The ID of the group that owns the sample. Required when the instance requires a sample group. |
+| `labels`       | array of integers | Optional. Label IDs.                                                                          |
+| `subtractions` | array of integers | Optional. Default subtraction IDs.                                                            |
+
+Each upload must be finished and of type `reads`. An upload can belong to only one
+sample.
+
+The server sends back a `201` response with the new sample. Virtool then starts a job
+that builds the sample from the uploaded files.
+
+## Read a sample
+
+Send a `GET` request to `/api/v1/samples/{sampleId}`.
+
+```bash
+curl --user "$VT_USERNAME:$VT_API_KEY" \
+  "$VT_URL/api/v1/samples/42"
+```
+
+The server sends back a `200` response with the sample.
+
+## Responses
+
+| Status | Meaning                                                                         |
+| ------ | ------------------------------------------------------------------------------- |
+| `200`  | The sample was read.                                                            |
+| `201`  | The sample was created.                                                         |
+| `400`  | The JSON body or sample ID is malformed, or a field refers to an invalid value. |
+| `401`  | The API credentials are missing or invalid.                                     |
+| `403`  | The API key or its owner lacks `create_sample`, or can't read the sample.       |
+| `404`  | The sample doesn't exist.                                                       |
+| `422`  | The sample fields are invalid.                                                  |
