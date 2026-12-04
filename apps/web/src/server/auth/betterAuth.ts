@@ -56,8 +56,10 @@ import { trustDeviceGuardPlugin } from "./trustDevice";
  * passkey list and its mutations, and TOTP removal and recovery-code
  * replacement go through `auth.api` in Virtool's server functions, which apply
  * Virtool's policy. `/two-factor/get-totp-uri` stays out because it returns the
- * TOTP secret again for only the password. `/two-factor/enable` checks only the
- * password, so it stays because Better Auth refuses it once TOTP is on.
+ * confirmed TOTP secret again for only the password. `/two-factor/enable` stays
+ * because enrollment needs it, and Better Auth refuses it once TOTP is
+ * confirmed. Before confirmation it checks only the password, then replaces the
+ * pending secret and returns the new one.
  *
  * The match is exact, so a variant of a path, such as one with a trailing
  * slash or in a different case, is refused.
@@ -78,7 +80,9 @@ const HTTP_ALLOWED_ENDPOINTS = new Set(
 /**
  * Limit passkey sign-in as Better Auth limits its own sign-in paths.
  *
- * Better Auth's default rule matches only paths that start with `/sign-in`.
+ * Better Auth's default rule matches only paths that start with `/sign-in`,
+ * `/sign-up`, `/change-password`, or `/change-email`. It does not match the
+ * passkey paths.
  */
 const PASSKEY_SIGN_IN_RATE_LIMIT = { window: 10, max: 3 };
 
@@ -239,9 +243,9 @@ export function createAuth({
 				"/passkey/verify-authentication": PASSKEY_SIGN_IN_RATE_LIMIT,
 			},
 		},
-		// The one origin this instance answers on. Better Auth otherwise trusts
-		// whatever `Host` says, and every callback and WebAuthn ceremony would
-		// then validate against an attacker-supplied value.
+		// The one origin this instance answers on. Better Auth always trusts the
+		// origin of a static `baseURL`, so this entry adds no origin. It states
+		// the complete list where a reader can see it.
 		trustedOrigins: [publicOrigin],
 		database: drizzleAdapter(db, {
 			provider: "pg",
@@ -282,8 +286,10 @@ export function createAuth({
 			database: {
 				// The reason `users.id` survives as the integer every domain foreign
 				// key and wire contract already references. `"serial"` makes Better
-				// Auth omit `id` on insert, leaving it to the identity column, and
-				// type it as a number rather than the string it mints by default.
+				// Auth omit `id` on insert, leaving it to the identity column.
+				// Better Auth still returns `id` and every foreign key as a string,
+				// so code that uses one with a Virtool table converts it with
+				// `Number(...)`.
 				//
 				// The setting is instance-wide — there is no per-model
 				// switch — so the auxiliary tables are keyed the same way. That is
