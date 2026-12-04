@@ -1,3 +1,9 @@
+## 42.62.6 (2026-12-04)
+
+### Maintenance
+
+- Remove the handle field from the jobs API ([#4263](https://github.com/virtool/virtool/pull/4263))
+
 ## 42.62.5 (2026-12-02)
 
 ### Maintenance
