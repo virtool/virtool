@@ -62,6 +62,14 @@ read it. The build fails if a released post has no image.
 
 See [Posts](../../CONTRIBUTING.md#posts) for how to write a post.
 
+## Maintenance page
+
+`https://www.virtool.ca/maintenance.htm` is a self-contained page for the Azure
+Application Gateway in front of Virtool. Set it as the gateway's custom error
+page for 502 and 503. The gateway then shows it when Virtool is stopped for
+maintenance or is down. The page uses `.htm` because Cloudflare redirects
+`.html` URLs, and the gateway needs a 200 response.
+
 ## Deployment
 
 GitHub Actions publishes the site from the latest `virtool` release, not from
