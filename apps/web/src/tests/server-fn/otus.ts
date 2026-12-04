@@ -118,3 +118,14 @@ export function mockGetGenbank(accession: string, genbank: Genbank | null) {
 	);
 	return genbankServerFnMocks.getGenbankFn;
 }
+
+/**
+ * Sets up getGenbank to reject with an unexpected server error, whose raw
+ * message is not meant for the user.
+ */
+export function mockGetGenbankFailure(): Mock {
+	genbankServerFnMocks.getGenbankFn.mockRejectedValue(
+		new Error("Failed query: select * from genbank"),
+	);
+	return genbankServerFnMocks.getGenbankFn;
+}

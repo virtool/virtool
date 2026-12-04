@@ -149,6 +149,7 @@ export function useSetMfaPolicy() {
 	);
 
 	return useMutation<Settings, Error, MfaPolicy>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: invalidate,
 	});
@@ -222,6 +223,7 @@ export function useUpdateEmailSettings() {
 	const invalidate = useEmailInvalidation();
 
 	return useMutation<EmailSettings, Error, EmailSettingsUpdate>({
+		meta: { errorToast: false },
 		mutationFn: (update) => updateEmailSettingsFn({ data: update }),
 		onSuccess: invalidate,
 	});
@@ -232,6 +234,7 @@ export function useSetEmailApiKey() {
 	const invalidate = useEmailInvalidation();
 
 	return useMutation<EmailSettings, Error, string>({
+		meta: { errorToast: false },
 		mutationFn: (apiKey) => setEmailApiKeyFn({ data: { apiKey } }),
 		onSuccess: invalidate,
 	});
@@ -242,6 +245,7 @@ export function useClearEmailApiKey() {
 	const invalidate = useEmailInvalidation();
 
 	return useMutation<EmailSettings, Error, void>({
+		meta: { errorToast: false },
 		mutationFn: () => clearEmailApiKeyFn(),
 		onSuccess: invalidate,
 	});
@@ -257,6 +261,7 @@ export function useSendTestEmail() {
 	const invalidate = useEmailInvalidation();
 
 	return useMutation<EmailTestResult, Error, string>({
+		meta: { errorToast: false },
 		mutationFn: (recipient) => sendTestEmailFn({ data: { recipient } }),
 		onSettled: invalidate,
 	});

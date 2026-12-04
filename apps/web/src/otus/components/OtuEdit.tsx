@@ -25,7 +25,7 @@ export default function OtuEdit({
 	otuId,
 	setOpen = () => {},
 }: OtuEditProps) {
-	const mutation = useUpdateOtu(otuId);
+	const mutation = useUpdateOtu(otuId, { errorToast: false });
 
 	function handleSubmit({ name, acronym }: FormValues) {
 		mutation.mutate(

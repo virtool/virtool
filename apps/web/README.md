@@ -273,6 +273,9 @@ Conventions with no single home in code follow. Follow
   SSR.
 - Put invalidation in `useMutation` callbacks, and put navigation and toasts in
   `mutate` callbacks.
+- A failed mutation shows a shared error toast. Turn the toast off for a
+  mutation whose callers all show the error, or that runs without the user
+  asking for it.
 - Resolve search defaults in `validateSearch`, and strip them from URLs with
   `stripSearchParams`.
 - Give `<title>` one string child, also inside SVG. Turn off SSR only at the

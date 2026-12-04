@@ -1,8 +1,8 @@
 import { cn } from "@app/cn";
+import { getMutationErrorMessage } from "@app/mutationErrors";
 import Button from "@base/Button";
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import { type ReactNode, useRef, useState } from "react";
-import { getDeleteErrorMessage } from "./deleteError";
 
 type DeleteDialogProps = {
 	/** The display name of the item being deleted */
@@ -80,7 +80,7 @@ export default function DeleteDialog({
 			await onConfirm();
 			handleOpenChange(false);
 		} catch (caught) {
-			setError(getDeleteErrorMessage(caught));
+			setError(getMutationErrorMessage(caught));
 		} finally {
 			pendingRef.current = false;
 			setPending(false);

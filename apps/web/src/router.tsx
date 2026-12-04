@@ -1,3 +1,4 @@
+import { notifyMutationError } from "@app/mutationErrors";
 import { createOutageRecovery, notifyOutage } from "@app/outage";
 import {
 	handleQueryError,
@@ -31,10 +32,12 @@ export function getRouter() {
 			},
 		}),
 		mutationCache: new MutationCache({
-			onError: (error) => {
+			onError: (error, _variables, _context, mutation) => {
 				handleQueryError(error);
 				if (isServiceUnavailable(error)) {
 					notifyOutage();
+				} else {
+					notifyMutationError(error, mutation.meta);
 				}
 			},
 		}),

@@ -297,6 +297,7 @@ export function RecentAuthenticationForm({
 		shouldUnregister: true,
 	});
 	const challengeMutation = useMutation({
+		meta: { errorToast: false },
 		mutationFn: (
 			challenge: Parameters<typeof challengeRecentAuthenticationFn>[0],
 		) => holdSessionEnd(() => challengeRecentAuthenticationFn(challenge)),
