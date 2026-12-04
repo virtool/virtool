@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createFakeSettings } from "@tests/fake/administrator";
 import { mockSettingsStore } from "@tests/server-fn/settings";
@@ -63,7 +63,7 @@ describe("<NcbiApiKey>", () => {
 		expect(setNcbiApiKey).not.toHaveBeenCalled();
 	});
 
-	it("offers to remove a usable key without a notice", async () => {
+	it("confirms before removing a usable key and shows no notice", async () => {
 		const { clearNcbiApiKey } = mockSettingsStore(
 			createFakeSettings({ hasNcbiApiKey: true, ncbiAvailability: "ready" }),
 		);
@@ -75,6 +75,15 @@ describe("<NcbiApiKey>", () => {
 			screen.queryByRole("status", { name: "ncbi api key status" }),
 		).not.toBeInTheDocument();
 		await userEvent.click(remove);
+
+		const dialog = await screen.findByRole("alertdialog");
+
+		expect(dialog).toMatchTextContent("cannot be recovered");
+		expect(clearNcbiApiKey).not.toHaveBeenCalled();
+
+		await userEvent.click(
+			within(dialog).getByRole("button", { name: "Confirm" }),
+		);
 
 		await waitFor(() => expect(clearNcbiApiKey).toHaveBeenCalled());
 	});
