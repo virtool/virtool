@@ -139,6 +139,7 @@ export function useCreateIndex() {
 	const queryClient = useQueryClient();
 
 	return useMutation<Index, Error, { referenceId: number }>({
+		meta: { errorToast: false },
 		mutationFn: ({ referenceId }) =>
 			createIndexFn({ data: { referenceId } }) as Promise<Index>,
 		onSuccess: (index) => {

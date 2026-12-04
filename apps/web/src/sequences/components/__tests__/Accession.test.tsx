@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createFakeOtu } from "@tests/fake/otus";
 import { createFakeReference } from "@tests/fake/references";
-import { mockGetGenbank } from "@tests/server-fn/otus";
+import { mockGetGenbank, mockGetGenbankFailure } from "@tests/server-fn/otus";
 import { at, renderWithProviders } from "@tests/setup";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CreateSequence from "../CreateSequence";
@@ -85,5 +85,24 @@ describe("<Accession> auto fill", () => {
 		);
 
 		expect(screen.queryByText("Accession not found")).not.toBeInTheDocument();
+	});
+
+	it("should report a failed lookup without the server's raw message", async () => {
+		const getGenbank = mockGetGenbankFailure();
+
+		renderAccession();
+
+		await userEvent.type(
+			await screen.findByRole("textbox", { name: "Accession (ID)" }),
+			"NC_010317",
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Auto Fill" }));
+
+		await waitFor(() => expect(getGenbank).toHaveBeenCalled());
+
+		expect(
+			await screen.findByText("Something went wrong. Please try again."),
+		).toBeInTheDocument();
+		expect(screen.queryByText(/Failed query/)).not.toBeInTheDocument();
 	});
 });

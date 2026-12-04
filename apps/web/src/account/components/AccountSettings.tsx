@@ -81,7 +81,7 @@ function SettingOption({ example, title, value }: SettingOptionProps) {
  */
 export default function AccountSettings() {
 	const { data, isPending, isError } = useFetchAccount();
-	const mutation = useUpdateAccountSettings();
+	const mutation = useUpdateAccountSettings({ errorToast: false });
 
 	if (isError && !data) {
 		return <QueryError noun="your settings" />;

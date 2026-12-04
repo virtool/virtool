@@ -22,7 +22,7 @@ type FormValues = {
  * The username view to change a user's username
  */
 export default function Username({ id, username }: UsernameProps) {
-	const mutation = useUpdateUser();
+	const mutation = useUpdateUser({ errorToast: false });
 	const {
 		formState: { errors },
 		handleSubmit,
