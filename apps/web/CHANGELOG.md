@@ -1,3 +1,39 @@
+## 42.68.0 (2026-12-04)
+
+### Features
+
+#### Refuse common passwords and set the minimum password length in administration ([#4268](https://github.com/virtool/virtool/pull/4268))
+
+Virtool now refuses a new password that is in a list of common passwords. It
+shows **This password is too common. Choose a different one.** The check
+applies to first-time setup, invitations, password recovery, and password
+changes.
+
+Full administrators can set the minimum password length on the **Security**
+page, from 8 to 64 characters. The default is now 15. An instance that used the
+old default of 8 changes to 15 when it updates. The new minimum applies when a
+user next sets a password. Existing passwords continue to work.
+
+### Fixes
+
+#### Fill the reference member pickers with addable users and groups ([#4265](https://github.com/virtool/virtool/pull/4265))
+
+The Add User and Add Group dialog boxes on a reference now leave out current
+members in the search. Each page shows only users or groups you can add, so a
+page is no longer short or empty when more remain.
+
+#### Show password reset links only when they cannot be emailed ([#4267](https://github.com/virtool/virtool/pull/4267))
+
+When an administrator creates a password reset link and Virtool emails it to
+the user, Virtool no longer shows the link to the administrator. Only the user
+can use it. If Virtool cannot email the link, the administrator still gets a
+link to copy and send to the user.
+
+### Maintenance
+
+- Correct misleading comments in the Better Auth configuration ([#4269](https://github.com/virtool/virtool/pull/4269))
+- Remove the handle field from the jobs API ([#4263](https://github.com/virtool/virtool/pull/4263))
+
 ## 42.67.6 (2026-12-03)
 
 ### Fixes
