@@ -1,6 +1,7 @@
 ---
 title: "Samples"
 description: "Create and read samples through the API."
+order: 3
 ---
 
 ## Overview
@@ -8,17 +9,9 @@ description: "Create and read samples through the API."
 Create a sample from read files that you [uploaded](/docs/api/uploads) through the API.
 Then read the sample back.
 
-## Authenticate
-
-Authenticate requests to Virtool with HTTP Basic authentication. Use your Virtool
-username as the username and an API key as the password.
-
-To create a sample, the API key and its owner must both have the `create_sample`
-permission. To read a sample, the owner of the API key must be able to read the sample.
-
 ## Create a sample
 
-Send a `POST` request to `/api/v1/samples`.
+<Endpoint method="POST" path="/api/v1/samples" permission="create_sample" />
 
 ```bash
 VT_URL="https://virtool.example.com"
@@ -52,7 +45,7 @@ that builds the sample from the uploaded files.
 
 ## Read a sample
 
-Send a `GET` request to `/api/v1/samples/{sampleId}`.
+<Endpoint method="GET" path="/api/v1/samples/{sampleId}" right="read" />
 
 ```bash
 curl --user "$VT_USERNAME:$VT_API_KEY" \

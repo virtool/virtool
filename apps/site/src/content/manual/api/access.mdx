@@ -1,0 +1,119 @@
+---
+title: "Access"
+description: "How Virtool identifies API clients and decides what they can do."
+order: 1
+---
+
+## Overview
+
+Virtool does two checks on each API request:
+
+1. **Authentication**: Virtool finds the account that sends the request.
+2. **Authorization**: Virtool decides if that account and its API key can do the action.
+
+If authentication fails, the server sends back `401`. If authorization fails, the server
+sends back `403`.
+
+## Authentication
+
+Use HTTP Basic authentication. Use your Virtool username as the username and an
+[API key](/docs/guide/account#api-keys) as the password.
+
+```bash
+VT_URL="https://virtool.example.com"
+VT_USERNAME="alice"
+VT_API_KEY="your-api-key"
+
+curl --user "$VT_USERNAME:$VT_API_KEY" \
+  "$VT_URL/api/v1/samples/42"
+```
+
+The server sends back `401` when:
+
+- The request has no `Authorization` header.
+- The username doesn't exist.
+- The API key doesn't belong to that user, or the key was deleted.
+
+Keep API keys secret. A person who has your key can do all the actions that the key
+allows.
+
+## Authorization
+
+Virtool uses two controls:
+
+- **Permissions** control instance-wide actions, such as creating a sample.
+- **Rights** control access to one sample or reference.
+
+Each endpoint shows what it requires next to its method and path. For example, this
+endpoint requires the `create_sample` permission:
+
+<Endpoint method="POST" path="/api/v1/samples" permission="create_sample" />
+
+Click a badge to go to its entry on this page.
+
+### Permissions
+
+An account gets permissions from its [groups](/docs/guide/users#groups) and from its
+[administrator role](/docs/guide/users#administrator-roles). An API key gets permissions
+when you [create](/docs/guide/account#create-an-api-key) it.
+
+A request can use a permission only when **both** the API key and its account have it.
+
+#### Example: the key is missing a permission
+
+Alice is a member of a group that has `upload_file` and `create_sample`. She creates an
+API key and selects only `upload_file`.
+
+| Request                | Result | Reason                                               |
+| ---------------------- | ------ | ---------------------------------------------------- |
+| `POST /api/v1/uploads` | `201`  | The key and the account both have `upload_file`.     |
+| `POST /api/v1/samples` | `403`  | The account has `create_sample`, but the key hasn't. |
+
+To create samples with this key, edit the key and select `create_sample`.
+
+#### Example: the account loses a permission
+
+An administrator removes `upload_file` from Alice's group. Alice's key still shows
+`upload_file` as selected, but the account doesn't have it.
+
+| Request                | Result | Reason                                  |
+| ---------------------- | ------ | --------------------------------------- |
+| `POST /api/v1/uploads` | `403`  | The account doesn't have `upload_file`. |
+
+If the group gets `upload_file` again, the key can upload files again. You don't have to
+edit the key.
+
+#### Example: an administrator
+
+Bob is a full administrator, so his account has all permissions. He creates an API key
+and selects only `upload_file`. The key can upload files, but it can't create samples.
+The administrator role doesn't add permissions to a key.
+
+#### Permission list
+
+<PermissionTable />
+
+### Rights
+
+Rights control who can read and change a sample. The API key doesn't limit rights. A key
+can read and change the same samples as its account. See
+[sample rights](/docs/guide/samples#rights) for the rights levels and values.
+
+#### Example: read a sample
+
+Sample `42` belongs to the group _Plant Lab_. Its group rights are **Read**, and its
+all-users rights are **None**.
+
+| Account                           | `GET /api/v1/samples/42` | Reason                               |
+| --------------------------------- | ------------------------ | ------------------------------------ |
+| Alice, the owner of the sample    | `200`                    | The owner has all rights.            |
+| Carol, a member of _Plant Lab_    | `200`                    | The group rights allow reading.      |
+| Dave, not a member of _Plant Lab_ | `403`                    | The all-users rights are **None**.   |
+| Bob, a full administrator         | `200`                    | Full administrators have all rights. |
+
+#### Example: create a sample for a group
+
+Carol creates a sample with `"group": 7`, the ID of _Plant Lab_. She needs the
+`create_sample` permission on the key and the account. The new sample belongs to Carol
+and to _Plant Lab_. Members of _Plant Lab_ get the default group rights that an
+administrator set for new samples.
