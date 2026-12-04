@@ -1,6 +1,7 @@
 ---
 title: "Uploads"
 description: "Upload a file to Virtool through the API."
+order: 2
 ---
 
 ## Overview
@@ -13,18 +14,9 @@ Upload a file in three steps:
 
 The file bytes never pass through the Virtool server, allowing large uploads.
 
-## Authenticate
-
-Authenticate requests to Virtool with HTTP Basic authentication. Use your Virtool
-username as the username and an API key as the password. The API key and its owner must
-both have the `upload_file` permission.
-
-The signed storage requests in the transfer step don't use the API key. The temporary
-storage URL contains all authorization needed to write that one file.
-
 ## Start an upload
 
-Send a `POST` request to `/api/v1/uploads`.
+<Endpoint method="POST" path="/api/v1/uploads" permission="upload_file" />
 
 ```bash
 VT_URL="https://virtool.example.com"
@@ -85,6 +77,9 @@ The server sends back a `201` response.
 
 Use the `url`, `blockSize`, and `concurrency` values from the start response.
 
+These storage requests don't use the API key. The `url` contains all authorization
+needed to write that one file.
+
 1. Divide the file into pieces no larger than `blockSize` bytes.
 2. Number the pieces from zero. Turn each number into a block ID by padding it to six
    digits and base64-encoding it. The first two IDs are `MDAwMDAw` and `MDAwMDAx`.
@@ -122,7 +117,11 @@ completed.
 
 ## Finish an upload
 
-Send a `POST` request to `/api/v1/uploads/{uploadId}/finalize`.
+<Endpoint
+  method="POST"
+  path="/api/v1/uploads/{uploadId}/finalize"
+  permission="upload_file"
+/>
 
 ```bash
 curl --user "$VT_USERNAME:$VT_API_KEY" \
@@ -136,7 +135,7 @@ missing block list or mismatched size returns `409`.
 
 ## Cancel an upload
 
-Send a `DELETE` request to `/api/v1/uploads/{uploadId}`.
+<Endpoint method="DELETE" path="/api/v1/uploads/{uploadId}" permission="upload_file" />
 
 ```bash
 curl --user "$VT_USERNAME:$VT_API_KEY" \

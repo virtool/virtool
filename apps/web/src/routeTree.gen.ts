@@ -67,6 +67,7 @@ import { Route as AuthenticatedSubtractionsSubtractionIdRouteImport } from './ro
 import { Route as AuthenticatedSubtractionsFilesRouteImport } from './routes/_authenticated/subtractions/files'
 import { Route as AnalysesDocumentsDocumentRouteImport } from './routes/analyses.documents.$document'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
+import { Route as ApiV1SamplesRouteImport } from './routes/api.v1.samples'
 import { Route as ApiV1UploadsRouteImport } from './routes/api.v1.uploads'
 import { Route as AuthenticatedAdministrationUsersIndexRouteImport } from './routes/_authenticated/administration/users/index'
 import { Route as AuthenticatedAdministrationUsersUserIdRouteImport } from './routes/_authenticated/administration/users/$userId'
@@ -79,6 +80,7 @@ import { Route as AuthenticatedSamplesSampleIdFilesRouteImport } from './routes/
 import { Route as AuthenticatedSamplesSampleIdGeneralRouteImport } from './routes/_authenticated/samples/$sampleId/general'
 import { Route as AuthenticatedSamplesSampleIdQualityRouteImport } from './routes/_authenticated/samples/$sampleId/quality'
 import { Route as AuthenticatedSamplesSampleIdRightsRouteImport } from './routes/_authenticated/samples/$sampleId/rights'
+import { Route as ApiV1SamplesSampleIdRouteImport } from './routes/api.v1.samples_.$sampleId'
 import { Route as ApiV1UploadsUploadIdRouteImport } from './routes/api.v1.uploads_.$uploadId'
 import { Route as IndexesIndexIdFilesFilenameRouteImport } from './routes/indexes.$indexId.files.$filename'
 import { Route as SamplesSampleIdReadsFilenameRouteImport } from './routes/samples.$sampleId.reads.$filename'
@@ -414,6 +416,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SamplesRoute = ApiV1SamplesRouteImport.update({
+  id: '/api/v1/samples',
+  path: '/api/v1/samples',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1UploadsRoute = ApiV1UploadsRouteImport.update({
   id: '/api/v1/uploads',
   path: '/api/v1/uploads',
@@ -485,6 +492,11 @@ const AuthenticatedSamplesSampleIdRightsRoute =
     path: '/rights',
     getParentRoute: () => AuthenticatedSamplesSampleIdRoute,
   } as any)
+const ApiV1SamplesSampleIdRoute = ApiV1SamplesSampleIdRouteImport.update({
+  id: '/api/v1/samples_/$sampleId',
+  path: '/api/v1/samples/$sampleId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1UploadsUploadIdRoute = ApiV1UploadsUploadIdRouteImport.update({
   id: '/api/v1/uploads_/$uploadId',
   path: '/api/v1/uploads/$uploadId',
@@ -638,6 +650,7 @@ export interface FileRoutesByFullPath {
   '/subtractions/files': typeof AuthenticatedSubtractionsFilesRoute
   '/analyses/documents/$document': typeof AnalysesDocumentsDocumentRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/samples': typeof ApiV1SamplesRoute
   '/api/v1/uploads': typeof ApiV1UploadsRoute
   '/account/': typeof AuthenticatedAccountIndexRoute
   '/administration/': typeof AuthenticatedAdministrationIndexRoute
@@ -654,6 +667,7 @@ export interface FileRoutesByFullPath {
   '/samples/$sampleId/general': typeof AuthenticatedSamplesSampleIdGeneralRoute
   '/samples/$sampleId/quality': typeof AuthenticatedSamplesSampleIdQualityRoute
   '/samples/$sampleId/rights': typeof AuthenticatedSamplesSampleIdRightsRoute
+  '/api/v1/samples/$sampleId': typeof ApiV1SamplesSampleIdRoute
   '/api/v1/uploads/$uploadId': typeof ApiV1UploadsUploadIdRouteWithChildren
   '/indexes/$indexId/files/$filename': typeof IndexesIndexIdFilesFilenameRoute
   '/samples/$sampleId/reads/$filename': typeof SamplesSampleIdReadsFilenameRoute
@@ -717,6 +731,7 @@ export interface FileRoutesByTo {
   '/subtractions/files': typeof AuthenticatedSubtractionsFilesRoute
   '/analyses/documents/$document': typeof AnalysesDocumentsDocumentRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/samples': typeof ApiV1SamplesRoute
   '/api/v1/uploads': typeof ApiV1UploadsRoute
   '/account': typeof AuthenticatedAccountIndexRoute
   '/administration': typeof AuthenticatedAdministrationIndexRoute
@@ -732,6 +747,7 @@ export interface FileRoutesByTo {
   '/samples/$sampleId/general': typeof AuthenticatedSamplesSampleIdGeneralRoute
   '/samples/$sampleId/quality': typeof AuthenticatedSamplesSampleIdQualityRoute
   '/samples/$sampleId/rights': typeof AuthenticatedSamplesSampleIdRightsRoute
+  '/api/v1/samples/$sampleId': typeof ApiV1SamplesSampleIdRoute
   '/api/v1/uploads/$uploadId': typeof ApiV1UploadsUploadIdRouteWithChildren
   '/indexes/$indexId/files/$filename': typeof IndexesIndexIdFilesFilenameRoute
   '/samples/$sampleId/reads/$filename': typeof SamplesSampleIdReadsFilenameRoute
@@ -804,6 +820,7 @@ export interface FileRoutesById {
   '/_authenticated/subtractions/files': typeof AuthenticatedSubtractionsFilesRoute
   '/analyses/documents/$document': typeof AnalysesDocumentsDocumentRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/samples': typeof ApiV1SamplesRoute
   '/api/v1/uploads': typeof ApiV1UploadsRoute
   '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
   '/_authenticated/administration/': typeof AuthenticatedAdministrationIndexRoute
@@ -820,6 +837,7 @@ export interface FileRoutesById {
   '/_authenticated/samples/$sampleId/general': typeof AuthenticatedSamplesSampleIdGeneralRoute
   '/_authenticated/samples/$sampleId/quality': typeof AuthenticatedSamplesSampleIdQualityRoute
   '/_authenticated/samples/$sampleId/rights': typeof AuthenticatedSamplesSampleIdRightsRoute
+  '/api/v1/samples_/$sampleId': typeof ApiV1SamplesSampleIdRoute
   '/api/v1/uploads_/$uploadId': typeof ApiV1UploadsUploadIdRouteWithChildren
   '/indexes/$indexId/files/$filename': typeof IndexesIndexIdFilesFilenameRoute
   '/samples/$sampleId/reads/$filename': typeof SamplesSampleIdReadsFilenameRoute
@@ -894,6 +912,7 @@ export interface FileRouteTypes {
     | '/subtractions/files'
     | '/analyses/documents/$document'
     | '/api/auth/$'
+    | '/api/v1/samples'
     | '/api/v1/uploads'
     | '/account/'
     | '/administration/'
@@ -910,6 +929,7 @@ export interface FileRouteTypes {
     | '/samples/$sampleId/general'
     | '/samples/$sampleId/quality'
     | '/samples/$sampleId/rights'
+    | '/api/v1/samples/$sampleId'
     | '/api/v1/uploads/$uploadId'
     | '/indexes/$indexId/files/$filename'
     | '/samples/$sampleId/reads/$filename'
@@ -973,6 +993,7 @@ export interface FileRouteTypes {
     | '/subtractions/files'
     | '/analyses/documents/$document'
     | '/api/auth/$'
+    | '/api/v1/samples'
     | '/api/v1/uploads'
     | '/account'
     | '/administration'
@@ -988,6 +1009,7 @@ export interface FileRouteTypes {
     | '/samples/$sampleId/general'
     | '/samples/$sampleId/quality'
     | '/samples/$sampleId/rights'
+    | '/api/v1/samples/$sampleId'
     | '/api/v1/uploads/$uploadId'
     | '/indexes/$indexId/files/$filename'
     | '/samples/$sampleId/reads/$filename'
@@ -1059,6 +1081,7 @@ export interface FileRouteTypes {
     | '/_authenticated/subtractions/files'
     | '/analyses/documents/$document'
     | '/api/auth/$'
+    | '/api/v1/samples'
     | '/api/v1/uploads'
     | '/_authenticated/account/'
     | '/_authenticated/administration/'
@@ -1075,6 +1098,7 @@ export interface FileRouteTypes {
     | '/_authenticated/samples/$sampleId/general'
     | '/_authenticated/samples/$sampleId/quality'
     | '/_authenticated/samples/$sampleId/rights'
+    | '/api/v1/samples_/$sampleId'
     | '/api/v1/uploads_/$uploadId'
     | '/indexes/$indexId/files/$filename'
     | '/samples/$sampleId/reads/$filename'
@@ -1116,7 +1140,9 @@ export interface RootRouteChildren {
   UploadsUploadIdRoute: typeof UploadsUploadIdRoute
   AnalysesDocumentsDocumentRoute: typeof AnalysesDocumentsDocumentRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiV1SamplesRoute: typeof ApiV1SamplesRoute
   ApiV1UploadsRoute: typeof ApiV1UploadsRoute
+  ApiV1SamplesSampleIdRoute: typeof ApiV1SamplesSampleIdRoute
   ApiV1UploadsUploadIdRoute: typeof ApiV1UploadsUploadIdRouteWithChildren
   IndexesIndexIdFilesFilenameRoute: typeof IndexesIndexIdFilesFilenameRoute
   SamplesSampleIdReadsFilenameRoute: typeof SamplesSampleIdReadsFilenameRoute
@@ -1531,6 +1557,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/samples': {
+      id: '/api/v1/samples'
+      path: '/api/v1/samples'
+      fullPath: '/api/v1/samples'
+      preLoaderRoute: typeof ApiV1SamplesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/uploads': {
       id: '/api/v1/uploads'
       path: '/api/v1/uploads'
@@ -1614,6 +1647,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/samples/$sampleId/rights'
       preLoaderRoute: typeof AuthenticatedSamplesSampleIdRightsRouteImport
       parentRoute: typeof AuthenticatedSamplesSampleIdRoute
+    }
+    '/api/v1/samples_/$sampleId': {
+      id: '/api/v1/samples_/$sampleId'
+      path: '/api/v1/samples/$sampleId'
+      fullPath: '/api/v1/samples/$sampleId'
+      preLoaderRoute: typeof ApiV1SamplesSampleIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/v1/uploads_/$uploadId': {
       id: '/api/v1/uploads_/$uploadId'
@@ -2066,7 +2106,9 @@ const rootRouteChildren: RootRouteChildren = {
   UploadsUploadIdRoute: UploadsUploadIdRoute,
   AnalysesDocumentsDocumentRoute: AnalysesDocumentsDocumentRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiV1SamplesRoute: ApiV1SamplesRoute,
   ApiV1UploadsRoute: ApiV1UploadsRoute,
+  ApiV1SamplesSampleIdRoute: ApiV1SamplesSampleIdRoute,
   ApiV1UploadsUploadIdRoute: ApiV1UploadsUploadIdRouteWithChildren,
   IndexesIndexIdFilesFilenameRoute: IndexesIndexIdFilesFilenameRoute,
   SamplesSampleIdReadsFilenameRoute: SamplesSampleIdReadsFilenameRoute,

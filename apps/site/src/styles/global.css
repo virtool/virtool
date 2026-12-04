@@ -15,8 +15,12 @@
   @apply rounded bg-zinc-200 px-1 py-0.5 font-normal;
 }
 
-.prose :is(h2, h3)[id] {
+.prose :is(h2, h3, tr)[id] {
   scroll-margin-top: var(--spacing-sticky);
+}
+
+.prose tr:target {
+  @apply bg-yellow-100;
 }
 
 :root {

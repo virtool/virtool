@@ -1,0 +1,53 @@
+---
+import { ShieldCheck, UserCheck } from "@lucide/astro";
+import type { Permission } from "@virtool/contracts/permissions";
+import { AUTHORIZATION_PAGE, getPermissionAnchor } from "@utils/permissions";
+import Badge from "./Badge.astro";
+
+// The method and path of an endpoint, and what it needs beyond
+// authentication. Each badge links to its entry on the authorization page.
+type Props = {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  path: string;
+  permission?: Permission;
+  right?: "read" | "write";
+};
+
+const { method, path, permission, right } = Astro.props;
+
+const methodClass = {
+  GET: "text-sky-700",
+  POST: "text-green-700",
+  PUT: "text-amber-700",
+  PATCH: "text-amber-700",
+  DELETE: "text-red-700",
+}[method];
+---
+
+<div class="not-prose mb-5 flex flex-wrap items-center justify-between gap-2">
+  <div class="font-mono">
+    <span class:list={["font-semibold", methodClass]}>{method}</span>{" "}<span
+      class="text-stone-800">{path}</span
+    >
+  </div>
+  <div class="flex flex-wrap gap-2">
+    {
+      permission && (
+        <Badge
+          href={`${AUTHORIZATION_PAGE}#${getPermissionAnchor(permission)}`}
+        >
+          <ShieldCheck />
+          <span class="font-mono">{permission}</span>
+        </Badge>
+      )
+    }
+    {
+      right && (
+        <Badge href={`${AUTHORIZATION_PAGE}#rights`}>
+          <UserCheck />
+          <span class="font-mono">{right}</span>
+        </Badge>
+      )
+    }
+  </div>
+</div>
