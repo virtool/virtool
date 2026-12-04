@@ -619,14 +619,23 @@ describe("recent authentication", () => {
 			lastRequest: Date.now(),
 		});
 
-		const locked = await browser.send("POST", CHALLENGE_PATH, {
+		const { response } = await stepUp(browser, key);
+		expect(response.status).toBe(200);
+	});
+
+	it("refuses a password from a user with a passkey", async () => {
+		const { userId } = await enroll();
+		const browser = await signedInBrowser(userId);
+
+		const response = await browser.send("POST", CHALLENGE_PATH, {
 			method: "password",
 			password: "any-password",
 		});
-		expect(locked.status).toBe(429);
 
-		const { response } = await stepUp(browser, key);
-		expect(response.status).toBe(200);
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({
+			code: "SECOND_FACTOR_REQUIRED",
+		});
 	});
 
 	it("does not create a session", async () => {
