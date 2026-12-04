@@ -1,3 +1,35 @@
+## 42.69.0 (2026-12-04)
+
+### Features
+
+#### Create and read samples through the API ([#4271](https://github.com/virtool/virtool/pull/4271))
+
+API clients can now create a sample from uploaded read files with
+`POST /api/v1/samples`, and read a sample with `GET /api/v1/samples/{id}`.
+Creating a sample requires the `create_sample` permission on the API key and
+its owner. Reading a sample requires read access to it. Validation and error
+messages match the web app.
+
+### Fixes
+
+#### Confirm before removing the NCBI API key ([#4272](https://github.com/virtool/virtool/pull/4272))
+
+On the **NCBI** administration page, **Remove** now opens a dialog. The key is
+removed only when you select **Confirm**. Virtool cannot show the stored key
+again, so keep a copy if you will need it.
+
+#### Show an error when an action fails ([#4273](https://github.com/virtool/virtool/pull/4273))
+
+Before, many actions showed nothing when they failed. A dialog stayed open or a
+button reset with no message. Affected actions included signing out, editing
+sequences and isolates, reference actions, administration settings, groups,
+sample rights, user changes, API keys, subtractions, and file deletion.
+
+Now, an action that has no error message of its own shows the error in a
+notification at the bottom right of the page. The notification gives the
+reason when Virtool knows it. If the auto-fill for a sequence accession fails
+for a reason other than an unknown accession, the field now shows an error.
+
 ## 42.68.0 (2026-12-04)
 
 ### Features

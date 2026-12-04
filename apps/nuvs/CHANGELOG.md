@@ -1,3 +1,9 @@
+## 42.61.11 (2026-12-04)
+
+### Maintenance
+
+- Export the permission list from the shared contracts package ([#4271](https://github.com/virtool/virtool/pull/4271))
+
 ## 42.61.10 (2026-12-04)
 
 ### Maintenance
