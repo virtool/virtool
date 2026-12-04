@@ -9,6 +9,7 @@
 		"./accountCredentials": "./src/accountCredentials.ts",
 		"./bearer": "./src/bearer.ts",
 		"./blog": "./src/blog.ts",
+		"./permissions": "./src/permissions.ts",
 		"./passwordCheck": "./src/passwordCheck.ts",
 		"./userAgent": "./src/userAgent.ts"
 	},

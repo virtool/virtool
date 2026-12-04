@@ -5,6 +5,8 @@ import Icon from "@components/Icon.astro";
 import Key from "@components/Key.astro";
 import MdxImage from "@components/MdxImage.astro";
 import Note from "@components/Note.astro";
+import PermissionTable from "@components/PermissionTable.astro";
+import Endpoint from "@components/Endpoint.astro";
 import TableOfContents from "@components/TableOfContents.astro";
 import Menu from "@components/menu/Menu.astro";
 import SidebarLayout from "@layouts/SidebarLayout.astro";
@@ -42,6 +44,8 @@ const { Content, components, headings } = await render(entry);
         Icon: Icon,
         Key: Key,
         Note: Note,
+        PermissionTable: PermissionTable,
+        Endpoint: Endpoint,
         img: MdxImage,
       }}
     />
