@@ -1,3 +1,10 @@
+## 42.62.8 (2026-12-05)
+
+### Maintenance
+
+- Add the analysis create request to the shared contracts package ([#4275](https://github.com/virtool/virtool/pull/4275))
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+
 ## 42.62.7 (2026-12-04)
 
 ### Maintenance
