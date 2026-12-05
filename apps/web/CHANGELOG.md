@@ -1,3 +1,19 @@
+## 42.70.0 (2026-12-05)
+
+### Features
+
+#### Start and read analyses through the API ([#4275](https://github.com/virtool/virtool/pull/4275))
+
+API clients can now start an analysis of a sample with
+`POST /api/v1/samples/{id}/analyses`, and read an analysis with
+`GET /api/v1/analyses/{id}`. Starting an analysis requires write access to the
+sample and access to the reference. Reading an analysis requires read access to
+its sample. Validation and error messages match the web app.
+
+### Maintenance
+
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+
 ## 42.69.0 (2026-12-04)
 
 ### Features
