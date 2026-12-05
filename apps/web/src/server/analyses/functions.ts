@@ -1,32 +1,21 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import {
 	ANALYSIS_SORT_FIELDS,
+	AnalysisCreateRequest,
 	AnalysisWorkflow,
 	SORT_DIRECTIONS,
 } from "@virtool/contracts";
 import {
-	AnalysisNoReadyIndexError,
-	AnalysisNotFoundError,
-	AnalysisNotNuvsError,
-	AnalysisReferenceArchivedError,
-	AnalysisRelationNotFoundError,
-	AnalysisRunningError,
-	AnalysisSequenceNotFoundError,
 	blastNuvs,
-	createAnalysis,
 	deleteAnalysis,
 	findAnalyses,
 	findRecentlyViewedAnalyses,
 	getAnalysis,
 	getAnalysisResults,
-	getAnalysisSampleRights,
 	listAnalysisUsers,
 	recordAnalysisView,
 } from "@virtool/data/analyses/data";
 import {
-	checkSampleRight,
-	getSampleOwnerId,
-	hasSampleRight,
 	resolveSampleActor,
 	type SampleRight,
 } from "@virtool/data/samples/data";
@@ -36,8 +25,9 @@ import { authenticated } from "../auth/policy";
 import { db, storage } from "../composition";
 import { ClientError } from "../errors";
 import { logger } from "../logger";
-import { isReferenceVisible } from "../references/visibility";
 import { pageSchema, perPageSchema, rowIdSchema } from "../validation";
+import { getAnalysisErrorResponse } from "./errors";
+import { createAnalysisForUser, hasAnalysisRights } from "./service";
 
 const analysisIdSchema = z.object({
 	analysisId: rowIdSchema,
@@ -60,11 +50,8 @@ const listAnalysisUsersSchema = z.object({
 	workflows: z.array(AnalysisWorkflow).max(100).default([]),
 });
 
-const createAnalysisSchema = z.object({
+const createAnalysisSchema = AnalysisCreateRequest.extend({
 	sampleId: rowIdSchema,
-	refId: rowIdSchema,
-	subtractionIds: z.array(rowIdSchema).default([]),
-	workflow: AnalysisWorkflow,
 });
 
 const blastSchema = analysisIdSchema.extend({
@@ -72,54 +59,22 @@ const blastSchema = analysisIdSchema.extend({
 });
 
 function rethrowAsHttp(err: unknown): never {
-	if (err instanceof AnalysisNotFoundError) {
-		throw new ClientError("Analysis not found.", 404);
+	const response = getAnalysisErrorResponse(err);
+	if (response) {
+		throw new ClientError(response.message, response.status);
 	}
-	if (err instanceof AnalysisSequenceNotFoundError) {
-		throw new ClientError("Sequence not found.", 404);
-	}
-	if (
-		err instanceof AnalysisRunningError ||
-		err instanceof AnalysisNotNuvsError
-	) {
-		throw new ClientError(err.message, 409);
-	}
-	if (
-		err instanceof AnalysisRelationNotFoundError ||
-		err instanceof AnalysisReferenceArchivedError ||
-		err instanceof AnalysisNoReadyIndexError
-	) {
-		throw new ClientError(err.message, 409);
-	}
-	// Anything else — an unresolvable index, a corrupt results blob, a missing
-	// HMM annotation — is a data-integrity failure rather than a client mistake,
-	// and surfaces as a 500 that reaches Sentry.
 	throw err;
 }
 
-// The `authenticated()` floor guarantees a signed-in caller; an analysis's own
-// visibility is entirely its parent sample's, so this resolves that sample's
-// rights row and applies the same predicate the samples domain does. An analysis
-// that does not exist reads as "allowed", so the subsequent fetch produces the
-// 404 rather than a misleading 403.
+// The `authenticated()` floor guarantees a signed-in caller; this enforces the
+// rights on the analysis's parent sample that the operation needs on top of it.
 const authorizeAnalysis = createServerOnlyFn(
 	async (
 		analysisId: number,
 		userId: number,
 		rights: SampleRight[],
 	): Promise<void> => {
-		const row = await getAnalysisSampleRights(db, analysisId);
-
-		if (row === null) {
-			return;
-		}
-
-		const actor = await resolveSampleActor(db, userId);
-
-		// Every named right must hold. The two are independent — a sample can be
-		// world-writable without being world-readable — so deleting, which demands
-		// both, cannot be reduced to the write check alone.
-		if (rights.some((right) => !hasSampleRight(row, actor, right))) {
+		if (!(await hasAnalysisRights(analysisId, userId, rights))) {
 			throw new ForbiddenError();
 		}
 	},
@@ -224,33 +179,12 @@ export const createAnalysisFn = createServerFn({ method: "POST" })
 	.validator(createAnalysisSchema)
 	.handler(async ({ context, data }) => {
 		try {
-			// A missing sample is a 404, not a 403 — the owner lookup distinguishes
-			// the two, where the rights check alone could not.
-			if ((await getSampleOwnerId(db, data.sampleId)) === null) {
-				throw new ClientError("Sample not found.", 404);
-			}
-
-			// Starting an analysis writes to the sample, so it takes the write right.
-			const actor = await resolveSampleActor(db, context.principal.userId);
-
-			if (!(await checkSampleRight(db, data.sampleId, actor, "write"))) {
-				throw new ForbiddenError();
-			}
-
-			// A reference the caller cannot see is refused as if it did not exist.
-			if (!(await isReferenceVisible(data.refId, context.principal.userId))) {
-				throw new AnalysisRelationNotFoundError("Reference does not exist");
-			}
-
-			const analysis = await createAnalysis(db, {
-				sampleId: data.sampleId,
-				referenceId: data.refId,
-				subtractionIds: data.subtractionIds,
-				workflow: data.workflow,
-				userId: context.principal.userId,
-			});
-
-			return analysis;
+			const { sampleId, ...request } = data;
+			return await createAnalysisForUser(
+				sampleId,
+				request,
+				context.principal.userId,
+			);
 		} catch (err) {
 			return rethrowAsHttp(err);
 		}
