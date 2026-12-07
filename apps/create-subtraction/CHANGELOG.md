@@ -1,3 +1,19 @@
+## 42.61.12 (2026-12-07)
+
+### Maintenance
+
+- Add the analysis create request to the shared contracts package ([#4275](https://github.com/virtool/virtool/pull/4275))
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+- Refresh the lockfile ([#4280](https://github.com/virtool/virtool/pull/4280))
+
+#### Update development dependencies ([#4278](https://github.com/virtool/virtool/pull/4278))
+
+The `virtool` release lists each bump.
+
+#### Update production dependencies ([#4279](https://github.com/virtool/virtool/pull/4279))
+
+The `virtool` release lists each bump.
+
 ## 42.61.11 (2026-12-04)
 
 ### Maintenance
