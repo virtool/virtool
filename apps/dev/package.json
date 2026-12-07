@@ -12,11 +12,11 @@
 	},
 	"dependencies": {
 		"@hono/node-server": "^2.1.11",
-		"@tanstack/react-router": "^1.170.46",
+		"@tanstack/react-router": "^1.171.0",
 		"@virtool/contracts": "workspace:*",
 		"@virtool/logger": "workspace:*",
 		"hono": "^4.13.23",
-		"lucide-react": "^1.84.0",
+		"lucide-react": "^1.88.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1"
 	},
