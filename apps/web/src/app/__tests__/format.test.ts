@@ -4,6 +4,7 @@ import {
 	pluralize,
 	toGcContent,
 	toScientificNotation,
+	toShortCount,
 	toThousand,
 } from "../format";
 
@@ -105,5 +106,23 @@ describe("toGcContent()", () => {
 
 	it("should handle a whole fraction", () => {
 		expect(toGcContent(1)).toEqual("100.0%");
+	});
+});
+
+describe("toShortCount()", () => {
+	it("should leave a count below one thousand as it is", () => {
+		expect(toShortCount(999)).toEqual("999");
+	});
+
+	it("should shorten thousands to one decimal place", () => {
+		expect(toShortCount(12340)).toEqual("12.3K");
+	});
+
+	it("should drop a zero decimal", () => {
+		expect(toShortCount(2000)).toEqual("2K");
+	});
+
+	it("should shorten millions", () => {
+		expect(toShortCount(1_250_000)).toEqual("1.3M");
 	});
 });

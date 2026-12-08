@@ -307,7 +307,7 @@ export type Job = z.infer<typeof Job>;
  */
 export type JobCounts = Record<JobState, number>;
 
-/** A page of jobs, with the per-state totals the filter sidebar reads. */
+/** A page of jobs, with the per-state totals the filter bar reads. */
 export type JobSearchResult = SearchResult & {
 	counts: JobCounts;
 	items: JobMinimal[];

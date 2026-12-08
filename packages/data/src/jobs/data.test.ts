@@ -140,13 +140,41 @@ describe("findJobs", () => {
 			.returning({ id: jobs.id });
 
 		const pages = await Promise.all(
-			[1, 2, 3].map((page) => findJobs(db, { page, perPage: 2, states: [] })),
+			[1, 2, 3].map((page) =>
+				findJobs(db, { page, perPage: 2, states: [], users: [] }),
+			),
 		);
 
 		expect(pages.flatMap((result) => result.items.map(({ id }) => id))).toEqual(
 			inserted.map(({ id }) => id).toSorted((a, b) => b - a),
 		);
 		expect(pages[0]?.pageCount).toBe(3);
+	});
+
+	it("narrows the page, found count, and state counts to the given users", async () => {
+		const otherId = await seedUser(db, { username: "alice" });
+		const own = await seedJob("running", { started: 0, of: 1 });
+		await seedJob("succeeded", { started: 0, of: 1 });
+		await db.insert(jobs).values({
+			created_at: new Date(),
+			state: "running",
+			steps: [],
+			user_id: otherId,
+			workflow: "nuvs",
+		});
+
+		const result = await findJobs(db, {
+			page: 1,
+			perPage: 25,
+			states: ["running"],
+			users: [userId],
+		});
+
+		expect(result.items.map(({ id }) => id)).toEqual([own]);
+		expect(result.foundCount).toBe(1);
+		expect(result.totalCount).toBe(3);
+		expect(result.counts.running).toEqual({ pathoscope: 1 });
+		expect(result.counts.succeeded).toEqual({ pathoscope: 1 });
 	});
 });
 

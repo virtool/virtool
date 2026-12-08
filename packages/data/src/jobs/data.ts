@@ -73,6 +73,8 @@ export type FindJobsOptions = {
 	page: number;
 	perPage: number;
 	states: JobState[];
+	/** The ids of the users whose jobs to include. Empty includes every user. */
+	users: number[];
 };
 
 /** Thrown when a requested job does not exist. */
@@ -124,10 +126,15 @@ function buildCounts(
 
 export async function findJobs(
 	db: Db,
-	{ page, perPage, states }: FindJobsOptions,
+	{ page, perPage, states, users: userIds }: FindJobsOptions,
 ): Promise<JobSearchResult> {
-	// TODO: add a `users` filter here if a caller needs to scope jobs by user.
+	// The per-state counts follow the user filter but not the state filter, so
+	// the state menu shows how many jobs each state would add.
+	const userFilter = userIds.length
+		? inArray(jobs.user_id, userIds)
+		: undefined;
 	const stateFilter = states.length ? inArray(jobs.state, states) : undefined;
+	const filter = and(userFilter, stateFilter);
 
 	const [countRows, totalCountRows, foundCountRows, rows] = await Promise.all([
 		db
@@ -137,13 +144,12 @@ export async function findJobs(
 				count: count(),
 			})
 			.from(jobs)
+			.where(userFilter)
 			.groupBy(jobs.state, jobs.workflow),
 		db.select({ value: count() }).from(jobs),
-		// Without a state filter the found count equals the total count, so
-		// skip the redundant query and reuse totalCount below.
-		stateFilter
-			? db.select({ value: count() }).from(jobs).where(stateFilter)
-			: undefined,
+		// Without a filter the found count equals the total count, so skip the
+		// redundant query and reuse totalCount below.
+		filter ? db.select({ value: count() }).from(jobs).where(filter) : undefined,
 		db
 			.select({
 				id: jobs.id,
@@ -156,7 +162,7 @@ export async function findJobs(
 			})
 			.from(jobs)
 			.innerJoin(users, eq(jobs.user_id, users.id))
-			.where(stateFilter)
+			.where(filter)
 			.orderBy(desc(jobs.created_at), desc(jobs.id))
 			.offset(getPageOffset(page, perPage))
 			.limit(perPage),

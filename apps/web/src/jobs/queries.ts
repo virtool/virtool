@@ -13,15 +13,17 @@ import type { Job, JobNested, JobState } from "@virtool/contracts";
  * @param page - The page to fetch
  * @param perPage - The number of jobs to fetch per page
  * @param states - The states to filter jobs by
+ * @param users - The ids of the users to filter jobs by
  */
 export function jobsQueryOptions(
 	page: number,
 	perPage: number,
 	states: JobState[],
+	users: number[],
 ) {
 	return queryOptions({
-		queryKey: jobQueryKeys.list([page, perPage, ...states]),
-		queryFn: () => findJobsFn({ data: { page, perPage, states } }),
+		queryKey: jobQueryKeys.list([page, perPage, states, users]),
+		queryFn: () => findJobsFn({ data: { page, perPage, states, users } }),
 	});
 }
 
@@ -38,8 +40,9 @@ export function useSuspenseJobs(
 	page: number,
 	perPage: number,
 	states: JobState[],
+	users: number[],
 ) {
-	return useSuspenseQuery(jobsQueryOptions(page, perPage, states));
+	return useSuspenseQuery(jobsQueryOptions(page, perPage, states, users));
 }
 
 /**
