@@ -1,3 +1,21 @@
+## 42.70.1 (2026-12-08)
+
+### Fixes
+
+#### Filter jobs by user ([#4282](https://github.com/virtool/virtool/pull/4282))
+
+Open **Users** above the job list to show only the jobs of the selected users.
+Each selected user shows as a chip that you can click to remove it. The state
+counts show only the jobs of the selected users.
+
+#### Move the job state filter to a filter bar ([#4282](https://github.com/virtool/virtool/pull/4282))
+
+The jobs page now filters by state with the same filter bar as the samples and
+users pages. Open **State** above the job list to select states. Each selected
+state shows as a chip that you can click to remove it. The menu shows the
+number of jobs in each state in a short form, for example `12.3K` in place of
+`12340`.
+
 ## 42.70.0 (2026-12-07)
 
 ### Features
