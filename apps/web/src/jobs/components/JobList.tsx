@@ -13,16 +13,22 @@ const initialState: JobState[] = ["pending", "running"];
 
 type JobsListProps = {
 	page?: number;
-	setSearch?: (next: { page?: number; state?: JobState[] }) => void;
+	setSearch?: (next: {
+		page?: number;
+		state?: JobState[];
+		users?: number[];
+	}) => void;
 	states?: JobState[];
+	users?: number[];
 };
 
 export default function JobsList({
 	page = 1,
 	setSearch = () => {},
 	states = initialState,
+	users = [],
 }: JobsListProps) {
-	const { data } = useSuspenseJobs(page, 25, states);
+	const { data } = useSuspenseJobs(page, 25, states, users);
 
 	const {
 		items,
@@ -45,7 +51,9 @@ export default function JobsList({
 				<JobsFilterBar
 					counts={counts}
 					onChangeStates={(state) => setSearch({ page: 1, state })}
+					onChangeUsers={(users) => setSearch({ page: 1, users })}
 					states={states}
+					users={users}
 				/>
 				{isEmpty ? (
 					<ListEmpty

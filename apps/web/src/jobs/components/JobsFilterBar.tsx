@@ -7,6 +7,8 @@ import {
 	FilterMenuCheckboxItem,
 	FilterMenuContent,
 } from "@base/Filter";
+import UserFilterGroup from "@users/components/UserFilterGroup";
+import { useListUsers } from "@users/queries";
 import type { JobCounts, JobState } from "@virtool/contracts";
 import { xor } from "es-toolkit";
 import { CircleDot } from "lucide-react";
@@ -35,8 +37,14 @@ type JobsFilterBarProps = {
 	/** Replaces the selected states. */
 	onChangeStates: (states: JobState[]) => void;
 
+	/** Replaces the selected users. */
+	onChangeUsers: (users: number[]) => void;
+
 	/** The selected states. */
 	states: JobState[];
+
+	/** The ids of the selected users. */
+	users: number[];
 };
 
 /**
@@ -45,8 +53,16 @@ type JobsFilterBarProps = {
 export default function JobsFilterBar({
 	counts,
 	onChangeStates,
+	onChangeUsers,
 	states,
+	users,
 }: JobsFilterBarProps) {
+	const {
+		data: availableUsers,
+		isError: isUsersError,
+		isPending: isUsersPending,
+	} = useListUsers();
+
 	return (
 		<FilterBar className="mb-3" label="Filters">
 			<FilterGroup
@@ -87,6 +103,14 @@ export default function JobsFilterBar({
 						</FilterChip>
 					))}
 			</FilterGroup>
+			<UserFilterGroup
+				isError={isUsersError}
+				isPending={isUsersPending}
+				onClear={() => onChangeUsers([])}
+				onToggle={(userId) => onChangeUsers(xor(users, [userId]))}
+				selected={users}
+				users={availableUsers}
+			/>
 		</FilterBar>
 	);
 }
