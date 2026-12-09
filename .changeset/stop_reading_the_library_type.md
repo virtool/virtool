@@ -1,5 +1,6 @@
 ---
 create-sample: maintenance
+create-subtraction: maintenance
 pathoscope: maintenance
 ---
 
