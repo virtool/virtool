@@ -27,7 +27,6 @@ export function createFakeSampleMinimal(
 			workflow: "create_sample",
 		},
 		labels: [createFakeLabelNested()],
-		libraryType: "normal",
 		notes: faker.lorem.lines(5),
 		nuvs: faker.datatype.boolean(),
 		pathoscope: faker.datatype.boolean(),

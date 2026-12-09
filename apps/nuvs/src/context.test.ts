@@ -381,14 +381,6 @@ describe("the sample's maximum read length", () => {
 
 		await expect(buildNuvsContext(input)).rejects.toThrow(/no quality data/);
 	});
-
-	it("carries the library type through, which decides the k-mer lengths", async () => {
-		const { input } = await setup({ sample: { libraryType: "srna" } });
-
-		await expect(buildNuvsContext(input)).resolves.toMatchObject({
-			sample: { libraryType: "srna" },
-		});
-	});
 });
 
 // The blobs live at two fixed keys and are read only by `vfam`, the last of ten

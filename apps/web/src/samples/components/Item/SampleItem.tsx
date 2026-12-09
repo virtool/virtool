@@ -8,7 +8,6 @@ import { useFetchJob } from "@jobs/queries";
 import type { SampleMinimal } from "@virtool/contracts";
 import type { MouseEvent } from "react";
 import SampleLabel from "../Label/SampleLabel";
-import SampleLibraryTypeLabel from "../Label/SampleLibraryTypeLabel";
 import WorkflowTags from "../WorkflowTags";
 import EndIcon from "./EndIcon";
 
@@ -63,9 +62,6 @@ export default function SampleItem({
 						{sample.name}
 					</Link>
 				</div>
-				<div className="hidden 2xl:block" role="cell">
-					<SampleLibraryTypeLabel libraryType={sample.libraryType} />
-				</div>
 				<div
 					className="hidden min-w-0 flex-wrap items-center gap-1 2xl:flex"
 					role="cell"
@@ -94,16 +90,17 @@ export default function SampleItem({
 						ready={sample.ready}
 					/>
 				</div>
-				<div
-					aria-label="Labels"
-					className="col-start-2 col-end-3 row-start-2 flex min-w-0 flex-wrap items-center gap-1 pb-2 2xl:hidden"
-					role="cell"
-				>
-					<SampleLibraryTypeLabel libraryType={sample.libraryType} />
-					{sample.labels.map((label) => (
-						<SampleLabel {...label} key={label.id} size="sm" />
-					))}
-				</div>
+				{sample.labels.length > 0 && (
+					<div
+						aria-label="Labels"
+						className="col-start-2 col-end-3 row-start-2 flex min-w-0 flex-wrap items-center gap-1 pb-2 2xl:hidden"
+						role="cell"
+					>
+						{sample.labels.map((label) => (
+							<SampleLabel {...label} key={label.id} size="sm" />
+						))}
+					</div>
+				)}
 			</div>
 		</div>
 	);

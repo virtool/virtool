@@ -114,7 +114,12 @@ describe("handleSampleCreate", () => {
 		);
 
 		expect(response.status).toBe(201);
-		expect(await response.json()).toMatchObject({ name: "Sample 1" });
+		const body = await response.json();
+		expect(body).toMatchObject({ name: "Sample 1" });
+		expect(body).not.toHaveProperty("libraryType");
+
+		const [sample] = await db.select().from(legacySamples);
+		expect(sample?.library_type).toBe("normal");
 
 		const [job] = await db.select().from(jobs);
 		expect(job?.workflow).toBe("create_sample");

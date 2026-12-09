@@ -5,7 +5,6 @@ export type CreateSampleRequest = {
 	host: string;
 	isolate: string;
 	labels: number[];
-	libraryType: string;
 	locale: string;
 	name: string;
 	subtractions: number[];

@@ -38,14 +38,17 @@ const FILE_NAMES = ["reads_1.fq.gz", "reads_2.fq.gz"] as const;
  * `uploads` arrives separately and is passed through in the order
  * `getSampleUploads` resolved it — `sample_uploads.index`, which is what pairs
  * an upload with the reads file it becomes.
+ *
+ * `libraryType` isn't part of the contract, but older workflow images reject a
+ * sample without it.
  */
 function toWorkflowSample(
 	sample: Sample,
 	uploads: SampleUploadFile[],
-): WorkflowSample {
+): WorkflowSample & { libraryType: "normal" } {
 	return {
 		id: sample.id,
-		libraryType: sample.libraryType,
+		libraryType: "normal",
 		name: sample.name,
 		paired: sample.paired,
 		quality: sample.quality,

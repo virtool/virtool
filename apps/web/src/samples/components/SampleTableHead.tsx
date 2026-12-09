@@ -99,9 +99,6 @@ export default function SampleTableHead({
 					Name
 				</SortableColumn>
 				<div className="hidden py-2 2xl:block" role="columnheader">
-					Library Type
-				</div>
-				<div className="hidden py-2 2xl:block" role="columnheader">
 					Labels
 				</div>
 				<div className="py-2" role="columnheader">

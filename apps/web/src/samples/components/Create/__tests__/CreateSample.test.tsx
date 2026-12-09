@@ -112,7 +112,6 @@ describe("<CreateSample>", () => {
 			expect(createSample).toHaveBeenCalledWith({
 				data: expect.objectContaining({
 					name: "Sample A",
-					libraryType: "normal",
 					files: [file.id],
 					labels: [],
 					subtractions: [],
@@ -147,10 +146,6 @@ describe("<CreateSample>", () => {
 		await userEvent.type(await screen.findByLabelText("Isolate"), "Clone AB");
 		await userEvent.type(screen.getByLabelText("Host"), "Apple");
 		await userEvent.type(screen.getByLabelText("Locale"), "Earth");
-		await userEvent.click(
-			screen.getByRole("combobox", { name: "Library Type" }),
-		);
-		await userEvent.click(screen.getByRole("option", { name: /^sRNA/ }));
 
 		// Select Files
 		await setReadSelectorMode("Manual");
@@ -183,7 +178,6 @@ describe("<CreateSample>", () => {
 					isolate: "Clone AB",
 					host: "Apple",
 					locale: "Earth",
-					libraryType: "srna",
 					files: [firstFile.id, secondFile.id],
 					labels: [firstLabel.id],
 					subtractions: [subtractionShortlist.id],

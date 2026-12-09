@@ -10,7 +10,6 @@
  * `*.test.ts`, so this is never collected as a suite.
  */
 
-import type { LibraryType } from "@virtool/contracts";
 import type { AnalysisSubtraction, WorkflowContext } from "@virtool/workflow";
 import {
 	createFakeAnalysis,
@@ -34,7 +33,6 @@ export const SAMPLE_ID = 33;
 /** What {@link setupStep} varies between tests. */
 export type SetupStepOptions = {
 	hits?: NuvsRawContig[];
-	libraryType?: LibraryType;
 	maxLength?: number;
 	paired?: boolean;
 	subtractionCount?: number;
@@ -51,7 +49,6 @@ function createSubtraction(id: number, workPath: string): AnalysisSubtraction {
 
 export async function setupStep({
 	hits = [],
-	libraryType = "normal",
 	maxLength = 150,
 	paired = true,
 	subtractionCount = 0,
@@ -99,7 +96,7 @@ export async function setupStep({
 			{ storageKey: "samples/33/one", path: paths.read("reads_1.fq.gz") },
 			{ storageKey: "samples/33/two", path: paths.read("reads_2.fq.gz") },
 		],
-		sample: { id: SAMPLE_ID, libraryType, maxLength, paired },
+		sample: { id: SAMPLE_ID, maxLength, paired },
 		subtractions: Array.from({ length: subtractionCount }, (_, index) =>
 			createSubtraction(index + 1, workPath),
 		),

@@ -10,7 +10,6 @@ export const sampleSettingsDefaults: SampleSettingsValues = {
 	host: "",
 	isolate: "",
 	labels: [],
-	libraryType: "normal",
 	locale: "",
 	subtractionIds: [],
 };
