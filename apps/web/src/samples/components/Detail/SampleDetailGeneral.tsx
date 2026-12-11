@@ -5,7 +5,6 @@ import SectionHeader from "@base/SectionHeader";
 import JobItem from "@jobs/components/JobItem";
 import { useFetchJob } from "@jobs/queries";
 import { useSuspenseSample } from "@samples/queries";
-import { getLibraryTypeDisplayName } from "@samples/utils";
 /**
  * The general view in sample details
  */
@@ -95,10 +94,6 @@ export default function SampleDetailGeneral({
 									<tr>
 										<th scope="row">Read Count</th>
 										<td>{readCountFormatter.format(quality.count)}</td>
-									</tr>
-									<tr>
-										<th scope="row">Library Type</th>
-										<td>{getLibraryTypeDisplayName(data.libraryType)}</td>
 									</tr>
 									<tr>
 										<th scope="row">Length Range</th>

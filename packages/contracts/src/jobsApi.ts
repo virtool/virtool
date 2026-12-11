@@ -74,7 +74,7 @@ import { z } from "zod";
 import { AnalysisFormat, AnalysisWorkflow } from "./analyses";
 import { JobClaim, JobState, JobStep, JobWorkflow } from "./jobs";
 import { JsonObject } from "./json";
-import { LibraryType, Quality } from "./samples";
+import { Quality } from "./samples";
 import { NucleotideComposition } from "./subtractions";
 import { Timestamp } from "./timestamps";
 import { UserNested } from "./users";
@@ -429,7 +429,6 @@ export type WorkflowIndexFile = z.infer<typeof WorkflowIndexFile>;
  */
 export const WorkflowSample = z.object({
 	id: z.number().int(),
-	libraryType: LibraryType,
 	name: z.string(),
 	paired: z.boolean(),
 	quality: Quality.nullable(),

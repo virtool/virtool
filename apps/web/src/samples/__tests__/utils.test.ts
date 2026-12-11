@@ -64,7 +64,6 @@ describe("getCreateSampleRequest", () => {
 	const values = {
 		group: "3",
 		labels: [1, 2],
-		libraryType: "srna",
 		name: "Sample A",
 		subtractionIds: [1],
 	};
@@ -78,7 +77,6 @@ describe("getCreateSampleRequest", () => {
 			host: "h",
 			isolate: "i",
 			labels: [1, 2],
-			libraryType: "srna",
 			locale: "",
 			name: "Sample A",
 			subtractions: [1],

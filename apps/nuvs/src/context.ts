@@ -12,7 +12,7 @@
  * here.
  */
 
-import type { LibraryType, WorkflowSample } from "@virtool/contracts";
+import type { WorkflowSample } from "@virtool/contracts";
 import {
 	HMM_ANNOTATIONS_KEY,
 	HMM_PROFILES_KEY,
@@ -50,12 +50,9 @@ export class HmmAnnotationsUnavailableError extends WorkflowError {
 	}
 }
 
-/** The sample, reduced to the three things this run branches on. */
+/** The sample, reduced to what this run branches on. */
 export type NuvsSample = {
 	id: number;
-
-	/** `srna` narrows the k-mer lengths `assemble` hands SPAdes. */
-	libraryType: LibraryType;
 
 	/**
 	 * The longest read observed when the sample was created, which decides the
@@ -149,7 +146,7 @@ async function checkHmmAnnotationsExist(
 }
 
 /**
- * Reduce the sample to the three fields the run branches on.
+ * Reduce the sample to the fields the run branches on.
  *
  * **A sample with no quality data fails here.** `max_length` is
  * `quality.length[1]`, and the column is nullable because it is empty while a
@@ -169,7 +166,6 @@ function resolveSample(sample: WorkflowSample): NuvsSample {
 
 	return {
 		id: sample.id,
-		libraryType: sample.libraryType,
 		maxLength,
 		paired: sample.paired,
 	};

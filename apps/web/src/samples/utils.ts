@@ -3,7 +3,6 @@ import {
 	type Account,
 	hasSufficientAdminRole,
 	type JobNested,
-	type LibraryType,
 	type Sample,
 	type Upload,
 } from "@virtool/contracts";
@@ -71,16 +70,6 @@ export function parseWorkflowFilters(values: string[]): WorkflowFilter[] {
 	});
 }
 
-const libraryTypes: Record<string, string> = {
-	normal: "Normal",
-	srna: "sRNA",
-	amplicon: "Amplicon",
-};
-
-export function getLibraryTypeDisplayName(libraryType: LibraryType) {
-	return libraryTypes[libraryType];
-}
-
 const extensionRegex = /^(.*)\.(fq|fastq|fa|fasta)(\.(gz|bz2))?$/i;
 
 /**
@@ -115,7 +104,6 @@ export type CreateSampleFormValues = {
 	host?: string;
 	isolate?: string;
 	labels: number[];
-	libraryType: string;
 	locale?: string;
 	name: string;
 	subtractionIds: number[];
@@ -139,7 +127,6 @@ export function getCreateSampleRequest(
 		host: values.host ?? "",
 		isolate: values.isolate ?? "",
 		labels: values.labels,
-		libraryType: values.libraryType,
 		locale: values.locale ?? "",
 		name: values.name,
 		subtractions: values.subtractionIds,

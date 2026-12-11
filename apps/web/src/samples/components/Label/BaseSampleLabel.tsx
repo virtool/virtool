@@ -3,22 +3,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentPropsWithoutRef, ElementType, ReactNode } from "react";
 
 const baseSampleLabelVariants = cva(
-	"inline-flex items-center gap-1 border rounded-md [&_svg]:text-[var(--user-color)]",
+	"inline-flex items-center gap-1 bg-white border border-gray-300 rounded-md [&_svg]:text-[var(--user-color)]",
 	{
 		variants: {
 			size: {
 				sm: "text-sm font-medium px-1.5 py-0.5",
 				md: "text-base px-2 py-1",
 			},
-			variant: {
-				default: "bg-white border-gray-300",
-				library:
-					"bg-gray-200 border-gray-300 text-sm font-semibold px-1.5 py-0.5",
-			},
 		},
 		defaultVariants: {
 			size: "md",
-			variant: "default",
 		},
 	},
 );
@@ -31,14 +25,13 @@ type BaseSampleLabelProps = VariantProps<typeof baseSampleLabelVariants> & {
 };
 
 /**
- * The base sample label component with variants
+ * The base sample label component
  */
 export function BaseSampleLabel({
 	children,
 	className,
 	color,
 	size,
-	variant,
 	as: Component = "span",
 	...props
 }: BaseSampleLabelProps & ComponentPropsWithoutRef<"span" | "button">) {
@@ -50,7 +43,7 @@ export function BaseSampleLabel({
 
 	return (
 		<Component
-			className={cn(baseSampleLabelVariants({ size, variant }), className)}
+			className={cn(baseSampleLabelVariants({ size }), className)}
 			style={
 				{
 					"--user-color": formattedColor,

@@ -684,7 +684,6 @@ describe("createSample", () => {
 			isolate: "",
 			locale: "",
 			notes: "",
-			libraryType: "normal",
 			group: null,
 			subtractions: [],
 			labels: [],

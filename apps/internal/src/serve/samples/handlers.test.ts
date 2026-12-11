@@ -551,7 +551,6 @@ describe("handleGetSample", () => {
 	it("serves the sample and its reads", async () => {
 		const sampleId = await seedSample({
 			name: "Sample 1",
-			library_type: "srna",
 			quality: QUALITY,
 		});
 
@@ -574,7 +573,8 @@ describe("handleGetSample", () => {
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({
 			id: sampleId,
-			libraryType: "srna",
+			// Older workflow images reject a sample without this field.
+			libraryType: "normal",
 			name: "Sample 1",
 			paired: false,
 			quality: QUALITY,

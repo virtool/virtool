@@ -1,11 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import {
-	assembleStep,
-	DEFAULT_KMER_LENGTHS,
-	kmerLengthsFor,
-	SRNA_KMER_LENGTHS,
-} from "./assemble";
+import { assembleStep } from "./assemble";
 import { decompressToString } from "./compression.testing";
 import { flagValue, setupStep } from "./fixtures";
 
@@ -27,34 +22,11 @@ async function runStep(options: Parameters<typeof setupStep>[0] = {}) {
 	return { ...setup, command: setup.runSubprocess.commands()[0] ?? [] };
 }
 
-describe("kmerLengthsFor", () => {
-	// sRNA reads are 20–24 nt, so the default set is longer than the reads
-	// themselves and SPAdes would assemble nothing at all.
-	it("narrows the k-mer lengths for an sRNA library", () => {
-		expect(kmerLengthsFor("srna")).toBe(SRNA_KMER_LENGTHS);
-		expect(SRNA_KMER_LENGTHS).toBe("17,21,23");
-	});
-
-	it.each(["normal", "amplicon", "other"])(
-		"uses the default k-mer lengths for a %s library",
-		(libraryType) => {
-			expect(kmerLengthsFor(libraryType)).toBe(DEFAULT_KMER_LENGTHS);
-			expect(DEFAULT_KMER_LENGTHS).toBe("21,33,55,75");
-		},
-	);
-});
-
 describe("assembleStep", () => {
-	it("asks SPAdes for the default k-mer lengths", async () => {
+	it("asks SPAdes for the k-mer lengths", async () => {
 		const { command } = await runStep();
 
 		expect(flagValue(command, "-k")).toBe("21,33,55,75");
-	});
-
-	it("asks SPAdes for the sRNA k-mer lengths when the library is srna", async () => {
-		const { command } = await runStep({ libraryType: "srna" });
-
-		expect(flagValue(command, "-k")).toBe("17,21,23");
 	});
 
 	it("assembles the rebuilt pairs for a paired sample", async () => {

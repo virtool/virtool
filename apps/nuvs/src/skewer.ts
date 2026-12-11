@@ -27,11 +27,7 @@ export const SKEWER_MAX_ERROR_RATE = 0.1;
 export const SKEWER_MAX_INDEL_RATE = 0.03;
 export const SKEWER_MEAN_QUALITY = 25;
 
-/**
- * The minimum length skewer keeps, from the sample's longest observed read.
- *
- * The library type does not enter the calculation, so it is not a parameter.
- */
+/** The minimum length skewer keeps, from the sample's longest observed read. */
 export function calculateTrimmingMinLength(maxLength: number): number {
 	if (maxLength < 80) {
 		return 35;

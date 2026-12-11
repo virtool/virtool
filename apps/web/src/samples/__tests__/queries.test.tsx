@@ -28,7 +28,6 @@ describe("useCreateSample()", () => {
 			isolate: "",
 			host: "",
 			locale: "",
-			libraryType: "normal",
 			subtractions: [],
 			files: [1],
 			labels: [],

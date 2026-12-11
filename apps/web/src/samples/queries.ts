@@ -23,7 +23,6 @@ import {
 import type {
 	GroupMinimal,
 	LabelNested,
-	LibraryType,
 	Sample,
 	SampleMinimal,
 	SampleRightsUpdate,
@@ -250,7 +249,6 @@ export function useCreateSample() {
 			isolate,
 			host,
 			locale,
-			libraryType,
 			subtractions,
 			files,
 			labels,
@@ -262,7 +260,6 @@ export function useCreateSample() {
 					isolate,
 					host,
 					locale,
-					libraryType: libraryType as LibraryType,
 					subtractions,
 					files,
 					labels,
@@ -305,10 +302,7 @@ export function useCreateSamples() {
 				requests.map(
 					(request) =>
 						createSampleFn({
-							data: {
-								...request,
-								libraryType: request.libraryType as LibraryType,
-							},
+							data: request,
 						}) as Promise<Sample>,
 				),
 			);

@@ -10,7 +10,6 @@ import type { GroupMinimal, Label } from "@virtool/contracts";
 import { useState } from "react";
 import DefaultSubtractionSelector from "./DefaultSubtractionSelector";
 import LabelSelector from "./LabelSelector";
-import LibraryTypeSelector from "./LibraryTypeSelector";
 import SampleUserGroup from "./SampleUserGroup";
 import type { SampleSettingsValues } from "./settings";
 
@@ -88,11 +87,6 @@ export default function SampleSettingsFields({
 					</Field>
 				</CollapsibleContent>
 			</Collapsible>
-
-			<LibraryTypeSelector
-				libraryType={value.libraryType}
-				onSelect={(next) => onChange({ ...value, libraryType: next })}
-			/>
 
 			<LabelSelector
 				labels={labels}

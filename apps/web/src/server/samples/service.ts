@@ -40,7 +40,6 @@ export function createSampleForUser(
 		isolate: data.isolate,
 		locale: data.locale,
 		notes: data.notes,
-		libraryType: data.libraryType,
 		group: coerceGroup(data.group),
 		subtractions: data.subtractions,
 		labels: data.labels,

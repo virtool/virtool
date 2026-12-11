@@ -268,7 +268,6 @@ export function createFakeSample(
 
 	return {
 		id,
-		libraryType: "normal",
 		name: `Sample ${id}`,
 		paired: true,
 		quality: createFakeQuality({}, seed),
