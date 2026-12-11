@@ -3,7 +3,7 @@ import { cn } from "@app/cn";
 import { usePasskeySupport } from "@app/passkeySupport";
 import type { PasskeyNotice } from "@app/passkeys";
 import { holdSessionEnd } from "@app/session";
-import Button, { LinkButton } from "@base/Button";
+import Button from "@base/Button";
 import Field, { FieldError, FieldLabel } from "@base/Field";
 import { InputOTP, InputPassword } from "@base/Input";
 import {
@@ -38,8 +38,6 @@ type PendingChallenge = {
 	reject: (reason: Error) => void;
 	resolve: () => void;
 };
-
-type Method = "password" | "totp";
 
 type ChallengeValues = {
 	code: string;
@@ -285,7 +283,6 @@ export function RecentAuthenticationForm({
 	submitLabel: string;
 }) {
 	const {
-		clearErrors,
 		control,
 		formState: { errors, isSubmitting },
 		handleSubmit,
@@ -305,7 +302,6 @@ export function RecentAuthenticationForm({
 	const passkeySupport = usePasskeySupport();
 	const [isPasskeyPending, setPasskeyPending] = useState(false);
 	const passkeyRunning = useRef(false);
-	const [chosenMethod, setChosenMethod] = useState<Method | null>(null);
 	const [passkeyNotice, setPasskeyNotice] = useState<PasskeyNotice | null>(
 		null,
 	);
@@ -345,19 +341,10 @@ export function RecentAuthenticationForm({
 	}
 
 	const isBusy = isSubmitting || isPasskeyPending;
-	const activeMethod: Method =
-		chosenMethod && methods[chosenMethod]
-			? chosenMethod
-			: methods.password
-				? "password"
-				: "totp";
-	const field = activeMethod === "password" ? "password" : "code";
-
-	function switchMethod() {
-		resetField(field);
-		clearErrors(field);
-		setChosenMethod(activeMethod === "password" ? "totp" : "password");
-	}
+	// The server offers the password only to an account without TOTP or a
+	// passkey, so the password never shares the form with another method.
+	const hasPasswordOnly = methods.password;
+	const field = hasPasswordOnly ? "password" : "code";
 
 	async function verifyWithPasskey() {
 		if (isBusy) {
@@ -408,10 +395,9 @@ export function RecentAuthenticationForm({
 		setPasskeyNotice(null);
 		try {
 			await challengeMutation.mutateAsync({
-				data:
-					activeMethod === "password"
-						? { method: "password", password }
-						: { method: "totp", code },
+				data: hasPasswordOnly
+					? { method: "password", password }
+					: { method: "totp", code },
 			});
 			onSuccess();
 		} catch (error) {
@@ -462,10 +448,8 @@ export function RecentAuthenticationForm({
 	return (
 		<form onSubmit={handleSubmit(submit)}>
 			<p className="-mt-4 mb-6 text-gray-600">
-				{activeMethod === "password"
-					? showPasskey
-						? "Use a passkey, or enter your password to continue."
-						: "Enter your password to continue."
+				{hasPasswordOnly
+					? "Enter your password to continue."
 					: showPasskey
 						? "Use a passkey, or enter the code from your authenticator app to continue."
 						: "Enter the code from your authenticator app to continue."}
@@ -483,7 +467,7 @@ export function RecentAuthenticationForm({
 					</div>
 				</>
 			) : null}
-			{activeMethod === "password" ? (
+			{hasPasswordOnly ? (
 				<Field>
 					<FieldLabel>Password</FieldLabel>
 					<InputPassword
@@ -528,15 +512,6 @@ export function RecentAuthenticationForm({
 				disabled={isBusy}
 				secondaryAction={secondaryAction}
 				submitLabel={submitLabel}
-				switchAction={
-					methods.password && methods.totp ? (
-						<LinkButton disabled={isBusy} onClick={switchMethod}>
-							{activeMethod === "password"
-								? "Use an authenticator code instead"
-								: "Use your password instead"}
-						</LinkButton>
-					) : null
-				}
 			/>
 		</form>
 	);
@@ -585,13 +560,11 @@ function FormActions({
 	disabled,
 	secondaryAction,
 	submitLabel,
-	switchAction,
 }: {
 	color: "blue" | "gray";
 	disabled: boolean;
 	secondaryAction: ReactNode;
 	submitLabel: string;
-	switchAction: ReactNode;
 }) {
 	return (
 		<div className="mt-6 flex flex-col items-center gap-4">
@@ -603,10 +576,7 @@ function FormActions({
 			>
 				{submitLabel}
 			</Button>
-			<div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-				{switchAction}
-				{secondaryAction}
-			</div>
+			{secondaryAction}
 		</div>
 	);
 }
