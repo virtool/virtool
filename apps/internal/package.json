@@ -28,7 +28,7 @@
 		"@virtool/sqlite": "workspace:*",
 		"@virtool/storage": "workspace:*",
 		"drizzle-orm": "^0.45.4",
-		"hono": "^4.13.23",
+		"hono": "^5.0.2",
 		"pino": "^10.4.0",
 		"postgres": "^4.2.0",
 		"tar-stream": "^3.3.0",

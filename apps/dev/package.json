@@ -15,7 +15,7 @@
 		"@tanstack/react-router": "^1.171.0",
 		"@virtool/contracts": "workspace:*",
 		"@virtool/logger": "workspace:*",
-		"hono": "^4.13.23",
+		"hono": "^5.0.2",
 		"lucide-react": "^1.88.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1"
