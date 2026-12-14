@@ -86,9 +86,7 @@ export type FakeSubprocessResponse = {
 
 /** Decides whether a registration applies to a command. */
 export type CommandMatcher =
-	| string
-	| readonly string[]
-	| ((command: readonly string[]) => boolean);
+	string | readonly string[] | ((command: readonly string[]) => boolean);
 
 /** A `RunSubprocess` with registration and assertion helpers. */
 export type FakeSubprocessRunner = RunSubprocess & {

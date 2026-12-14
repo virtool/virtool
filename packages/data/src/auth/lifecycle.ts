@@ -417,8 +417,7 @@ export type StartEmailRemediationInput = PrepareEmailRemediationInput & {
 
 /** Whether remediation now waits for mail or can finish under offline policy. */
 export type EmailRemediationStart =
-	| { status: "verification_required" }
-	| { status: "offline"; token: string };
+	{ status: "verification_required" } | { status: "offline"; token: string };
 
 /** Read the staged address for an eligible restricted remediation holder. */
 export async function getEmailRemediationState(

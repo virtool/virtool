@@ -28,21 +28,15 @@ export type EncryptedValue = {
 
 /** Why a keyring operation could not be completed. */
 export type KeyringFailure =
-	| "unavailable"
-	| "unknown_key"
-	| "wrong_purpose"
-	| "auth_failed"
-	| "malformed";
+	"unavailable" | "unknown_key" | "wrong_purpose" | "auth_failed" | "malformed";
 
 /** The outcome of encrypting a stored secret. */
 export type EncryptResult =
-	| { ok: true; value: EncryptedValue }
-	| { ok: false; reason: "unavailable" };
+	{ ok: true; value: EncryptedValue } | { ok: false; reason: "unavailable" };
 
 /** The outcome of decrypting a stored secret. */
 export type DecryptResult =
-	| { ok: true; plaintext: string }
-	| { ok: false; reason: KeyringFailure };
+	{ ok: true; plaintext: string } | { ok: false; reason: KeyringFailure };
 
 /** The status of the process encryption keyring. */
 export type KeyringStatus =

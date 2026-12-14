@@ -11,12 +11,7 @@ import { z } from "zod";
  * while staying provably serializable.
  */
 export type JsonValue =
-	| string
-	| number
-	| boolean
-	| null
-	| JsonValue[]
-	| { [key: string]: JsonValue };
+	string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 /** A JSON object whose keys carry values the application does not interpret. */
 export type JsonObject = { [key: string]: JsonValue };

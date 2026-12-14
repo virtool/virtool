@@ -20,8 +20,7 @@ type WithoutLink<T> = T extends EmailLinkTemplate ? Omit<T, LinkField> : never;
 
 /** A template as the outbox stores it, with any bearer link removed. */
 export type StoredEmailTemplate =
-	| EmailNoticeTemplate
-	| WithoutLink<EmailLinkTemplate>;
+	EmailNoticeTemplate | WithoutLink<EmailLinkTemplate>;
 
 function isLinkType(
 	type: EmailTemplate["type"],

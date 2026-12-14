@@ -97,10 +97,7 @@ export type Snapshot = {
 
 /** One supported bioinformatics workflow. */
 export type Workflow =
-	| "create_sample"
-	| "create_subtraction"
-	| "nuvs"
-	| "pathoscope";
+	"create_sample" | "create_subtraction" | "nuvs" | "pathoscope";
 
 /** A lifecycle mutation accepted by the daemon. */
 export type Mutation = {

@@ -3,13 +3,7 @@ export const LOG_LEVEL_ENV = "VT_LOG_LEVEL";
 
 /** Pino-compatible log level names. */
 export type LogLevel =
-	| "fatal"
-	| "error"
-	| "warn"
-	| "info"
-	| "debug"
-	| "trace"
-	| "silent";
+	"fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
 
 const VALID_LEVELS: ReadonlySet<string> = new Set([
 	"fatal",
