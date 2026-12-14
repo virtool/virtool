@@ -135,11 +135,12 @@ export function createApp(deps: AppDeps): Hono {
 	// could reuse it.
 	const readJobQueue = createJobQueueReader(deps.db);
 
-	// Every request, including ones that fall through to 404. `routePath` yields
-	// the *registered pattern* — `/jobs/:jobId`, never `/jobs/1234` — which is
-	// what keeps the label bounded by the number of routes rather than by the
-	// number of jobs. Read after `next()`, it names the route that answered; the
-	// last matched route can be one that never ran.
+	// Every request, including ones that fall through to 404. The label is a
+	// *registered pattern* — `/jobs/:jobId`, never `/jobs/1234` — which keeps it
+	// bounded by the number of routes rather than by the number of jobs. It is
+	// read before `next()`, because Hono restores `routePath(c)` to this
+	// middleware's own `/*` once `next()` resolves. A path that matches no route
+	// is labelled with that `/*`, which is bounded too.
 	app.use("*", async (c, next) => {
 		const start = performance.now();
 
@@ -158,20 +159,17 @@ export function createApp(deps: AppDeps): Hono {
 		} finally {
 			deps.metrics.recordHttpRequest({
 				method: c.req.method,
-				route: routePath(c),
+				route: route ?? routePath(c),
 				// `c.res` is a lazy getter that mints an empty 200 when nothing has
 				// set a response, so reading it unconditionally counts a request that
 				// crashed as one that succeeded. `c.finalized` is what says a response
-				// was actually set, and it is the whole gate: a handler that throws an
-				// `Error` is caught by Hono's `compose`, which calls `app.onError` and
-				// finalizes its 500 before `next()` resolves — so that request is
-				// labelled `"500"`, which is what the caller saw.
+				// was actually set. Hono's `compose` sends every throw from a handler
+				// to `app.onError` and finalizes its 500 before `next()` resolves, so
+				// that request is labelled `"500"`, which is what the caller saw.
 				//
 				// What is left for the `"error"` sentinel is a request that produced no
-				// response at all. A non-`Error` throw is the one that gets there:
-				// `compose` rethrows it without setting `c.error` and without reaching
-				// `onError`, whose guard is `err instanceof Error`. The sentinel is
-				// bounded, and it keeps the counter's total honest.
+				// response at all, such as one where `onError` itself throws. The
+				// sentinel is bounded, and it keeps the counter's total honest.
 				status: c.finalized ? String(c.res.status) : "error",
 				durationSeconds: (performance.now() - start) / 1000,
 			});
