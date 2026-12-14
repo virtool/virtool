@@ -15,11 +15,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 /** Why a passkey ceremony ended without a credential. */
 type PasskeyErrorKind =
-	| "cancelled"
-	| "incomplete"
-	| "duplicate"
-	| "unsupported"
-	| "failed";
+	"cancelled" | "incomplete" | "duplicate" | "unsupported" | "failed";
 
 const PASSKEY_CEREMONY_ERROR_NAME = "PasskeyCeremonyError";
 

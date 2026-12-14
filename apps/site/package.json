@@ -40,6 +40,6 @@
     "pagefind": "^1.6.0",
     "prettier": "^3.10.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.173.1"
   }
 }

@@ -13,9 +13,7 @@ const RESEND_API_KEY_PURPOSE = "resend_api_key";
 
 /** A reason a write to the email delivery configuration is refused. */
 export type EmailConfigurationErrorReason =
-	| "missing_encryption_key"
-	| "undecryptable_api_key"
-	| "unconfigured";
+	"missing_encryption_key" | "undecryptable_api_key" | "unconfigured";
 
 /**
  * Thrown when a write would leave email delivery in an unusable state.

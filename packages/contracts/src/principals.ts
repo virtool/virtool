@@ -52,9 +52,7 @@ export type BrowserSessionPrincipal = BrowserPrincipal | MfaEnrollmentPrincipal;
 
 /** Any credential resolved by the web authentication boundary. */
 export type AuthenticationPrincipal =
-	| AuthenticatedPrincipal
-	| MfaEnrollmentPrincipal
-	| SetupPrincipal;
+	AuthenticatedPrincipal | MfaEnrollmentPrincipal | SetupPrincipal;
 
 /** Whether a principal has ordinary browser-session authority. */
 export function isBrowserPrincipal(

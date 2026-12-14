@@ -19,8 +19,7 @@ import { z } from "zod";
 
 /** The outcome of an attempt to create the first administrator. */
 export type CreateAdministratorResult =
-	| { status: "created"; userId: number }
-	| { status: "exists" };
+	{ status: "created"; userId: number } | { status: "exists" };
 
 const AdministratorEnv = z.object({
 	VT_POSTGRES_URL: z.string().url(),
