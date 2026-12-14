@@ -23,9 +23,9 @@
 		"@virtool/storage": "workspace:*",
 		"bcrypt": "^6.0.0",
 		"drizzle-orm": "^0.45.4",
-		"es-toolkit": "^1.53.2",
-		"postgres": "^4.2.0",
-		"resend": "^6.42.0"
+		"es-toolkit": "^1.54.0",
+		"postgres": "^4.3.0",
+		"resend": "^6.44.0"
 	},
 	"devDependencies": {
 		"@virtool/tsconfig": "workspace:*",
