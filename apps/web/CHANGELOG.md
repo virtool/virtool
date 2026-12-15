@@ -1,3 +1,10 @@
+## 42.70.3 (2026-12-15)
+
+### Maintenance
+
+- Add a `deleted_at` column to uploads and write it beside `removed` ([#4295](https://github.com/virtool/virtool/pull/4295))
+- Derive upload claims from sample uploads instead of the reserved flag ([#4297](https://github.com/virtool/virtool/pull/4297))
+
 ## 42.70.2 (2026-12-14)
 
 ### Maintenance
