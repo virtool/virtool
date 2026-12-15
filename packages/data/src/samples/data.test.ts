@@ -39,9 +39,11 @@ import {
 	checkSampleRight,
 	createSample,
 	deleteSample,
+	finalizeSample,
 	findRecentlyViewedSamples,
 	findSamples,
 	getSample,
+	getSampleReadDownload,
 	hasSampleRight,
 	listSampleGroups,
 	recordSampleView,
@@ -180,6 +182,35 @@ async function seedUpload(reserved = false): Promise<number> {
 }
 
 const adminActor: SampleActor = { userId: 999, groupIds: [], isAdmin: true };
+
+async function seedJob(): Promise<number> {
+	return takeFirstOrThrow(
+		await db
+			.insert(jobs)
+			.values({
+				created_at: new Date(),
+				state: "running",
+				user_id: ownerId,
+				workflow: "create_sample",
+			})
+			.returning({ id: jobs.id }),
+	).id;
+}
+
+// A pending read has a row and no file, so it has no storage key.
+async function seedPendingRead(
+	sampleId: number,
+	name: string,
+	upload: number | null = null,
+): Promise<void> {
+	await db.insert(sampleReads).values({
+		sample: String(sampleId),
+		sample_id: sampleId,
+		name,
+		name_on_disk: name,
+		upload,
+	});
+}
 
 describe("hasSampleRight", () => {
 	const row = {
@@ -660,6 +691,23 @@ describe("getSample", () => {
 		expect(sample.reads.map((r) => r.name)).toEqual(["reads_1.fq.gz"]);
 	});
 
+	it("leaves out a pending read", async () => {
+		const sampleId = await seedSample();
+
+		await db.insert(sampleReads).values({
+			sample: String(sampleId),
+			sample_id: sampleId,
+			name: "reads_1.fq.gz",
+			name_on_disk: "reads_1.fq.gz",
+			storage_key: `samples/${sampleId}/reads_1`,
+		});
+		await seedPendingRead(sampleId, "reads_2.fq.gz");
+
+		const sample = await getSample(db, sampleId);
+
+		expect(sample.reads.map((r) => r.name)).toEqual(["reads_1.fq.gz"]);
+	});
+
 	it("throws when the sample does not exist", async () => {
 		await expect(getSample(db, 123456)).rejects.toBeInstanceOf(
 			SampleNotFoundError,
@@ -945,6 +993,110 @@ describe("updateSample", () => {
 	});
 });
 
+describe("getSampleReadDownload", () => {
+	it("refuses a pending read", async () => {
+		const sampleId = await seedSample();
+		await seedPendingRead(sampleId, "reads_1.fq.gz");
+
+		expect(await getSampleReadDownload(db, sampleId, "reads_1.fq.gz")).toBe(
+			null,
+		);
+	});
+});
+
+describe("finalizeSample", () => {
+	const quality = { count: 1 } as never;
+
+	it("completes a pending read and inserts a missing one", async () => {
+		const jobId = await seedJob();
+		const sampleId = await seedSample({ job_id: jobId, paired: true });
+		const firstUpload = await seedUpload(true);
+		const secondUpload = await seedUpload(true);
+
+		await db.insert(sampleUploads).values([
+			{
+				sample: String(sampleId),
+				sample_id: sampleId,
+				upload_id: firstUpload,
+				index: 0,
+			},
+			{
+				sample: String(sampleId),
+				sample_id: sampleId,
+				upload_id: secondUpload,
+				index: 1,
+			},
+		]);
+		await seedPendingRead(sampleId, "reads_1.fq.gz");
+
+		const sample = await finalizeSample(
+			db,
+			new MemoryStorage(),
+			testLogger,
+			sampleId,
+			jobId,
+			{
+				quality,
+				files: [
+					{ name: "reads_1.fq.gz", size: 10, storageKey: "samples/r1" },
+					{ name: "reads_2.fq.gz", size: 20, storageKey: "samples/r2" },
+				],
+			},
+		);
+
+		expect(sample.ready).toBe(true);
+
+		const rows = await db
+			.select({
+				name: sampleReads.name,
+				size: sampleReads.size,
+				storageKey: sampleReads.storage_key,
+				upload: sampleReads.upload,
+			})
+			.from(sampleReads)
+			.where(eq(sampleReads.sample_id, sampleId))
+			.orderBy(sampleReads.name);
+
+		expect(rows).toEqual([
+			{
+				name: "reads_1.fq.gz",
+				size: 10,
+				storageKey: "samples/r1",
+				upload: firstUpload,
+			},
+			{
+				name: "reads_2.fq.gz",
+				size: 20,
+				storageKey: "samples/r2",
+				upload: secondUpload,
+			},
+		]);
+	});
+
+	it("keeps the upload a pending read already names", async () => {
+		const jobId = await seedJob();
+		const sampleId = await seedSample({ job_id: jobId });
+		const uploadId = await seedUpload(true);
+
+		await seedPendingRead(sampleId, "reads_1.fq.gz", uploadId);
+
+		await finalizeSample(db, new MemoryStorage(), testLogger, sampleId, jobId, {
+			quality,
+			files: [{ name: "reads_1.fq.gz", size: 10, storageKey: "samples/r1" }],
+		});
+
+		const rows = await db
+			.select({
+				storageKey: sampleReads.storage_key,
+				upload: sampleReads.upload,
+			})
+			.from(sampleReads)
+			.where(eq(sampleReads.sample_id, sampleId));
+
+		expect(rows).toEqual([{ storageKey: "samples/r1", upload: uploadId }]);
+	});
+});
+
 describe("deleteSample", () => {
 	it("cascades across the sample's tables and releases its reserved uploads", async () => {
 		const uploadId = await seedUpload(true);
@@ -1051,6 +1203,20 @@ describe("deleteSample", () => {
 
 		// Only the object no row named survives.
 		expect(remaining).toEqual(["samples/unrecorded"]);
+	});
+
+	it("deletes a pending read", async () => {
+		const sampleId = await seedSample();
+		await seedPendingRead(sampleId, "reads_1.fq.gz");
+
+		await deleteSample(db, new MemoryStorage(), testLogger, sampleId);
+
+		expect(
+			await db
+				.select()
+				.from(sampleReads)
+				.where(eq(sampleReads.sample_id, sampleId)),
+		).toHaveLength(0);
 	});
 
 	it("throws when the sample does not exist", async () => {

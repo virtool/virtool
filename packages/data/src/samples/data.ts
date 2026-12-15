@@ -400,28 +400,36 @@ async function getReads(
 		)
 		.orderBy(asc(sampleReads.id));
 
+	// A read with no key is pending: its file does not exist yet.
+	//
 	// The download URL is the path the raw route in `./download` answers on, so
 	// it is site-relative and the client links to it unmodified.
-	return rows.map(({ read, upload, uploadUser }) => ({
-		downloadUrl: `/samples/${sampleId}/reads/${read.name}`,
-		id: read.id,
-		name: read.name,
-		nameOnDisk: read.name_on_disk,
-		sample: sampleId,
-		size: read.size ?? 0,
-		storageKey: read.storage_key,
-		upload:
-			upload == null
-				? null
-				: {
-						id: upload.id,
-						name: upload.name ?? "",
-						size: upload.size,
-						uploadedAt: upload.uploadedAt,
-						user: uploadUser?.id != null ? uploadUser : null,
-					},
-		uploadedAt: read.uploaded_at,
-	}));
+	return rows.flatMap(({ read, upload, uploadUser }) => {
+		if (read.storage_key === null) {
+			return [];
+		}
+
+		return {
+			downloadUrl: `/samples/${sampleId}/reads/${read.name}`,
+			id: read.id,
+			name: read.name,
+			nameOnDisk: read.name_on_disk,
+			sample: sampleId,
+			size: read.size ?? 0,
+			storageKey: read.storage_key,
+			upload:
+				upload == null
+					? null
+					: {
+							id: upload.id,
+							name: upload.name ?? "",
+							size: upload.size,
+							uploadedAt: upload.uploadedAt,
+							user: uploadUser?.id != null ? uploadUser : null,
+						},
+			uploadedAt: read.uploaded_at,
+		};
+	});
 }
 
 function mapMinimal(
@@ -1469,6 +1477,10 @@ export async function updateSampleRights(
  * by position, and a runner has no field with which to name another sample's
  * upload. A sample with no `sample_uploads` rows leaves the column null.
  *
+ * **A pending read is completed, not duplicated.** A read whose row already
+ * exists, matched by name, takes the file's key, size and upload time. It keeps
+ * an upload it already names.
+ *
  * **The input uploads are removed, blobs and all.** The alternative is worse
  * than it looks: a deleted upload already means the bytes are gone everywhere
  * else, and a deleted row that still names a live object is invisible to the UI
@@ -1544,9 +1556,35 @@ export async function finalizeSample(
 			a.name.localeCompare(b.name),
 		);
 
-		if (files.length > 0) {
-			await tx.insert(sampleReads).values(
-				files.map((file, index) => ({
+		await Promise.all(
+			files.map(async (file, index) => {
+				const upload = uploadRows[index]?.uploadId ?? null;
+
+				const [pending] = await tx
+					.update(sampleReads)
+					.set({
+						name_on_disk: file.name,
+						size: file.size,
+						storage_key: file.storageKey,
+						upload: sql`coalesce(${sampleReads.upload}, ${upload})`,
+						uploaded_at: now,
+					})
+					.where(
+						and(
+							or(
+								eq(sampleReads.sample_id, sampleId),
+								eq(sampleReads.sample, storageId),
+							),
+							eq(sampleReads.name, file.name),
+						),
+					)
+					.returning({ id: sampleReads.id });
+
+				if (pending) {
+					return;
+				}
+
+				await tx.insert(sampleReads).values({
 					// The dead legacy prefix column, still `NOT NULL`. It holds the
 					// sample's primary key and nothing reads it.
 					sample: String(sampleId),
@@ -1555,11 +1593,11 @@ export async function finalizeSample(
 					name_on_disk: file.name,
 					size: file.size,
 					storage_key: file.storageKey,
-					upload: uploadRows[index]?.uploadId ?? null,
+					upload,
 					uploaded_at: now,
-				})),
-			);
-		}
+				});
+			}),
+		);
 
 		const uploadIds = [...new Set(uploadRows.map((row) => row.uploadId))];
 
