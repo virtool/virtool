@@ -1,0 +1,1 @@
+ALTER TABLE "sample_reads" ALTER COLUMN "storage_key" DROP NOT NULL;
