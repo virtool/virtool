@@ -1,3 +1,9 @@
+## 42.70.4 (2026-12-15)
+
+### Maintenance
+
+- Accept pending sample reads in finalize and readers ([#4298](https://github.com/virtool/virtool/pull/4298))
+
 ## 42.70.3 (2026-12-15)
 
 ### Maintenance
