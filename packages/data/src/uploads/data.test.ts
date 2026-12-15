@@ -1,6 +1,6 @@
 import type { UploadType } from "@virtool/contracts";
 import { MemoryStorage } from "@virtool/storage";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
 	afterAll,
 	afterEach,
@@ -88,6 +88,19 @@ async function seedUpload(
 	return row as UploadRow;
 }
 
+describe("uploads table", () => {
+	// A later release inserts rows without the legacy flags.
+	it("defaults reserved and removed to false", async () => {
+		const userId = await seedUser(db);
+
+		const [row] = await db.execute<{ removed: boolean; reserved: boolean }>(
+			sql`insert into uploads (ready, user_id) values (true, ${userId}) returning removed, reserved`,
+		);
+
+		expect(row).toEqual({ removed: false, reserved: false });
+	});
+});
+
 describe("createUpload", () => {
 	it("writes the body to storage and inserts a ready row", async () => {
 		const userId = await seedUser(db, { username: "bob" });
@@ -166,13 +179,15 @@ describe("getUploadFile", () => {
 		});
 	});
 
-	it("returns null for pending and removed uploads", async () => {
+	it("returns null for pending and deleted uploads", async () => {
 		const userId = await seedUser(db);
 		const pending = await seedUpload(userId, { ready: false });
 		const removed = await seedUpload(userId, { removed: true });
+		const deleted = await seedUpload(userId, { deletedAt: new Date() });
 
 		await expect(getUploadFile(db, pending.id)).resolves.toBeNull();
 		await expect(getUploadFile(db, removed.id)).resolves.toBeNull();
+		await expect(getUploadFile(db, deleted.id)).resolves.toBeNull();
 	});
 });
 
@@ -190,6 +205,7 @@ describe("findUploads", () => {
 		});
 		await seedUpload(userId, { name: "pending.fq.gz", ready: false });
 		await seedUpload(userId, { name: "gone.fq.gz", removed: true });
+		await seedUpload(userId, { name: "deleted.fq.gz", deletedAt: new Date() });
 		await seedUpload(userId, { name: "held.fq.gz", reserved: true });
 
 		const result = await findUploads(db, undefined, 1, 25);
@@ -346,6 +362,7 @@ describe("deleteUpload", () => {
 
 		expect(after?.removed).toBe(true);
 		expect(after?.removedAt).not.toBeNull();
+		expect(after?.deletedAt).toEqual(after?.removedAt);
 		await expect(storage.size(key)).rejects.toThrow();
 	});
 
@@ -373,9 +390,14 @@ describe("deleteUpload", () => {
 		);
 	});
 
-	it("throws when the upload is missing or already removed", async () => {
+	it("throws when the upload is missing or already deleted", async () => {
 		const userId = await seedUser(db);
 		const removed = await seedUpload(userId, { removed: true });
+		const deleted = await seedUpload(userId, { deletedAt: new Date() });
+
+		await expect(
+			deleteUpload(db, new MemoryStorage(), testLogger, deleted.id),
+		).rejects.toBeInstanceOf(UploadNotFoundError);
 
 		await expect(
 			deleteUpload(db, new MemoryStorage(), testLogger, 404),
@@ -486,6 +508,7 @@ describe("reapUploads (orphaned)", () => {
 		expect(after.removed).toBe(true);
 		expect(after.reserved).toBe(false);
 		expect(after.removedAt).not.toBeNull();
+		expect(after.deletedAt).toEqual(after.removedAt);
 		await expect(storage.size(key)).rejects.toThrow();
 	});
 
@@ -509,6 +532,15 @@ describe("reapUploads (orphaned)", () => {
 		const userId = await seedUser(db);
 		const removed = await seedStored(userId, { removed: true });
 		const key = removed.storageKey ?? "";
+
+		await expect(reap()).resolves.toEqual({ found: 0, deleted: 0 });
+		await expect(storage.size(key)).resolves.toBeGreaterThan(0);
+	});
+
+	it("leaves an upload deleted only by deleted_at alone", async () => {
+		const userId = await seedUser(db);
+		const deleted = await seedStored(userId, { deletedAt: new Date() });
+		const key = deleted.storageKey ?? "";
 
 		await expect(reap()).resolves.toEqual({ found: 0, deleted: 0 });
 		await expect(storage.size(key)).resolves.toBeGreaterThan(0);
@@ -877,6 +909,7 @@ describe("cancelPendingUpload", () => {
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
 		expect(row?.removed).toBe(true);
+		expect(row?.deletedAt).toEqual(row?.removedAt);
 		await expect(storage.size(storageKey)).rejects.toThrow();
 	});
 

@@ -61,7 +61,7 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { createJob, getJobs } from "../jobs/data";
 import { getSettings } from "../settings/data";
-import { reserveUploads } from "../uploads/data";
+import { reserveUploads, whereUploadNotDeleted } from "../uploads/data";
 import { selectSetUpUsername } from "../users/username";
 
 /** A read or write right on a sample. */
@@ -139,8 +139,8 @@ export type FinalizeSampleValues = {
  * One of the uploads a sample was created from, as {@link getSampleUploads}
  * resolves it.
  *
- * Every field but the id mirrors a nullable column. A row without a
- * `storageKey` names no retrievable object, and nothing recomposes one.
+ * Every field but the id mirrors a nullable column. A null `storageKey` means
+ * the upload has no object.
  */
 export type SampleUploadFile = {
 	id: number;
@@ -937,10 +937,10 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
  * writes with these by that same order. A caller that reorders them writes
  * `reads_2.fq.gz` from the first upload.
  *
- * Removed uploads are excluded, so a sample finalized once resolves none of
+ * Deleted uploads are excluded, so a sample finalized once resolves none of
  * them. Every column here is nullable, so the fields are handed back as they
- * stand: a row without a `storageKey` names no retrievable object and the
- * caller must refuse it rather than compose one.
+ * stand: a row without a `storageKey` has no object, and the caller must
+ * refuse it.
  */
 export async function getSampleUploads(
 	db: DbOrTx,
@@ -975,7 +975,7 @@ export async function getSampleUploads(
 					eq(sampleUploads.sample_id, sampleId),
 					eq(sampleUploads.sample, storageId),
 				),
-				eq(uploads.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.orderBy(asc(sampleUploads.index));
@@ -1458,8 +1458,8 @@ export async function updateSampleRights(
  * upload. A sample with no `sample_uploads` rows leaves the column null.
  *
  * **The input uploads are removed, blobs and all.** The alternative is worse
- * than it looks: `removed = true` already means the bytes are gone everywhere
- * else, and a removed row that still names a live object is invisible to the UI
+ * than it looks: a deleted upload already means the bytes are gone everywhere
+ * else, and a deleted row that still names a live object is invisible to the UI
  * *and* to any orphan sweep, because the object is named by a row. That leaks
  * one full duplicate of every sample's reads, permanently.
  * `reserveUploads` rejects an already-reserved upload, so an upload belongs to
@@ -1467,8 +1467,8 @@ export async function updateSampleRights(
  *
  * The rows are marked inside the transaction and the objects deleted after it
  * commits, so a storage failure orphans bytes rather than failing a finalize
- * that has already happened. `reserved` is deliberately left alone — `removed`
- * gates every read path.
+ * that has already happened. `reserved` is deliberately left alone, because
+ * deletion gates every read path.
  */
 export async function finalizeSample(
 	db: Db,
@@ -1557,8 +1557,8 @@ export async function finalizeSample(
 
 		const removed = await tx
 			.update(uploads)
-			.set({ removed: true, removedAt: now })
-			.where(and(inArray(uploads.id, uploadIds), eq(uploads.removed, false)))
+			.set({ deletedAt: now, removed: true, removedAt: now })
+			.where(and(inArray(uploads.id, uploadIds), whereUploadNotDeleted()))
 			.returning({ storageKey: uploads.storageKey });
 
 		return removed
@@ -1567,7 +1567,7 @@ export async function finalizeSample(
 	});
 
 	// Committed, so a storage failure only orphans bytes. A row without a key
-	// predates keys being recorded and is left for the orphan sweep.
+	// has no object to delete.
 	for (const failure of await deleteKeys(storage, uploadKeys)) {
 		logger.error(
 			{ sampleId, key: failure.key, err: failure.error },
