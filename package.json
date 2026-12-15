@@ -17,7 +17,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.11",
 		"@types/node": "^26.6.12",
-		"knip": "^6.55.0",
+		"knip": "^6.56.0",
 		"typescript": "^7.0.2"
 	}
 }
