@@ -157,6 +157,17 @@ ORDER BY id;
 This query works only on a database that hasn't reached the migration that drops
 the `handle` column.
 
+`upload_claims@1` soft-deletes each reserved upload that no sample upload
+row names. These uploads are already hidden from users. Their files stay in
+object storage. Before deploy, list them with their storage keys:
+
+```sql
+SELECT id, storage_key FROM public.uploads u
+WHERE reserved AND NOT removed AND deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM public.sample_uploads su WHERE su.upload_id = u.id)
+ORDER BY id;
+```
+
 ## Metrics
 
 `serve` exposes `GET /metrics` on port 9950 and `run` on port 9900. Set

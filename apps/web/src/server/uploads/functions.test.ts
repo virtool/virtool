@@ -1,6 +1,7 @@
 import { CLIENT_ERROR_NAME } from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import { authSessions } from "@virtool/data/db/schema/auth";
+import { sampleUploads } from "@virtool/data/db/schema/samples";
 import {
 	type UploadRow,
 	uploads as uploadsTable,
@@ -122,6 +123,7 @@ beforeEach(async () => {
 	cookieHeader = "";
 	currentSessionId = null;
 	currentUserId = null;
+	await db.delete(sampleUploads);
 	await db.delete(uploadsTable);
 	await db.delete(authSessions);
 	await db.delete(users);
@@ -269,9 +271,12 @@ describe("deleteUpload", () => {
 		});
 	});
 
-	it("maps a reserved upload to a 409", async () => {
+	it("maps a claimed upload to a 409", async () => {
 		const userId = await signIn("full");
-		const upload = await seedUpload(userId, { reserved: true });
+		const upload = await seedUpload(userId);
+		await db
+			.insert(sampleUploads)
+			.values({ sample: "sample-1", upload_id: upload.id, index: 0 });
 
 		await expect(
 			call("deleteUploadFn", { id: upload.id }),

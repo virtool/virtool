@@ -33,7 +33,7 @@ import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { seedIndex, seedReference } from "../indexes/test/fixtures";
 import { testLogger } from "../test/logger";
-import { UploadNotFoundError } from "../uploads/data";
+import { UploadNotFoundError, UploadReservedError } from "../uploads/data";
 import {
 	type CreateSampleValues,
 	checkSampleRight,
@@ -781,6 +781,49 @@ describe("createSample", () => {
 		await expect(
 			createSample(db, values({ files: [file, file] })),
 		).rejects.toBeInstanceOf(SampleFileDuplicateError);
+	});
+
+	it("rejects an upload another sample claims", async () => {
+		const file = await seedUpload();
+		await createSample(db, values({ name: "First", files: [file] }));
+
+		await expect(
+			createSample(db, values({ name: "Second", files: [file] })),
+		).rejects.toBeInstanceOf(UploadReservedError);
+	});
+
+	it("allows only one of two concurrent creates to claim an upload", async () => {
+		const file = await seedUpload();
+		const connection = database.connect();
+		onTestFinished(connection.close);
+
+		const results = await Promise.allSettled([
+			createSample(db, values({ name: "First", files: [file] })),
+			createSample(connection.db, values({ name: "Second", files: [file] })),
+		]);
+
+		expect(
+			results.filter((result) => result.status === "rejected"),
+		).toMatchObject([{ reason: expect.any(UploadReservedError) }]);
+		expect(
+			await db
+				.select({ id: sampleUploads.id })
+				.from(sampleUploads)
+				.where(eq(sampleUploads.upload_id, file)),
+		).toHaveLength(1);
+	});
+
+	// A flag the previous version left without a claim is not a claim.
+	it("accepts a reserved upload that no sample claims", async () => {
+		const file = await seedUpload(true);
+
+		const sample = await createSample(db, values({ files: [file] }));
+
+		const links = await db
+			.select({ uploadId: sampleUploads.upload_id })
+			.from(sampleUploads)
+			.where(eq(sampleUploads.sample_id, sample.id));
+		expect(links).toEqual([{ uploadId: file }]);
 	});
 
 	it("rejects a missing label", async () => {

@@ -61,7 +61,11 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { createJob, getJobs } from "../jobs/data";
 import { getSettings } from "../settings/data";
-import { reserveUploads, whereUploadNotDeleted } from "../uploads/data";
+import {
+	reserveUploads,
+	UploadReservedError,
+	whereUploadNotDeleted,
+} from "../uploads/data";
 import { selectSetUpUsername } from "../users/username";
 
 /** A read or write right on a sample. */
@@ -166,6 +170,14 @@ function mapSampleNameConflict(error: unknown): never {
 		throw new SampleNameConflictError("Sample name is already in use");
 	}
 	throw error;
+}
+
+function mapCreateConflict(error: unknown): never {
+	// Another sample claimed one of the uploads after `reserveUploads` checked.
+	if (isUniqueViolation(error, ["sample_uploads_upload_id_key"])) {
+		throw new UploadReservedError();
+	}
+	return mapSampleNameConflict(error);
 }
 
 /** Thrown when a create or update references a label that does not exist. */
@@ -1266,7 +1278,7 @@ export async function createSample(
 
 		return { sampleId, jobId };
 	});
-	const { sampleId, jobId } = await create.catch(mapSampleNameConflict);
+	const { sampleId, jobId } = await create.catch(mapCreateConflict);
 
 	await emit("jobs", jobId, "create");
 	await emit("samples", sampleId, "create");
@@ -1462,8 +1474,8 @@ export async function updateSampleRights(
  * else, and a deleted row that still names a live object is invisible to the UI
  * *and* to any orphan sweep, because the object is named by a row. That leaks
  * one full duplicate of every sample's reads, permanently.
- * `reserveUploads` rejects an already-reserved upload, so an upload belongs to
- * exactly one sample and no other row can name those bytes.
+ * The unique constraint on `sample_uploads.upload_id` lets only one sample claim
+ * an upload, so no other row can name those bytes.
  *
  * The rows are marked inside the transaction and the objects deleted after it
  * commits, so a storage failure orphans bytes rather than failing a finalize

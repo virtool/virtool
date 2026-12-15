@@ -192,7 +192,7 @@ describe("getUploadFile", () => {
 });
 
 describe("findUploads", () => {
-	it("returns only ready, un-removed, un-reserved uploads, newest first", async () => {
+	it("returns only ready, un-removed, unclaimed uploads, newest first", async () => {
 		const userId = await seedUser(db, { username: "bob" });
 
 		const older = await seedUpload(userId, {
@@ -206,7 +206,10 @@ describe("findUploads", () => {
 		await seedUpload(userId, { name: "pending.fq.gz", ready: false });
 		await seedUpload(userId, { name: "gone.fq.gz", removed: true });
 		await seedUpload(userId, { name: "deleted.fq.gz", deletedAt: new Date() });
-		await seedUpload(userId, { name: "held.fq.gz", reserved: true });
+		const held = await seedUpload(userId, { name: "held.fq.gz" });
+		await db
+			.insert(sampleUploads)
+			.values({ sample: "sample-1", upload_id: held.id, index: 0 });
 
 		const result = await findUploads(db, undefined, 1, 25);
 
@@ -407,13 +410,32 @@ describe("deleteUpload", () => {
 		).rejects.toBeInstanceOf(UploadNotFoundError);
 	});
 
-	it("refuses to delete a reserved upload", async () => {
+	it("refuses to delete an upload a sample claims", async () => {
+		const userId = await seedUser(db);
+		const claimed = await seedUpload(userId);
+		await db
+			.insert(sampleUploads)
+			.values({ sample: "sample-1", upload_id: claimed.id, index: 0 });
+
+		await expect(
+			deleteUpload(db, new MemoryStorage(), testLogger, claimed.id),
+		).rejects.toBeInstanceOf(UploadReservedError);
+	});
+
+	// The previous version sets `reserved` and the claim together, so a row
+	// with only the flag is one the audit has already removed.
+	it("deletes a reserved upload that no sample claims", async () => {
 		const userId = await seedUser(db);
 		const reserved = await seedUpload(userId, { reserved: true });
 
-		await expect(
-			deleteUpload(db, new MemoryStorage(), testLogger, reserved.id),
-		).rejects.toBeInstanceOf(UploadReservedError);
+		await deleteUpload(db, new MemoryStorage(), testLogger, reserved.id);
+
+		const [row] = await db
+			.select({ removed: uploadsTable.removed })
+			.from(uploadsTable)
+			.where(eq(uploadsTable.id, reserved.id));
+
+		expect(row?.removed).toBe(true);
 	});
 });
 

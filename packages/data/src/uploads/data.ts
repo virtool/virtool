@@ -19,6 +19,7 @@ import {
 	count,
 	desc,
 	eq,
+	exists,
 	inArray,
 	isNull,
 	lt,
@@ -55,10 +56,23 @@ export type UploadCreateValues = {
 	signal?: AbortSignal;
 };
 
+/**
+ * A `sample_uploads` row names the upload, so a sample claims it.
+ *
+ * This is the claim, not `reserved`. The unique constraint on
+ * `sample_uploads.upload_id` is what stops two samples from claiming one upload.
+ */
+function selectClaim(db: DbOrTx) {
+	return db
+		.select({ id: sampleUploads.id })
+		.from(sampleUploads)
+		.where(eq(sampleUploads.upload_id, uploadsTable.id));
+}
+
 /** Thrown when a requested upload does not exist or is already removed. */
 export class UploadNotFoundError extends AppError {}
 
-/** Thrown when a reserved upload is deleted while still in use. */
+/** Thrown when an upload is deleted, or claimed again, while a sample claims it. */
 export class UploadReservedError extends AppError {}
 
 /**
@@ -178,12 +192,11 @@ export async function findUploads(
 	userId?: number,
 	sort?: UploadSort,
 ): Promise<UploadSearchResult> {
-	// A visible upload is finished, not deleted, and not held for a sample that
-	// is mid-creation.
+	// A visible upload is finished, not deleted, and not claimed by a sample.
 	const baseFilters = [
 		eq(uploadsTable.ready, true),
 		whereUploadNotDeleted(),
-		eq(uploadsTable.reserved, false),
+		notExists(selectClaim(db)),
 	];
 
 	const filters = [...baseFilters];
@@ -569,11 +582,14 @@ export async function getUploadFileByNameOnDisk(
  * rejected with {@link UploadNotFoundError}, exactly as a missing id is. This
  * runs before any reservation, so a bad batch reserves none.
  *
- * If one is already reserved a {@link UploadReservedError} is thrown. The final
- * update is conditional on `reserved = false` and its row count checked, so a
- * request that loses a race to reserve one of these uploads fails rather than
- * double-reserving. Takes `DbOrTx` to run inside the caller's transaction; the
- * caller commits.
+ * If a sample already claims one, a {@link UploadReservedError} is thrown. This
+ * check only gives the error early. The caller's `sample_uploads` insert, with
+ * its unique constraint on `upload_id`, is what stops a request that loses a
+ * race from claiming an upload twice.
+ *
+ * `reserved` is still set, because the previous version reads it while a
+ * deployment runs both. Takes `DbOrTx` to run inside the caller's transaction;
+ * the caller commits.
  */
 export async function reserveUploads(
 	db: DbOrTx,
@@ -586,7 +602,7 @@ export async function reserveUploads(
 	}
 
 	const existing = await db
-		.select({ id: uploadsTable.id, reserved: uploadsTable.reserved })
+		.select({ id: uploadsTable.id, claimed: exists(selectClaim(db)) })
 		.from(uploadsTable)
 		.where(
 			and(
@@ -601,19 +617,14 @@ export async function reserveUploads(
 		throw new UploadNotFoundError();
 	}
 
-	if (existing.some((row) => row.reserved)) {
+	if (existing.some((row) => row.claimed)) {
 		throw new UploadReservedError();
 	}
 
-	const reserved = await db
+	await db
 		.update(uploadsTable)
 		.set({ reserved: true })
-		.where(and(inArray(uploadsTable.id, ids), eq(uploadsTable.reserved, false)))
-		.returning({ id: uploadsTable.id });
-
-	if (reserved.length !== ids.length) {
-		throw new UploadReservedError();
-	}
+		.where(inArray(uploadsTable.id, ids));
 }
 
 export async function deleteUpload(
@@ -623,7 +634,12 @@ export async function deleteUpload(
 	uploadId: number,
 ): Promise<void> {
 	const [row] = await db
-		.select()
+		.select({
+			claimed: exists(selectClaim(db)),
+			deletedAt: uploadsTable.deletedAt,
+			removed: uploadsTable.removed,
+			storageKey: uploadsTable.storageKey,
+		})
 		.from(uploadsTable)
 		.where(eq(uploadsTable.id, uploadId));
 
@@ -631,7 +647,7 @@ export async function deleteUpload(
 		throw new UploadNotFoundError();
 	}
 
-	if (row.reserved) {
+	if (row.claimed) {
 		throw new UploadReservedError();
 	}
 
