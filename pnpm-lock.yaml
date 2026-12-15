@@ -212,7 +212,7 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       knip:
-        specifier: ^6.55.0
+        specifier: ^6.56.0
         version: 6.56.0(@clack/prompts@1.9.0)
       typescript:
         specifier: ^7.0.2
