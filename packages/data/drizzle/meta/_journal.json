@@ -379,6 +379,13 @@
       "when": 1796340635181,
       "tag": "0053_raise_minimum_password_length",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797361427396,
+      "tag": "0054_add_uploads_deleted_at",
+      "breakpoints": true
     }
   ]
 }

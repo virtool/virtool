@@ -13,7 +13,18 @@ import {
 	mintRootStorageKey,
 	StorageKeyNotFoundError,
 } from "@virtool/storage";
-import { and, asc, count, desc, eq, inArray, lt, notExists } from "drizzle-orm";
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	inArray,
+	isNull,
+	lt,
+	notExists,
+	type SQL,
+} from "drizzle-orm";
 import { getPageCount, getPageOffset } from "../db/pagination";
 import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
@@ -70,6 +81,34 @@ export class UploadIncompleteError extends AppError {}
  */
 export class UploadSizeMismatchError extends AppError {}
 
+/**
+ * Whether an upload row is deleted.
+ *
+ * `deleted_at` replaces `removed` and `removed_at`. While both forms are in
+ * use, either one marks the row deleted.
+ */
+function isUploadDeleted(
+	row: Pick<UploadRow, "deletedAt" | "removed">,
+): boolean {
+	return row.removed || row.deletedAt !== null;
+}
+
+/**
+ * The SQL condition that matches upload rows that are not deleted, by either
+ * `removed` or `deleted_at`.
+ */
+export function whereUploadNotDeleted(): SQL {
+	return and(
+		eq(uploadsTable.removed, false),
+		isNull(uploadsTable.deletedAt),
+	) as SQL;
+}
+
+/** The column values that soft-delete an upload, in both forms. */
+function deletedValues(now: Date | SQL) {
+	return { deletedAt: now, removed: true, removedAt: now };
+}
+
 function toUpload(row: UploadRow, user: UserNested | null): Upload {
 	return {
 		id: row.id,
@@ -79,8 +118,8 @@ function toUpload(row: UploadRow, user: UserNested | null): Upload {
 		createdAt: row.createdAt,
 		name: row.name ?? "",
 		ready: row.ready,
-		removed: row.removed,
-		removedAt: row.removedAt,
+		removed: isUploadDeleted(row),
+		removedAt: row.removedAt ?? row.deletedAt,
 		reserved: row.reserved,
 		size: row.size ?? 0,
 		type: row.type ?? "",
@@ -143,7 +182,7 @@ export async function findUploads(
 	// is mid-creation.
 	const baseFilters = [
 		eq(uploadsTable.ready, true),
-		eq(uploadsTable.removed, false),
+		whereUploadNotDeleted(),
 		eq(uploadsTable.reserved, false),
 	];
 
@@ -330,7 +369,12 @@ export async function finalizePendingUpload(
 		.from(uploadsTable)
 		.where(eq(uploadsTable.id, uploadId));
 
-	if (!row || row.removed || row.userId !== userId || !row.storageKey) {
+	if (
+		!row ||
+		isUploadDeleted(row) ||
+		row.userId !== userId ||
+		!row.storageKey
+	) {
 		throw new UploadNotFoundError();
 	}
 
@@ -364,7 +408,7 @@ export async function finalizePendingUpload(
 			and(
 				eq(uploadsTable.id, uploadId),
 				eq(uploadsTable.ready, false),
-				eq(uploadsTable.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.returning();
@@ -377,7 +421,7 @@ export async function finalizePendingUpload(
 
 		if (
 			!current ||
-			current.removed ||
+			isUploadDeleted(current) ||
 			current.userId !== userId ||
 			!current.storageKey
 		) {
@@ -417,19 +461,19 @@ export async function cancelPendingUpload(
 		.from(uploadsTable)
 		.where(eq(uploadsTable.id, uploadId));
 
-	if (!row || row.removed || row.userId !== userId || row.ready) {
+	if (!row || isUploadDeleted(row) || row.userId !== userId || row.ready) {
 		throw new UploadNotFoundError();
 	}
 
 	const [cancelled] = await db
 		.update(uploadsTable)
-		.set({ removed: true, removedAt: new Date() })
+		.set(deletedValues(new Date()))
 		.where(
 			and(
 				eq(uploadsTable.id, uploadId),
 				eq(uploadsTable.userId, userId),
 				eq(uploadsTable.ready, false),
-				eq(uploadsTable.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.returning({ storageKey: uploadsTable.storageKey });
@@ -475,7 +519,7 @@ export async function getUploadFile(
 			and(
 				eq(uploadsTable.id, uploadId),
 				eq(uploadsTable.ready, true),
-				eq(uploadsTable.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.limit(1);
@@ -505,10 +549,7 @@ export async function getUploadFileByNameOnDisk(
 		.select({ name: uploadsTable.name, storageKey: uploadsTable.storageKey })
 		.from(uploadsTable)
 		.where(
-			and(
-				eq(uploadsTable.nameOnDisk, nameOnDisk),
-				eq(uploadsTable.removed, false),
-			),
+			and(eq(uploadsTable.nameOnDisk, nameOnDisk), whereUploadNotDeleted()),
 		)
 		.limit(1);
 
@@ -552,7 +593,7 @@ export async function reserveUploads(
 				inArray(uploadsTable.id, ids),
 				eq(uploadsTable.type, "reads"),
 				eq(uploadsTable.ready, true),
-				eq(uploadsTable.removed, false),
+				whereUploadNotDeleted(),
 			),
 		);
 
@@ -586,7 +627,7 @@ export async function deleteUpload(
 		.from(uploadsTable)
 		.where(eq(uploadsTable.id, uploadId));
 
-	if (!row || row.removed) {
+	if (!row || isUploadDeleted(row)) {
 		throw new UploadNotFoundError();
 	}
 
@@ -596,13 +637,11 @@ export async function deleteUpload(
 
 	await db
 		.update(uploadsTable)
-		.set({ removed: true, removedAt: new Date() })
+		.set(deletedValues(new Date()))
 		.where(eq(uploadsTable.id, uploadId));
 
-	// Committed, so a storage failure only orphans bytes. `storage_key` is
-	// nullable at the database level. A row that lacks one names no object can
-	// be located — it predates keys being recorded — so leave its
-	// bytes to the orphan sweep rather than guessing at a key.
+	// Committed, so a storage failure only orphans bytes. A row without a
+	// `storage_key` has no object to delete.
 	if (row.storageKey) {
 		for (const failure of await deleteKeys(storage, [row.storageKey])) {
 			logger.error(
@@ -664,12 +703,12 @@ export async function reapUploads(
 		kind === "stale"
 			? and(
 					eq(uploadsTable.ready, false),
-					eq(uploadsTable.removed, false),
+					whereUploadNotDeleted(),
 					lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
 				)
 			: and(
 					eq(uploadsTable.reserved, true),
-					eq(uploadsTable.removed, false),
+					whereUploadNotDeleted(),
 					lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
 					notExists(
 						db
@@ -723,10 +762,8 @@ export async function reapUploads(
 		   clearing it there is a harmless no-op. */
 		const [reaped] = await db
 			.update(uploadsTable)
-			.set({ reserved: false, removed: true, removedAt: nowUtc() })
-			.where(
-				and(eq(uploadsTable.id, candidate.id), eq(uploadsTable.removed, false)),
-			)
+			.set({ reserved: false, ...deletedValues(nowUtc()) })
+			.where(and(eq(uploadsTable.id, candidate.id), whereUploadNotDeleted()))
 			.returning({ storageKey: uploadsTable.storageKey });
 
 		// Removed by another writer since the select, so its object is that
@@ -748,8 +785,7 @@ export async function reapUploads(
 				);
 			}
 		} else {
-			// Predates keys being recorded, as in `deleteUpload`. A composed key
-			// could reach another row's bytes.
+			// No object exists to delete.
 			logger.warn(
 				{ uploadId: candidate.id },
 				"reaped upload has no storage_key to delete",
