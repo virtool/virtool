@@ -75,6 +75,7 @@ import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { assertFullAdministratorRemains } from "./administrators";
+import { grantablePrincipalFilter, humanPrincipalFilter } from "./principals";
 import { getUserIdentity, selectSetUpUsername } from "./username";
 
 /**
@@ -369,10 +370,10 @@ export async function getUserCount(db: Db): Promise<number> {
 }
 
 /**
- * List every usable user, for populating selectors and filters.
+ * List every usable user, for populating owner filters.
  *
- * Pending accounts are left out. This answers "who can something be assigned
- * to", and an account that cannot sign in yet is not an answer to that.
+ * Pending accounts are left out, because they own nothing yet. Service
+ * accounts stay in, because they can own samples and jobs.
  */
 export async function listUsers(db: Db): Promise<UserNested[]> {
 	return db
@@ -382,7 +383,11 @@ export async function listUsers(db: Db): Promise<UserNested[]> {
 		})
 		.from(usersTable)
 		.where(
-			and(eq(usersTable.active, true), eq(usersTable.lifecycleState, "normal")),
+			and(
+				eq(usersTable.active, true),
+				eq(usersTable.lifecycleState, "normal"),
+				grantablePrincipalFilter(),
+			),
 		)
 		.orderBy(asc(usersTable.username));
 }
@@ -393,9 +398,9 @@ function isSetUpUser(user: User): user is SetUpUser {
 }
 
 /**
- * Search set-up users by username.
+ * Search set-up human users by username.
  *
- * Pending accounts are never returned. The user administration list reads
+ * Pending accounts and non-human principals are never returned. The user administration list reads
  * them through {@link findAdministeredUsers} instead.
  */
 export async function findUsers(
@@ -412,6 +417,7 @@ export async function findUsers(
 	} = filters;
 
 	const conditions = [
+		humanPrincipalFilter(),
 		eq(usersTable.active, active),
 		eq(usersTable.lifecycleState, "normal"),
 	];
@@ -430,7 +436,10 @@ export async function findUsers(
 	const filter = and(...conditions);
 
 	const [[totalRow], [foundRow], rows] = await Promise.all([
-		db.select({ value: count() }).from(usersTable),
+		db
+			.select({ value: count() })
+			.from(usersTable)
+			.where(humanPrincipalFilter()),
 		db.select({ value: count() }).from(usersTable).where(filter),
 		db
 			.select()
@@ -522,7 +531,8 @@ function getSortExpressions(sort: UserSortField, direction: SortDirection) {
 }
 
 /**
- * Find users for the user administration list, with their email addresses.
+ * Find human users for the user administration list, with their email
+ * addresses.
  *
  * Unlike {@link findUsers}, this returns pending and deactivated accounts, so
  * only administrators may call it.
@@ -542,6 +552,7 @@ export async function findAdministeredUsers(
 	} = options;
 
 	const filter = and(
+		humanPrincipalFilter(),
 		term
 			? or(
 					ilike(usersTable.username, toSearchPattern(term)),
@@ -552,7 +563,10 @@ export async function findAdministeredUsers(
 		roles.length ? getRoleCondition(roles) : undefined,
 	);
 	const [[totalRow], [foundRow], rows] = await Promise.all([
-		db.select({ value: count() }).from(usersTable),
+		db
+			.select({ value: count() })
+			.from(usersTable)
+			.where(humanPrincipalFilter()),
 		db.select({ value: count() }).from(usersTable).where(filter),
 		db
 			.select()
@@ -583,7 +597,10 @@ export async function findAdministeredUsers(
 	};
 }
 
-/** Read a user for the administrator detail view, with their TOTP state. */
+/**
+ * Read a human user for the administrator detail view, with their TOTP state.
+ * Throws {@link UserNotFoundError} for a non-human principal.
+ */
 export async function getUser(
 	db: Db,
 	userId: number,
@@ -591,7 +608,7 @@ export async function getUser(
 	const [row] = await db
 		.select()
 		.from(usersTable)
-		.where(eq(usersTable.id, userId))
+		.where(and(eq(usersTable.id, userId), humanPrincipalFilter()))
 		.limit(1);
 
 	if (!row) {
@@ -1143,7 +1160,7 @@ export async function updateUser(
 			lifecycleState: usersTable.lifecycleState,
 		})
 		.from(usersTable)
-		.where(eq(usersTable.id, userId))
+		.where(and(eq(usersTable.id, userId), humanPrincipalFilter()))
 		.limit(1);
 
 	if (!existing) {
@@ -1268,7 +1285,7 @@ export async function setAdministratorRole(
 		const [row] = await tx
 			.update(usersTable)
 			.set({ administratorRole: role })
-			.where(eq(usersTable.id, userId))
+			.where(and(eq(usersTable.id, userId), humanPrincipalFilter()))
 			.returning({ id: usersTable.id });
 		if (!row) {
 			throw new UserNotFoundError();

@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-
 import {
 	type AccountSetupInspection,
 	EMAIL_REMEDIATION_RESEND_DELAY_SECONDS,
@@ -33,6 +32,7 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { assertFullAdministratorRemains } from "../users/administrators";
 import { getUser, PendingAccountError, UserNotFoundError } from "../users/data";
+import { humanPrincipalFilter } from "../users/principals";
 import { claimEmail, EmailInUseError } from "./email";
 import { queueEmailVerificationInTransaction } from "./emailVerification";
 import { CREDENTIAL_PROVIDER_ID } from "./identity";
@@ -933,7 +933,7 @@ export async function resetUserTotp(db: Db, userId: number): Promise<User> {
 		const [user] = await tx
 			.select({ twoFactorEnabled: users.twoFactorEnabled })
 			.from(users)
-			.where(eq(users.id, userId))
+			.where(and(eq(users.id, userId), humanPrincipalFilter()))
 			.for("update");
 
 		if (!user) {
@@ -1001,7 +1001,7 @@ export async function revokeUserAccess(
 				lifecycleState: users.lifecycleState,
 			})
 			.from(users)
-			.where(eq(users.id, userId))
+			.where(and(eq(users.id, userId), humanPrincipalFilter()))
 			.for("update");
 
 		if (!user) {

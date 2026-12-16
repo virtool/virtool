@@ -452,9 +452,11 @@ describe("revokeUserAccessFn", () => {
 	it("responds with 409 for the last full administrator", async () => {
 		silenceLogs();
 		const { userId } = await signInAdministrator("full");
+		// Another full administrator must issue the revocation, so the caller is
+		// left out of the count the only way a live session allows.
 		await db
 			.update(users)
-			.set({ kind: "service", password: null })
+			.set({ accessRevokedAt: new Date() })
 			.where(eq(users.id, userId));
 		const targetId = await seedUser(db, {
 			administratorRole: "full",

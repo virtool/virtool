@@ -1,6 +1,7 @@
 import { passkey } from "@better-auth/passkey";
 import {
 	AUTH_BASE_PATH,
+	canAuthenticateWith,
 	isValidUsername,
 	normalizeUsername,
 	RECENT_AUTHENTICATION_PASSKEY_OPTIONS_PATH,
@@ -331,7 +332,8 @@ export function createAuth({
 					// an account exists but is switched off is not something an
 					// unauthenticated caller should be able to read off the response. An
 					// account that has not completed setup gets it too, and for the same
-					// reason — an outstanding invitation is not public information.
+					// reason — an outstanding invitation is not public information. A
+					// principal kind that can't sign in gets it too.
 					//
 					// This is also what keeps a setup flow from short-circuiting itself.
 					// A completion transaction moves the account out of `pending` before
@@ -341,13 +343,18 @@ export function createAuth({
 						const [user] = await db
 							.select({
 								active: users.active,
+								kind: users.kind,
 								lifecycleState: users.lifecycleState,
 							})
 							.from(users)
 							.where(eq(users.id, Number(session.userId)))
 							.limit(1);
 
-						if (!user?.active || user.lifecycleState !== "normal") {
+						if (
+							!user?.active ||
+							user.lifecycleState !== "normal" ||
+							!canAuthenticateWith(user.kind, "sign_in")
+						) {
 							throw APIError.from(
 								"UNAUTHORIZED",
 								USERNAME_ERROR_CODES.INVALID_USERNAME_OR_PASSWORD,

@@ -1,4 +1,5 @@
-import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { getAuthenticatingKinds } from "@virtool/contracts";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
 import type { DbOrTx } from "../db/pg";
 import { authPasskeys, authSessions } from "../db/schema/auth";
@@ -156,6 +157,7 @@ export async function resolveBrowserSessionForUpdate(
 				eq(authSessions.userId, userId),
 				eq(users.active, true),
 				eq(users.lifecycleState, "normal"),
+				inArray(users.kind, getAuthenticatingKinds("sign_in")),
 				sql`${authSessions.expiresAt} > ${nowUtc()}`,
 			),
 		)
@@ -187,6 +189,7 @@ export async function resolveBrowserSession(
 				eq(authSessions.userId, userId),
 				eq(users.active, true),
 				eq(users.lifecycleState, "normal"),
+				inArray(users.kind, getAuthenticatingKinds("sign_in")),
 				sql`${authSessions.expiresAt} > ${nowUtc()}`,
 			),
 		)

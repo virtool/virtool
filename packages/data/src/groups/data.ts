@@ -20,6 +20,7 @@ import { users as usersTable } from "../db/schema/users";
 import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { grantablePrincipalFilter } from "../users/principals";
 import { getUserIdentity } from "../users/username";
 
 /** Partial values accepted when updating a group. */
@@ -43,7 +44,8 @@ function toGroupMinimal(row: GroupRow): GroupMinimal {
 }
 
 // An invitation assigns groups, so pending accounts are members too. They sort
-// last because they have no username yet.
+// last because they have no username yet. `system` and `unknown` principals
+// never count as members.
 async function fetchGroupUsers(
 	db: Db,
 	groupId: number,
@@ -56,7 +58,9 @@ async function fetchGroupUsers(
 		})
 		.from(usersTable)
 		.innerJoin(userGroupsTable, eq(userGroupsTable.userId, usersTable.id))
-		.where(eq(userGroupsTable.groupId, groupId))
+		.where(
+			and(eq(userGroupsTable.groupId, groupId), grantablePrincipalFilter()),
+		)
 		.orderBy(asc(usersTable.username), asc(usersTable.id));
 
 	return rows.map(getUserIdentity);

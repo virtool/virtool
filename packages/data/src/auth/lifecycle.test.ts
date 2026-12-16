@@ -999,6 +999,26 @@ describe("resetUserTotp", () => {
 	});
 });
 
+describe("non-human principals", () => {
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses to reset TOTP or revoke access for a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind, username: kind });
+			const issuerUserId = await seedUser(db, {
+				administratorRole: "full",
+				username: "issuer",
+			});
+
+			await expect(resetUserTotp(db, userId)).rejects.toBeInstanceOf(
+				UserNotFoundError,
+			);
+			await expect(
+				revokeUserAccess(db, userId, issuerUserId),
+			).rejects.toBeInstanceOf(UserNotFoundError);
+		},
+	);
+});
+
 describe("revokeUserAccess", () => {
 	async function seedAccount(username: string, email: string): Promise<number> {
 		const userId = await seedUser(db, {

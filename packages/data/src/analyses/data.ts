@@ -38,6 +38,7 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { createJob, getJobs } from "../jobs/data";
 import { type SampleActor, sampleReadableFilter } from "../samples/data";
+import { grantablePrincipalFilter } from "../users/principals";
 import { selectSetUpUsername } from "../users/username";
 import { formatAnalysis } from "./format";
 
@@ -319,7 +320,8 @@ function analysisReadableFilter(db: Db, actor: SampleActor): SQL | undefined {
 }
 
 /**
- * List active users who own at least one analysis in the readable filter scope.
+ * List active humans and services who own at least one analysis in the
+ * readable filter scope.
  */
 export async function listAnalysisUsers(
 	db: Db,
@@ -343,6 +345,7 @@ export async function listAnalysisUsers(
 			and(
 				eq(users.active, true),
 				eq(users.lifecycleState, "normal"),
+				grantablePrincipalFilter(),
 				readable,
 				sample,
 				workflow,
