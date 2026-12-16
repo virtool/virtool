@@ -3,7 +3,7 @@ import type { Release } from "@virtool/changelog";
 /** A minor version group of releases in the changelog sidebar. */
 export type ReleaseSection = {
   title: string;
-  items: { title: string; slug: string; maintenance: boolean }[];
+  items: { title: string; slug: string }[];
 };
 
 const PULL_REQUEST_LINK =
@@ -34,7 +34,6 @@ export function getReleaseSections(releases: Release[]): ReleaseSection[] {
     const item = {
       title: version,
       slug: getReleaseHref(version),
-      maintenance: isMaintenanceOnly(release),
     };
     const section = sections.at(-1);
 

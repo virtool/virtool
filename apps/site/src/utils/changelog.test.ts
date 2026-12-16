@@ -60,13 +60,13 @@ describe("getReleaseSections", () => {
       {
         title: "2.1",
         items: [
-          { title: "2.1.1", slug: "/changelog/2.1.1", maintenance: false },
-          { title: "2.1.0", slug: "/changelog/2.1.0", maintenance: false },
+          { title: "2.1.1", slug: "/changelog/2.1.1" },
+          { title: "2.1.0", slug: "/changelog/2.1.0" },
         ],
       },
       {
         title: "2.0",
-        items: [{ title: "2.0.0", slug: "/changelog/2.0.0", maintenance: false }],
+        items: [{ title: "2.0.0", slug: "/changelog/2.0.0" }],
       },
     ]);
   });
