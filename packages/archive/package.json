@@ -17,12 +17,12 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"fflate": "^0.8.3",
+		"fflate": "^0.8.4",
 		"tar-stream": "^3.3.0"
 	},
 	"devDependencies": {
 		"@virtool/tsconfig": "workspace:*",
-		"@types/node": "^26.6.11",
+		"@types/node": "^26.6.12",
 		"vitest": "^5.1.2"
 	}
 }

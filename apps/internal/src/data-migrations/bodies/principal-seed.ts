@@ -1,6 +1,6 @@
 import { type DataMigrationArgs, defineAudit } from "../define";
 
-/** A seeded principal, frozen at 0055 rather than read from the contracts. */
+/** A seeded principal, frozen at 0058 rather than read from the contracts. */
 type Seed = { username: string; kind: "system" | "unknown" };
 
 const SEEDS: Seed[] = [
@@ -79,7 +79,7 @@ async function audit({ client, logger, signal }: DataMigrationArgs) {
 export const principalSeed = defineAudit({
 	key: "principal_seed",
 	version: 1,
-	migrationTag: "0055_seed_principals",
+	migrationTag: "0058_seed_principals",
 	kind: "audit",
 	description: "seed the unknown and virtool principals",
 	run: audit,

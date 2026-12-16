@@ -16,9 +16,7 @@ export { DEFAULT_REDACT_PATHS, LOG_LEVEL_ENV, resolveLevel } from "./config";
 
 /** Any pino transport shape — single target, multi-target, or pipeline. */
 export type LoggerTransport =
-	| TransportSingleOptions
-	| TransportMultiOptions
-	| TransportPipelineOptions;
+	TransportSingleOptions | TransportMultiOptions | TransportPipelineOptions;
 
 /** Options for `createLogger`. */
 export type CreateLoggerOptions = {

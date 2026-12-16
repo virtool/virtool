@@ -184,8 +184,9 @@ export const sampleReads = pgTable(
 		name: varchar("name", { length: 13 }).notNull(),
 		name_on_disk: text("name_on_disk").notNull(),
 		size: bigint("size", { mode: "number" }),
-		// The reads file's complete object-storage key.
-		storage_key: text("storage_key").notNull(),
+		// The reads file's complete object-storage key. Null while the read is
+		// pending: its row exists before the file does.
+		storage_key: text("storage_key"),
 		upload: integer("upload"),
 		uploaded_at: timestamp("uploaded_at"),
 	},

@@ -34,8 +34,7 @@ export type UnreleasedPost = ReleasePostFrontmatter & { slug: string };
 
 /** A post that the site shows. */
 export type PublishedPost =
-	| ReleasedPost
-	| (ResearchPostFrontmatter & { slug: string });
+	ReleasedPost | (ResearchPostFrontmatter & { slug: string });
 
 // The changelog lists the newest release first, so the last match is the
 // release that first shipped the pull request.

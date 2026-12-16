@@ -13,7 +13,19 @@ import {
 	mintRootStorageKey,
 	StorageKeyNotFoundError,
 } from "@virtool/storage";
-import { and, asc, count, desc, eq, inArray, lt, notExists } from "drizzle-orm";
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	exists,
+	inArray,
+	isNull,
+	lt,
+	notExists,
+	type SQL,
+} from "drizzle-orm";
 import { getPageCount, getPageOffset } from "../db/pagination";
 import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
@@ -44,10 +56,23 @@ export type UploadCreateValues = {
 	signal?: AbortSignal;
 };
 
+/**
+ * A `sample_uploads` row names the upload, so a sample claims it.
+ *
+ * This is the claim, not `reserved`. The unique constraint on
+ * `sample_uploads.upload_id` is what stops two samples from claiming one upload.
+ */
+function selectClaim(db: DbOrTx) {
+	return db
+		.select({ id: sampleUploads.id })
+		.from(sampleUploads)
+		.where(eq(sampleUploads.upload_id, uploadsTable.id));
+}
+
 /** Thrown when a requested upload does not exist or is already removed. */
 export class UploadNotFoundError extends AppError {}
 
-/** Thrown when a reserved upload is deleted while still in use. */
+/** Thrown when an upload is deleted, or claimed again, while a sample claims it. */
 export class UploadReservedError extends AppError {}
 
 /**
@@ -70,6 +95,34 @@ export class UploadIncompleteError extends AppError {}
  */
 export class UploadSizeMismatchError extends AppError {}
 
+/**
+ * Whether an upload row is deleted.
+ *
+ * `deleted_at` replaces `removed` and `removed_at`. While both forms are in
+ * use, either one marks the row deleted.
+ */
+function isUploadDeleted(
+	row: Pick<UploadRow, "deletedAt" | "removed">,
+): boolean {
+	return row.removed || row.deletedAt !== null;
+}
+
+/**
+ * The SQL condition that matches upload rows that are not deleted, by either
+ * `removed` or `deleted_at`.
+ */
+export function whereUploadNotDeleted(): SQL {
+	return and(
+		eq(uploadsTable.removed, false),
+		isNull(uploadsTable.deletedAt),
+	) as SQL;
+}
+
+/** The column values that soft-delete an upload, in both forms. */
+function deletedValues(now: Date | SQL) {
+	return { deletedAt: now, removed: true, removedAt: now };
+}
+
 function toUpload(row: UploadRow, user: UserNested | null): Upload {
 	return {
 		id: row.id,
@@ -79,8 +132,8 @@ function toUpload(row: UploadRow, user: UserNested | null): Upload {
 		createdAt: row.createdAt,
 		name: row.name ?? "",
 		ready: row.ready,
-		removed: row.removed,
-		removedAt: row.removedAt,
+		removed: isUploadDeleted(row),
+		removedAt: row.removedAt ?? row.deletedAt,
 		reserved: row.reserved,
 		size: row.size ?? 0,
 		type: row.type ?? "",
@@ -139,12 +192,11 @@ export async function findUploads(
 	userId?: number,
 	sort?: UploadSort,
 ): Promise<UploadSearchResult> {
-	// A visible upload is finished, not deleted, and not held for a sample that
-	// is mid-creation.
+	// A visible upload is finished, not deleted, and not claimed by a sample.
 	const baseFilters = [
 		eq(uploadsTable.ready, true),
-		eq(uploadsTable.removed, false),
-		eq(uploadsTable.reserved, false),
+		whereUploadNotDeleted(),
+		notExists(selectClaim(db)),
 	];
 
 	const filters = [...baseFilters];
@@ -330,7 +382,12 @@ export async function finalizePendingUpload(
 		.from(uploadsTable)
 		.where(eq(uploadsTable.id, uploadId));
 
-	if (!row || row.removed || row.userId !== userId || !row.storageKey) {
+	if (
+		!row ||
+		isUploadDeleted(row) ||
+		row.userId !== userId ||
+		!row.storageKey
+	) {
 		throw new UploadNotFoundError();
 	}
 
@@ -364,7 +421,7 @@ export async function finalizePendingUpload(
 			and(
 				eq(uploadsTable.id, uploadId),
 				eq(uploadsTable.ready, false),
-				eq(uploadsTable.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.returning();
@@ -377,7 +434,7 @@ export async function finalizePendingUpload(
 
 		if (
 			!current ||
-			current.removed ||
+			isUploadDeleted(current) ||
 			current.userId !== userId ||
 			!current.storageKey
 		) {
@@ -417,19 +474,19 @@ export async function cancelPendingUpload(
 		.from(uploadsTable)
 		.where(eq(uploadsTable.id, uploadId));
 
-	if (!row || row.removed || row.userId !== userId || row.ready) {
+	if (!row || isUploadDeleted(row) || row.userId !== userId || row.ready) {
 		throw new UploadNotFoundError();
 	}
 
 	const [cancelled] = await db
 		.update(uploadsTable)
-		.set({ removed: true, removedAt: new Date() })
+		.set(deletedValues(new Date()))
 		.where(
 			and(
 				eq(uploadsTable.id, uploadId),
 				eq(uploadsTable.userId, userId),
 				eq(uploadsTable.ready, false),
-				eq(uploadsTable.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.returning({ storageKey: uploadsTable.storageKey });
@@ -475,7 +532,7 @@ export async function getUploadFile(
 			and(
 				eq(uploadsTable.id, uploadId),
 				eq(uploadsTable.ready, true),
-				eq(uploadsTable.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.limit(1);
@@ -505,10 +562,7 @@ export async function getUploadFileByNameOnDisk(
 		.select({ name: uploadsTable.name, storageKey: uploadsTable.storageKey })
 		.from(uploadsTable)
 		.where(
-			and(
-				eq(uploadsTable.nameOnDisk, nameOnDisk),
-				eq(uploadsTable.removed, false),
-			),
+			and(eq(uploadsTable.nameOnDisk, nameOnDisk), whereUploadNotDeleted()),
 		)
 		.limit(1);
 
@@ -528,11 +582,14 @@ export async function getUploadFileByNameOnDisk(
  * rejected with {@link UploadNotFoundError}, exactly as a missing id is. This
  * runs before any reservation, so a bad batch reserves none.
  *
- * If one is already reserved a {@link UploadReservedError} is thrown. The final
- * update is conditional on `reserved = false` and its row count checked, so a
- * request that loses a race to reserve one of these uploads fails rather than
- * double-reserving. Takes `DbOrTx` to run inside the caller's transaction; the
- * caller commits.
+ * If a sample already claims one, a {@link UploadReservedError} is thrown. This
+ * check only gives the error early. The caller's `sample_uploads` insert, with
+ * its unique constraint on `upload_id`, is what stops a request that loses a
+ * race from claiming an upload twice.
+ *
+ * `reserved` is still set, because the previous version reads it while a
+ * deployment runs both. Takes `DbOrTx` to run inside the caller's transaction;
+ * the caller commits.
  */
 export async function reserveUploads(
 	db: DbOrTx,
@@ -545,14 +602,14 @@ export async function reserveUploads(
 	}
 
 	const existing = await db
-		.select({ id: uploadsTable.id, reserved: uploadsTable.reserved })
+		.select({ id: uploadsTable.id, claimed: exists(selectClaim(db)) })
 		.from(uploadsTable)
 		.where(
 			and(
 				inArray(uploadsTable.id, ids),
 				eq(uploadsTable.type, "reads"),
 				eq(uploadsTable.ready, true),
-				eq(uploadsTable.removed, false),
+				whereUploadNotDeleted(),
 			),
 		);
 
@@ -560,19 +617,14 @@ export async function reserveUploads(
 		throw new UploadNotFoundError();
 	}
 
-	if (existing.some((row) => row.reserved)) {
+	if (existing.some((row) => row.claimed)) {
 		throw new UploadReservedError();
 	}
 
-	const reserved = await db
+	await db
 		.update(uploadsTable)
 		.set({ reserved: true })
-		.where(and(inArray(uploadsTable.id, ids), eq(uploadsTable.reserved, false)))
-		.returning({ id: uploadsTable.id });
-
-	if (reserved.length !== ids.length) {
-		throw new UploadReservedError();
-	}
+		.where(inArray(uploadsTable.id, ids));
 }
 
 export async function deleteUpload(
@@ -582,27 +634,30 @@ export async function deleteUpload(
 	uploadId: number,
 ): Promise<void> {
 	const [row] = await db
-		.select()
+		.select({
+			claimed: exists(selectClaim(db)),
+			deletedAt: uploadsTable.deletedAt,
+			removed: uploadsTable.removed,
+			storageKey: uploadsTable.storageKey,
+		})
 		.from(uploadsTable)
 		.where(eq(uploadsTable.id, uploadId));
 
-	if (!row || row.removed) {
+	if (!row || isUploadDeleted(row)) {
 		throw new UploadNotFoundError();
 	}
 
-	if (row.reserved) {
+	if (row.claimed) {
 		throw new UploadReservedError();
 	}
 
 	await db
 		.update(uploadsTable)
-		.set({ removed: true, removedAt: new Date() })
+		.set(deletedValues(new Date()))
 		.where(eq(uploadsTable.id, uploadId));
 
-	// Committed, so a storage failure only orphans bytes. `storage_key` is
-	// nullable at the database level. A row that lacks one names no object can
-	// be located — it predates keys being recorded — so leave its
-	// bytes to the orphan sweep rather than guessing at a key.
+	// Committed, so a storage failure only orphans bytes. A row without a
+	// `storage_key` has no object to delete.
 	if (row.storageKey) {
 		for (const failure of await deleteKeys(storage, [row.storageKey])) {
 			logger.error(
@@ -664,12 +719,12 @@ export async function reapUploads(
 		kind === "stale"
 			? and(
 					eq(uploadsTable.ready, false),
-					eq(uploadsTable.removed, false),
+					whereUploadNotDeleted(),
 					lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
 				)
 			: and(
 					eq(uploadsTable.reserved, true),
-					eq(uploadsTable.removed, false),
+					whereUploadNotDeleted(),
 					lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
 					notExists(
 						db
@@ -723,10 +778,8 @@ export async function reapUploads(
 		   clearing it there is a harmless no-op. */
 		const [reaped] = await db
 			.update(uploadsTable)
-			.set({ reserved: false, removed: true, removedAt: nowUtc() })
-			.where(
-				and(eq(uploadsTable.id, candidate.id), eq(uploadsTable.removed, false)),
-			)
+			.set({ reserved: false, ...deletedValues(nowUtc()) })
+			.where(and(eq(uploadsTable.id, candidate.id), whereUploadNotDeleted()))
 			.returning({ storageKey: uploadsTable.storageKey });
 
 		// Removed by another writer since the select, so its object is that
@@ -748,8 +801,7 @@ export async function reapUploads(
 				);
 			}
 		} else {
-			// Predates keys being recorded, as in `deleteUpload`. A composed key
-			// could reach another row's bytes.
+			// No object exists to delete.
 			logger.warn(
 				{ uploadId: candidate.id },
 				"reaped upload has no storage_key to delete",

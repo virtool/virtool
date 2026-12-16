@@ -1,3 +1,17 @@
+## 42.62.9 (2026-12-14)
+
+### Maintenance
+
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+
+#### Update development dependencies ([#4289](https://github.com/virtool/virtool/pull/4289))
+
+The `virtool` release lists each bump.
+
+#### Update production dependencies ([#4290](https://github.com/virtool/virtool/pull/4290))
+
+The `virtool` release lists each bump.
+
 ## 42.62.8 (2026-12-07)
 
 ### Maintenance

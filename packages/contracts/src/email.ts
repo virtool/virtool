@@ -41,9 +41,7 @@ export type EmailNoticeTemplate = Exclude<EmailTemplate, EmailLinkTemplate>;
 
 /** Whether transactional email can currently be delivered. */
 export type EmailAvailability =
-	| "unconfigured"
-	| "ready"
-	| "configuration_error";
+	"unconfigured" | "ready" | "configuration_error";
 
 /** The non-secret email delivery settings exposed to administrators. */
 export type EmailSettings = {

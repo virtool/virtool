@@ -28,6 +28,7 @@ import { users } from "../db/schema/users";
 import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { whereUploadNotDeleted } from "../uploads/data";
 
 /** Fields accepted when creating a subtraction. */
 export type CreateSubtractionValues = {
@@ -61,8 +62,8 @@ export type SubtractionFileValues = {
  * The upload a subtraction was created from, as {@link getSubtractionUpload}
  * resolves it.
  *
- * Every field but the id mirrors a nullable column. A row without a
- * `storageKey` names no retrievable object, and nothing recomposes one.
+ * Every field but the id mirrors a nullable column. A null `storageKey` means
+ * the upload has no object.
  */
 export type SubtractionUploadFile = {
 	id: number;
@@ -321,9 +322,9 @@ async function checkSubtractionExists(
  * {@link getSubtraction}: an upload's `storage_key` must not be returned.
  *
  * Returns null when the subtraction does not exist, names no upload, or names a
- * removed one. Every column here is nullable, so the fields are handed back as
- * they stand — a caller that needs the bytes checks `storageKey` itself, because
- * there is no fallback that finds the object.
+ * deleted one. Every column here is nullable, so the fields are handed back as
+ * they stand. A caller that needs the bytes checks `storageKey` itself, because
+ * a null key means the upload has no object.
  */
 export async function getSubtractionUpload(
 	db: DbOrTx,
@@ -342,7 +343,7 @@ export async function getSubtractionUpload(
 			and(
 				eq(subtractions.id, subtractionId),
 				eq(subtractions.deleted, false),
-				eq(uploads.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.limit(1);

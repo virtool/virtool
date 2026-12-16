@@ -5,11 +5,7 @@ import { SseMessageSchema } from "@virtool/contracts";
 import { reactQueryHandler } from "./reactQueryHandler";
 
 type ConnectionStatus =
-	| "initializing"
-	| "connecting"
-	| "connected"
-	| "abandoned"
-	| "reconnecting";
+	"initializing" | "connecting" | "connected" | "abandoned" | "reconnecting";
 
 let connection: EventSource | null = null;
 let connectionStatus: ConnectionStatus = "initializing";

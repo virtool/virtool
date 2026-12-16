@@ -1,5 +1,5 @@
 {
-  "id": "2cfbb2bd-4977-4316-9b1b-56db879ac36e",
+  "id": "aa72e80c-b222-4da2-ada6-0e305b6cba1d",
   "prevId": "570a06db-cf83-42d1-a196-13e547ecd42e",
   "version": "7",
   "dialect": "postgresql",
@@ -5155,6 +5155,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
         "name": {
           "name": "name",
           "type": "text",
@@ -5177,7 +5183,8 @@
           "name": "removed",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": false
         },
         "removed_at": {
           "name": "removed_at",
@@ -5189,7 +5196,8 @@
           "name": "reserved",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": false
         },
         "size": {
           "name": "size",
@@ -5335,18 +5343,11 @@
           "primaryKey": false,
           "notNull": false
         },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'human'"
-        },
         "last_password_change": {
           "name": "last_password_change",
           "type": "timestamp",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "last_seen_changelog_at": {
           "name": "last_seen_changelog_at",
@@ -5460,26 +5461,6 @@
         "lifecycle_state_valid": {
           "name": "lifecycle_state_valid",
           "value": "\"users\".\"lifecycle_state\" in ('pending', 'normal')"
-        },
-        "kind_valid": {
-          "name": "kind_valid",
-          "value": "\"users\".\"kind\" in ('human', 'service', 'system', 'unknown')"
-        },
-        "non_human_has_no_password": {
-          "name": "non_human_has_no_password",
-          "value": "\"users\".\"kind\" = 'human' or \"users\".\"password\" is null"
-        },
-        "non_human_has_no_two_factor": {
-          "name": "non_human_has_no_two_factor",
-          "value": "\"users\".\"kind\" = 'human' or \"users\".\"two_factor_enabled\" is not true"
-        },
-        "non_human_is_normal": {
-          "name": "non_human_is_normal",
-          "value": "\"users\".\"kind\" = 'human' or \"users\".\"lifecycle_state\" = 'normal'"
-        },
-        "human_has_last_password_change": {
-          "name": "human_has_last_password_change",
-          "value": "\"users\".\"kind\" <> 'human' or \"users\".\"last_password_change\" is not null"
         },
         "pending_has_no_password": {
           "name": "pending_has_no_password",

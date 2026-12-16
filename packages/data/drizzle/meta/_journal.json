@@ -383,15 +383,36 @@
     {
       "idx": 54,
       "version": "7",
-      "when": 1796765802590,
-      "tag": "0054_add_principal_kinds",
+      "when": 1797361427396,
+      "tag": "0054_add_uploads_deleted_at",
       "breakpoints": true
     },
     {
       "idx": 55,
       "version": "7",
-      "when": 1796765806080,
-      "tag": "0055_seed_principals",
+      "when": 1797362434269,
+      "tag": "0055_audit_upload_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797364604346,
+      "tag": "0056_allow_pending_sample_reads",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797453768341,
+      "tag": "0057_add_principal_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797453772038,
+      "tag": "0058_seed_principals",
       "breakpoints": true
     }
   ]

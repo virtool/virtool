@@ -61,7 +61,11 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { createJob, getJobs } from "../jobs/data";
 import { getSettings } from "../settings/data";
-import { reserveUploads } from "../uploads/data";
+import {
+	reserveUploads,
+	UploadReservedError,
+	whereUploadNotDeleted,
+} from "../uploads/data";
 import { selectSetUpUsername } from "../users/username";
 
 /** A read or write right on a sample. */
@@ -139,8 +143,8 @@ export type FinalizeSampleValues = {
  * One of the uploads a sample was created from, as {@link getSampleUploads}
  * resolves it.
  *
- * Every field but the id mirrors a nullable column. A row without a
- * `storageKey` names no retrievable object, and nothing recomposes one.
+ * Every field but the id mirrors a nullable column. A null `storageKey` means
+ * the upload has no object.
  */
 export type SampleUploadFile = {
 	id: number;
@@ -166,6 +170,14 @@ function mapSampleNameConflict(error: unknown): never {
 		throw new SampleNameConflictError("Sample name is already in use");
 	}
 	throw error;
+}
+
+function mapCreateConflict(error: unknown): never {
+	// Another sample claimed one of the uploads after `reserveUploads` checked.
+	if (isUniqueViolation(error, ["sample_uploads_upload_id_key"])) {
+		throw new UploadReservedError();
+	}
+	return mapSampleNameConflict(error);
 }
 
 /** Thrown when a create or update references a label that does not exist. */
@@ -388,28 +400,36 @@ async function getReads(
 		)
 		.orderBy(asc(sampleReads.id));
 
+	// A read with no key is pending: its file does not exist yet.
+	//
 	// The download URL is the path the raw route in `./download` answers on, so
 	// it is site-relative and the client links to it unmodified.
-	return rows.map(({ read, upload, uploadUser }) => ({
-		downloadUrl: `/samples/${sampleId}/reads/${read.name}`,
-		id: read.id,
-		name: read.name,
-		nameOnDisk: read.name_on_disk,
-		sample: sampleId,
-		size: read.size ?? 0,
-		storageKey: read.storage_key,
-		upload:
-			upload == null
-				? null
-				: {
-						id: upload.id,
-						name: upload.name ?? "",
-						size: upload.size,
-						uploadedAt: upload.uploadedAt,
-						user: uploadUser?.id != null ? uploadUser : null,
-					},
-		uploadedAt: read.uploaded_at,
-	}));
+	return rows.flatMap(({ read, upload, uploadUser }) => {
+		if (read.storage_key === null) {
+			return [];
+		}
+
+		return {
+			downloadUrl: `/samples/${sampleId}/reads/${read.name}`,
+			id: read.id,
+			name: read.name,
+			nameOnDisk: read.name_on_disk,
+			sample: sampleId,
+			size: read.size ?? 0,
+			storageKey: read.storage_key,
+			upload:
+				upload == null
+					? null
+					: {
+							id: upload.id,
+							name: upload.name ?? "",
+							size: upload.size,
+							uploadedAt: upload.uploadedAt,
+							user: uploadUser?.id != null ? uploadUser : null,
+						},
+			uploadedAt: read.uploaded_at,
+		};
+	});
 }
 
 function mapMinimal(
@@ -937,10 +957,10 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
  * writes with these by that same order. A caller that reorders them writes
  * `reads_2.fq.gz` from the first upload.
  *
- * Removed uploads are excluded, so a sample finalized once resolves none of
+ * Deleted uploads are excluded, so a sample finalized once resolves none of
  * them. Every column here is nullable, so the fields are handed back as they
- * stand: a row without a `storageKey` names no retrievable object and the
- * caller must refuse it rather than compose one.
+ * stand: a row without a `storageKey` has no object, and the caller must
+ * refuse it.
  */
 export async function getSampleUploads(
 	db: DbOrTx,
@@ -975,7 +995,7 @@ export async function getSampleUploads(
 					eq(sampleUploads.sample_id, sampleId),
 					eq(sampleUploads.sample, storageId),
 				),
-				eq(uploads.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.orderBy(asc(sampleUploads.index));
@@ -1266,7 +1286,7 @@ export async function createSample(
 
 		return { sampleId, jobId };
 	});
-	const { sampleId, jobId } = await create.catch(mapSampleNameConflict);
+	const { sampleId, jobId } = await create.catch(mapCreateConflict);
 
 	await emit("jobs", jobId, "create");
 	await emit("samples", sampleId, "create");
@@ -1457,18 +1477,22 @@ export async function updateSampleRights(
  * by position, and a runner has no field with which to name another sample's
  * upload. A sample with no `sample_uploads` rows leaves the column null.
  *
+ * **A pending read is completed, not duplicated.** A read whose row already
+ * exists, matched by name, takes the file's key, size and upload time. It keeps
+ * an upload it already names.
+ *
  * **The input uploads are removed, blobs and all.** The alternative is worse
- * than it looks: `removed = true` already means the bytes are gone everywhere
- * else, and a removed row that still names a live object is invisible to the UI
+ * than it looks: a deleted upload already means the bytes are gone everywhere
+ * else, and a deleted row that still names a live object is invisible to the UI
  * *and* to any orphan sweep, because the object is named by a row. That leaks
  * one full duplicate of every sample's reads, permanently.
- * `reserveUploads` rejects an already-reserved upload, so an upload belongs to
- * exactly one sample and no other row can name those bytes.
+ * The unique constraint on `sample_uploads.upload_id` lets only one sample claim
+ * an upload, so no other row can name those bytes.
  *
  * The rows are marked inside the transaction and the objects deleted after it
  * commits, so a storage failure orphans bytes rather than failing a finalize
- * that has already happened. `reserved` is deliberately left alone — `removed`
- * gates every read path.
+ * that has already happened. `reserved` is deliberately left alone, because
+ * deletion gates every read path.
  */
 export async function finalizeSample(
 	db: Db,
@@ -1532,9 +1556,35 @@ export async function finalizeSample(
 			a.name.localeCompare(b.name),
 		);
 
-		if (files.length > 0) {
-			await tx.insert(sampleReads).values(
-				files.map((file, index) => ({
+		await Promise.all(
+			files.map(async (file, index) => {
+				const upload = uploadRows[index]?.uploadId ?? null;
+
+				const [pending] = await tx
+					.update(sampleReads)
+					.set({
+						name_on_disk: file.name,
+						size: file.size,
+						storage_key: file.storageKey,
+						upload: sql`coalesce(${sampleReads.upload}, ${upload})`,
+						uploaded_at: now,
+					})
+					.where(
+						and(
+							or(
+								eq(sampleReads.sample_id, sampleId),
+								eq(sampleReads.sample, storageId),
+							),
+							eq(sampleReads.name, file.name),
+						),
+					)
+					.returning({ id: sampleReads.id });
+
+				if (pending) {
+					return;
+				}
+
+				await tx.insert(sampleReads).values({
 					// The dead legacy prefix column, still `NOT NULL`. It holds the
 					// sample's primary key and nothing reads it.
 					sample: String(sampleId),
@@ -1543,11 +1593,11 @@ export async function finalizeSample(
 					name_on_disk: file.name,
 					size: file.size,
 					storage_key: file.storageKey,
-					upload: uploadRows[index]?.uploadId ?? null,
+					upload,
 					uploaded_at: now,
-				})),
-			);
-		}
+				});
+			}),
+		);
 
 		const uploadIds = [...new Set(uploadRows.map((row) => row.uploadId))];
 
@@ -1557,8 +1607,8 @@ export async function finalizeSample(
 
 		const removed = await tx
 			.update(uploads)
-			.set({ removed: true, removedAt: now })
-			.where(and(inArray(uploads.id, uploadIds), eq(uploads.removed, false)))
+			.set({ deletedAt: now, removed: true, removedAt: now })
+			.where(and(inArray(uploads.id, uploadIds), whereUploadNotDeleted()))
 			.returning({ storageKey: uploads.storageKey });
 
 		return removed
@@ -1567,7 +1617,7 @@ export async function finalizeSample(
 	});
 
 	// Committed, so a storage failure only orphans bytes. A row without a key
-	// predates keys being recorded and is left for the orphan sweep.
+	// has no object to delete.
 	for (const failure of await deleteKeys(storage, uploadKeys)) {
 		logger.error(
 			{ sampleId, key: failure.key, err: failure.error },

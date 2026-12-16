@@ -1,3 +1,79 @@
+## 42.70.4 (2026-12-15)
+
+### Maintenance
+
+- Accept pending sample reads in finalize and readers ([#4298](https://github.com/virtool/virtool/pull/4298))
+
+## 42.70.3 (2026-12-15)
+
+### Maintenance
+
+- Add a `deleted_at` column to uploads and write it beside `removed` ([#4295](https://github.com/virtool/virtool/pull/4295))
+- Derive upload claims from sample uploads instead of the reserved flag ([#4297](https://github.com/virtool/virtool/pull/4297))
+
+## 42.70.2 (2026-12-14)
+
+### Maintenance
+
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+
+#### Update auth dependencies ([#4288](https://github.com/virtool/virtool/pull/4288))
+
+- Bump `@better-auth/passkey` from 1.7.29 to 1.7.30.
+- Bump `better-auth` from 1.7.29 to 1.7.30.
+
+#### Update development dependencies ([#4289](https://github.com/virtool/virtool/pull/4289))
+
+- Bump `@babel/core` from ^8.1.5 to ^8.1.7.
+- Bump `tsdown` from ^0.23.8 to ^0.23.10.
+- Bump `vite` from ^8.4.1 to ^8.4.2.
+
+#### Update dependencies ([#4291](https://github.com/virtool/virtool/pull/4291))
+
+- Bump `hono` from ^4.13.23 to ^5.0.2.
+
+#### Update production dependencies ([#4290](https://github.com/virtool/virtool/pull/4290))
+
+- Bump `@aws-sdk/client-s3` from ^3.1185.0 to ^3.1189.0.
+- Bump `@aws-sdk/lib-storage` from ^3.1185.0 to ^3.1189.0.
+- Bump `@aws-sdk/s3-request-presigner` from ^3.1185.0 to ^3.1189.0.
+- Bump `@fontsource-variable/inter` from ^5.3.1 to ^5.3.2.
+- Bump `@hookform/resolvers` from ^7.0.12 to ^7.0.16.
+- Bump `@sentry/node` from ^11.23.0 to ^11.27.0.
+- Bump `@sentry/profiling-node` from 11.23.0 to 11.27.0.
+- Bump `@sentry/replay` from 11.23.0 to 11.27.0.
+- Bump `@sentry/tanstackstart-react` from ^11.23.0 to ^11.27.0.
+- Bump `@tanstack/react-query` from ^5.108.6 to ^5.108.7.
+- Bump `@tanstack/react-virtual` from ^3.14.32 to ^3.14.34.
+- Bump `downshift` from ^9.5.0 to ^9.6.0.
+- Bump `es-toolkit` from ^1.53.2 to ^1.54.0.
+- Bump `fflate` from ^0.8.3 to ^0.8.4.
+- Bump `hono` from ^4.13.23 to ^4.13.26.
+- Bump `lucide-react` from ^1.88.0 to ^1.91.0.
+- Bump `postgres` from ^4.2.0 to ^4.3.0.
+- Bump `radix-ui` from ^1.8.2 to ^1.8.4.
+- Bump `react-day-picker` from ^10.0.2 to ^10.0.3.
+- Bump `react-dropzone` from ^20.2.1 to ^20.2.2.
+- Bump `resend` from ^6.42.0 to ^6.44.0.
+
+## 42.70.1 (2026-12-08)
+
+### Fixes
+
+#### Filter jobs by user ([#4282](https://github.com/virtool/virtool/pull/4282))
+
+Open **Users** above the job list to show only the jobs of the selected users.
+Each selected user shows as a chip that you can click to remove it. The state
+counts show only the jobs of the selected users.
+
+#### Move the job state filter to a filter bar ([#4282](https://github.com/virtool/virtool/pull/4282))
+
+The jobs page now filters by state with the same filter bar as the samples and
+users pages. Open **State** above the job list to select states. Each selected
+state shows as a chip that you can click to remove it. The menu shows the
+number of jobs in each state in a short form, for example `12.3K` in place of
+`12340`.
+
 ## 42.70.0 (2026-12-07)
 
 ### Features

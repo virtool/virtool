@@ -273,12 +273,17 @@ describe("handleFinalizeSample", () => {
 		]);
 
 		const [row] = await db
-			.select({ removed: uploads.removed, removedAt: uploads.removedAt })
+			.select({
+				deletedAt: uploads.deletedAt,
+				removed: uploads.removed,
+				removedAt: uploads.removedAt,
+			})
 			.from(uploads)
 			.where(eq(uploads.id, uploadId));
 
 		expect(row?.removed).toBe(true);
 		expect(row?.removedAt).toBeInstanceOf(Date);
+		expect(row?.deletedAt).toEqual(row?.removedAt);
 
 		await expect(storage.size(before?.storageKey as string)).rejects.toThrow();
 	});
@@ -645,13 +650,13 @@ describe("handleGetSample", () => {
 
 	// Finalize marks them removed, so a finished sample resolves none — which is
 	// what keeps a re-run from downloading bytes that are already gone.
-	it("serves no uploads once they have been removed", async () => {
+	it("serves no uploads once they have been deleted", async () => {
 		const sampleId = await seedSample();
 		const uploadId = await seedInput(sampleId, 0);
 
 		await db
 			.update(uploads)
-			.set({ removed: true, removedAt: new Date() })
+			.set({ deletedAt: new Date() })
 			.where(eq(uploads.id, uploadId));
 
 		const response = await handleGetSample(
