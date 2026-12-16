@@ -449,6 +449,27 @@ describe("revokeUserAccessFn", () => {
 		).toHaveLength(0);
 	});
 
+	it("responds with 409 for the last full administrator", async () => {
+		silenceLogs();
+		const { userId } = await signInAdministrator("full");
+		await db
+			.update(users)
+			.set({ kind: "service", password: null })
+			.where(eq(users.id, userId));
+		const targetId = await seedUser(db, {
+			administratorRole: "full",
+			username: "bob",
+		});
+
+		await expect(
+			call("revokeUserAccessFn", { userId: targetId }),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: "Cannot remove the last full administrator.",
+			status: 409,
+		});
+	});
+
 	it("responds with 404 for an unknown user", async () => {
 		silenceLogs();
 		await signInAdministrator("full");

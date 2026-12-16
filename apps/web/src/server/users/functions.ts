@@ -22,6 +22,7 @@ import {
 	revokeUserAccess,
 	TotpNotEnrolledError,
 } from "@virtool/data/auth/lifecycle";
+import { LastFullAdministratorError } from "@virtool/data/users/administrators";
 import {
 	changePassword,
 	findAdministeredUsers,
@@ -187,6 +188,9 @@ function rethrowAsHttp(err: unknown): never {
 	}
 	if (err instanceof AccessRevocationForbiddenError) {
 		throw new ClientError("Forbidden", 403);
+	}
+	if (err instanceof LastFullAdministratorError) {
+		throw new ClientError("Cannot remove the last full administrator.", 409);
 	}
 	if (err instanceof TotpNotEnrolledError) {
 		throw new ClientError("User has no two-factor authentication.", 409);

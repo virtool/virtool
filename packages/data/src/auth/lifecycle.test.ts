@@ -17,6 +17,7 @@ import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { openEmailTemplate } from "../email/link";
 import { seedSettings } from "../settings/test/fixtures";
+import { LastFullAdministratorError } from "../users/administrators";
 import { PendingAccountError, UserNotFoundError } from "../users/data";
 import {
 	AccessRevocationForbiddenError,
@@ -1216,6 +1217,26 @@ describe("revokeUserAccess", () => {
 		await revokeUserAccess(db, userId, issuerId);
 
 		expect(await db.select().from(apiKeys)).toHaveLength(0);
+	});
+
+	it("refuses the last full administrator and changes nothing", async () => {
+		const issuerId = await seedUser(db, {
+			administratorRole: "full",
+			kind: "service",
+			username: "robot",
+		});
+		const userId = await seedAccount("alice", "alice@example.com");
+		await db
+			.update(users)
+			.set({ administratorRole: "full" })
+			.where(eq(users.id, userId));
+
+		await expect(revokeUserAccess(db, userId, issuerId)).rejects.toBeInstanceOf(
+			LastFullAdministratorError,
+		);
+
+		expect(await db.select().from(apiKeys)).toHaveLength(1);
+		expect((await readUser(userId)).emailVerified).toBe(true);
 	});
 
 	it("refuses a pending account", async () => {
