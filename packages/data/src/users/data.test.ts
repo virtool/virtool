@@ -824,8 +824,6 @@ describe("listUsers", () => {
 		]);
 	});
 
-	// This answers "who can something be assigned to", and an account that
-	// cannot sign in yet is not an answer to it.
 	it("leaves out a pending account", async () => {
 		await seedUser(db, { username: "alice" });
 		await seedUser(db, { username: "bob", lifecycleState: "pending" });
@@ -1278,4 +1276,69 @@ describe("changePassword on a pending account", () => {
 			}),
 		).rejects.toBeInstanceOf(InvalidPasswordError);
 	});
+});
+
+describe("principal kinds", () => {
+	async function seedPrincipals() {
+		const alice = await seedUser(db, { username: "alice" });
+		const service = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+		const system = await seedUser(db, { kind: "system", username: "virtool" });
+		const unknown = await seedUser(db, {
+			kind: "unknown",
+			username: "unknown",
+		});
+		return { alice, service, system, unknown };
+	}
+
+	it("lists humans and services as owners", async () => {
+		await seedPrincipals();
+
+		expect((await listUsers(db)).map((user) => user.username)).toEqual([
+			"alice",
+			"uploader",
+		]);
+	});
+
+	it("searches and counts only humans", async () => {
+		await seedPrincipals();
+
+		const result = await findUsers(db, {});
+
+		expect(result.items.map((user) => user.username)).toEqual(["alice"]);
+		expect(result.foundCount).toBe(1);
+		expect(result.totalCount).toBe(1);
+	});
+
+	it("lists and counts only humans for administration", async () => {
+		await seedPrincipals();
+
+		const result = await findAdministeredUsers(db, {});
+
+		expect(result.items.map((user) => user.username)).toEqual(["alice"]);
+		expect(result.foundCount).toBe(1);
+		expect(result.totalCount).toBe(1);
+	});
+
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses to read or edit a %s principal as a user",
+		async (kind) => {
+			const ids = await seedPrincipals();
+			const userId = ids[kind];
+
+			await expect(getUser(db, userId)).rejects.toBeInstanceOf(
+				UserNotFoundError,
+			);
+			await expect(
+				updateUser(db, userId, { active: false }),
+			).rejects.toBeInstanceOf(UserNotFoundError);
+			await expect(
+				setAdministratorRole(db, userId, "full"),
+			).rejects.toBeInstanceOf(UserNotFoundError);
+			expect((await readUser(userId))?.administratorRole).toBeNull();
+			expect((await readUser(userId))?.active).toBe(true);
+		},
+	);
 });

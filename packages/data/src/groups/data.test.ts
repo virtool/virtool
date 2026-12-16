@@ -163,6 +163,26 @@ describe("getGroup", () => {
 		]);
 	});
 
+	it("leaves out system and unknown principals but keeps a service", async () => {
+		const groupId = await seedGroup(db, { name: "technicians" });
+		const service = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+		const system = await seedUser(db, { kind: "system", username: "virtool" });
+		const unknown = await seedUser(db, {
+			kind: "unknown",
+			username: "unknown",
+		});
+		await addToGroup(db, service, groupId);
+		await addToGroup(db, system, groupId);
+		await addToGroup(db, unknown, groupId);
+
+		const group = await getGroup(db, groupId);
+
+		expect(group.users.map((user) => user.username)).toEqual(["uploader"]);
+	});
+
 	it("throws when the group does not exist", async () => {
 		await expect(getGroup(db, 404)).rejects.toBeInstanceOf(GroupNotFoundError);
 	});

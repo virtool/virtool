@@ -1,4 +1,4 @@
-import { normalizeUsername } from "@virtool/contracts";
+import { canAuthenticateWith, normalizeUsername } from "@virtool/contracts";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Keyring } from "../crypto/keyring";
 import type { Db, DbOrTx } from "../db/pg";
@@ -158,6 +158,7 @@ export async function issueRecoveryLink(
 				emailVerified: users.emailVerified,
 				username: users.username,
 				administratorRole: users.administratorRole,
+				kind: users.kind,
 				lifecycleState: users.lifecycleState,
 			})
 			.from(users)
@@ -167,7 +168,8 @@ export async function issueRecoveryLink(
 		if (
 			!user?.active ||
 			user.lifecycleState !== "normal" ||
-			user.username === null
+			user.username === null ||
+			!canAuthenticateWith(user.kind, "sign_in")
 		) {
 			throw new RecoveryNotEligibleError();
 		}

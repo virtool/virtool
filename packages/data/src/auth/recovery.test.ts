@@ -335,6 +335,22 @@ describe("password recovery", () => {
 		).rejects.toBeInstanceOf(RecoveryNotEligibleError);
 	});
 
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses an administrator link for a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			await expect(
+				issueRecoveryLink(db, {
+					userId,
+					purpose: "administrator_recovery",
+					deliveryAvailable: false,
+					keyring,
+					getRecoveryUrl: () => "https://virtool.test/recover",
+				}),
+			).rejects.toBeInstanceOf(RecoveryNotEligibleError);
+		},
+	);
+
 	it("queues a verified user's recovery link and revokes browser authority after use", async () => {
 		const userId = await seedMigratedUser();
 		await seedSession(db, userId);

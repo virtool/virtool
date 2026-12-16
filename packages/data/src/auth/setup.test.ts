@@ -154,6 +154,18 @@ describe("consumeSetupToken", () => {
 		expect(row?.consumedAt).toBeNull();
 	});
 
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses a token held by a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			const { token } = await seedSetupToken(db, userId, "password_recovery");
+
+			await expect(
+				consumeSetupToken(db, token, "password_recovery"),
+			).rejects.toBeInstanceOf(SetupCredentialError);
+		},
+	);
+
 	it("refuses a token whose user has been deactivated", async () => {
 		const userId = await seedUser(db, { lifecycleState: "pending" });
 		const { token } = await seedSetupToken(db, userId, "account_completion");
@@ -273,6 +285,18 @@ describe("verifySetupSession", () => {
 	])("returns null with %s", async (_name, sessionId, token) => {
 		expect(await verifySetupSession(db, sessionId, token)).toBeNull();
 	});
+
+	it.each(["service", "system", "unknown"] as const)(
+		"returns null for a session held by a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			const seeded = await seedSetupSession(db, userId, "password_recovery");
+
+			expect(
+				await verifySetupSession(db, seeded.sessionId, seeded.token),
+			).toBeNull();
+		},
+	);
 
 	it("returns null for an unknown session", async () => {
 		expect(
