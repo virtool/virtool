@@ -1,6 +1,15 @@
 import type { UserKind } from "@virtool/contracts";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import { seedUser } from "../auth/test/fixtures";
 import type { Db } from "../db/pg";
 import { users } from "../db/schema/users";
@@ -104,9 +113,19 @@ describe("assertFullAdministratorRemains", () => {
 			username: "bob",
 		});
 
-		function demote(userId: number) {
-			return db.transaction(async (tx) => {
+		const other = database.connect();
+		const observer = database.connect();
+		onTestFinished(() => other.close());
+		onTestFinished(() => observer.close());
+
+		function demote(
+			target: Db,
+			userId: number,
+			beforeUpdate?: () => Promise<void>,
+		) {
+			return target.transaction(async (tx) => {
 				await assertFullAdministratorRemains(tx, userId);
+				await beforeUpdate?.();
 				await tx
 					.update(users)
 					.set({ administratorRole: null })
@@ -114,17 +133,28 @@ describe("assertFullAdministratorRemains", () => {
 			});
 		}
 
-		const results = await Promise.allSettled([demote(alice), demote(bob)]);
+		// Alice's removal holds its locks until Bob's removal is waiting on them,
+		// so the two genuinely contend.
+		let bobRemoval: Promise<void> | undefined;
+		const aliceRemoval = demote(db, alice, async () => {
+			bobRemoval = demote(other.db, bob);
+			await vi.waitFor(async () => {
+				const [row] = await observer.client`
+					select count(*)::int as waiting
+					from pg_stat_activity
+					where datname = current_database() and wait_event_type = 'Lock'
+				`;
+				expect(row?.waiting).toBe(1);
+			});
+		});
 
-		expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-		const rejected = results.filter((r) => r.status === "rejected");
-		expect(rejected).toHaveLength(1);
-		expect(rejected[0]?.reason).toBeInstanceOf(LastFullAdministratorError);
+		await aliceRemoval;
+		await expect(bobRemoval).rejects.toBeInstanceOf(LastFullAdministratorError);
 
 		const remaining = await db
 			.select({ id: users.id })
 			.from(users)
 			.where(eq(users.administratorRole, "full"));
-		expect(remaining).toHaveLength(1);
+		expect(remaining).toEqual([{ id: bob }]);
 	});
 });
