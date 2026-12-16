@@ -2,6 +2,7 @@ import { forcedPasswordReset } from "./bodies/forced-password-reset";
 import { legacyIdentities } from "./bodies/legacy-identities";
 import { passkeyCredentialUniqueness } from "./bodies/passkey-credential-uniqueness";
 import { primaryGroupUniqueness } from "./bodies/primary-group-uniqueness";
+import { principalSeed } from "./bodies/principal-seed";
 import { sampleNameUniqueness } from "./bodies/sample-name-uniqueness";
 import { totpEnrollmentSetupState } from "./bodies/totp-enrollment-setup-state";
 import { uploadClaims } from "./bodies/upload-claims";
@@ -23,4 +24,5 @@ export const DATA_MIGRATIONS: DataMigrationRegistry = {
 	[totpEnrollmentSetupState.key]: totpEnrollmentSetupState,
 	[usernameBackfill.key]: usernameBackfill,
 	[uploadClaims.key]: uploadClaims,
+	[principalSeed.key]: principalSeed,
 };

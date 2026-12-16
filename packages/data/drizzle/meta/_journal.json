@@ -400,6 +400,20 @@
       "when": 1797364604346,
       "tag": "0056_allow_pending_sample_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797453768341,
+      "tag": "0057_add_principal_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797453772038,
+      "tag": "0058_seed_principals",
+      "breakpoints": true
     }
   ]
 }

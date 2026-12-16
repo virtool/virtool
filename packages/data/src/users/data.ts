@@ -353,9 +353,17 @@ export function listAdministratorRoles(): AdministratorRole[] {
 	return ADMINISTRATOR_ROLES;
 }
 
-/** Count all user rows. Used to detect the first-user setup bootstrap. */
+/**
+ * Count human users. Used to detect the first-user setup bootstrap.
+ *
+ * Every database is seeded with non-human principals, so a fresh instance
+ * still has user rows.
+ */
 export async function getUserCount(db: Db): Promise<number> {
-	const [row] = await db.select({ value: count() }).from(usersTable);
+	const [row] = await db
+		.select({ value: count() })
+		.from(usersTable)
+		.where(eq(usersTable.kind, "human"));
 	return row?.value ?? 0;
 }
 
@@ -652,13 +660,15 @@ export async function getAccount(db: Db, userId: number): Promise<Account> {
 
 	const user = takeFirstOrThrow(await assembleUsers(db, [row]));
 
-	// Only a set-up account can sign in, so a pending one has no account view.
-	if (user.lifecycleState === "pending") {
+	// Only a set-up human can sign in. A pending account or a non-human
+	// principal, which has no password change date, has no account view.
+	if (user.lifecycleState === "pending" || user.lastPasswordChange === null) {
 		throw new UserNotFoundError();
 	}
 
 	return {
 		...user,
+		lastPasswordChange: user.lastPasswordChange,
 		email: row.email,
 		lastSeenChangelogAt: row.lastSeenChangelogAt,
 		settings: fromStoredAccountSettings(row.settings),
@@ -1067,6 +1077,7 @@ export async function createFirstAdministrator(
 	const [anyUser] = await db
 		.select({ id: usersTable.id })
 		.from(usersTable)
+		.where(eq(usersTable.kind, "human"))
 		.limit(1);
 	if (anyUser) {
 		throw new FirstAdministratorExistsError();
@@ -1077,7 +1088,10 @@ export async function createFirstAdministrator(
 		await tx.execute(
 			sql`select pg_advisory_xact_lock(hashtext('first_instance_bootstrap'))`,
 		);
-		const [existing] = await tx.select({ value: count() }).from(usersTable);
+		const [existing] = await tx
+			.select({ value: count() })
+			.from(usersTable)
+			.where(eq(usersTable.kind, "human"));
 		if ((existing?.value ?? 0) > 0) {
 			throw new FirstAdministratorExistsError();
 		}

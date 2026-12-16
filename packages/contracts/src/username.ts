@@ -7,14 +7,25 @@ export const USERNAME_MIN_LENGTH = 3;
 /** The most characters a username may have. */
 export const USERNAME_MAX_LENGTH = 30;
 
-/** The username the system account holds, which no user may take. */
-const RESERVED_USERNAME = "virtool";
+/** The username of the principal that holds lost attribution. */
+export const UNKNOWN_PRINCIPAL_USERNAME = "unknown";
+
+/** The username of the system principal that acts for Virtool itself. */
+export const SYSTEM_PRINCIPAL_USERNAME = "virtool";
+
+/** The usernames of the seeded principals, which no account may take. */
+const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
+	UNKNOWN_PRINCIPAL_USERNAME,
+	SYSTEM_PRINCIPAL_USERNAME,
+]);
 
 /** The message shown when a username does not have a valid shape. */
 export const INVALID_USERNAME_MESSAGE = `Username must have ${USERNAME_MIN_LENGTH} to ${USERNAME_MAX_LENGTH} characters, and use only letters, numbers, and _ .`;
 
-/** The message shown when a user tries to take the reserved username. */
-export const RESERVED_USERNAME_MESSAGE = `Reserved username: ${RESERVED_USERNAME}`;
+/** Get the message shown when a user tries to take a reserved username. */
+export function getReservedUsernameMessage(username: string): string {
+	return `Reserved username: ${normalizeUsername(username)}`;
+}
 
 /**
  * Fold a typed username to the form it is stored and compared in.
@@ -37,5 +48,5 @@ export function isValidUsername(username: string): boolean {
 
 /** Report whether a username is reserved, in any case. */
 export function isReservedUsername(username: string): boolean {
-	return normalizeUsername(username) === RESERVED_USERNAME;
+	return RESERVED_USERNAMES.has(normalizeUsername(username));
 }

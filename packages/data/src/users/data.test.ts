@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
 	afterAll,
@@ -13,6 +14,7 @@ import {
 import { hashPassword, verifyPassword } from "../auth/password";
 import { issueSetupTokenInTransaction } from "../auth/setup";
 import { seedSession, seedUser } from "../auth/test/fixtures";
+import { createKeyring } from "../crypto/keyring";
 import type { Db, PgClient } from "../db/pg";
 import { authSessions } from "../db/schema/auth";
 import { groups, userGroups } from "../db/schema/groups";
@@ -25,7 +27,9 @@ import { seedSettings } from "../settings/test/fixtures";
 import { testLogger } from "../test/logger";
 import {
 	changePassword,
+	createFirstAdministrator,
 	createUser,
+	FirstAdministratorExistsError,
 	findAdministeredUsers,
 	findUsers,
 	GroupMembershipError,
@@ -678,8 +682,8 @@ describe("changePassword", () => {
 		expect(
 			await verifyPassword("new_password_123", after?.password as Buffer),
 		).toBe(true);
-		expect(after?.lastPasswordChange.getTime()).toBeGreaterThanOrEqual(
-			before?.lastPasswordChange.getTime() ?? 0,
+		expect(after?.lastPasswordChange?.getTime()).toBeGreaterThanOrEqual(
+			before?.lastPasswordChange?.getTime() ?? 0,
 		);
 		expect(account.id).toBe(userId);
 	});
@@ -765,11 +769,43 @@ describe("changePassword", () => {
 });
 
 describe("getUserCount", () => {
-	it("counts every user row", async () => {
+	it("counts human users and ignores principals", async () => {
+		await seedUser(db, { username: "unknown", kind: "unknown" });
+		await seedUser(db, { username: "virtool", kind: "system" });
 		expect(await getUserCount(db)).toBe(0);
 		await seedUser(db, { username: "alice" });
 		await seedUser(db, { username: "bob" });
 		expect(await getUserCount(db)).toBe(2);
+	});
+});
+
+describe("createFirstAdministrator", () => {
+	const input = {
+		username: "ada",
+		email: "ada@example.com",
+		password: "a long enough password",
+		deliveryAvailable: false,
+		getVerificationUrl: (token: string) => `https://virtool.test/${token}`,
+		keyring: createKeyring(randomBytes(32).toString("base64"), undefined),
+		lastSeenChangelogAt: new Date("2026-01-01T00:00:00Z"),
+	};
+
+	it("creates the administrator when only principals exist", async () => {
+		await seedUser(db, { username: "unknown", kind: "unknown" });
+		await seedUser(db, { username: "virtool", kind: "system" });
+
+		const { user } = await createFirstAdministrator(db, input);
+
+		expect(user.username).toBe("ada");
+		expect(user.administratorRole).toBe("full");
+	});
+
+	it("refuses once a human user exists", async () => {
+		await seedUser(db, { username: "alice" });
+
+		await expect(createFirstAdministrator(db, input)).rejects.toBeInstanceOf(
+			FirstAdministratorExistsError,
+		);
 	});
 });
 

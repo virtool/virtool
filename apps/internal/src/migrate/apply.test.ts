@@ -500,6 +500,14 @@ it("runs the production registry through the latest checked-in migration", async
 		(active, email, force_reset, handle, last_password_change, password, settings)
 		SELECT true, CASE WHEN n IN (1, 501) THEN 'duplicate@example.com' ELSE 'user' || n || '@example.com' END,
 		false, 'user' || n, now(), ${password}, '{}'::jsonb FROM generate_series(1, 501) AS n`;
+	// An earlier release can have written a deactivated `unknown` row with a
+	// password.
+	const [legacyUnknown] = await f.client<
+		{ id: number }[]
+	>`INSERT INTO public.users
+		(active, email, force_reset, handle, last_password_change, password, settings)
+		VALUES (false, 'unknown@example.com', false, 'Unknown', now(), ${password}, '{}'::jsonb)
+		RETURNING id`;
 	expect(
 		await f.apply({
 			registry: DATA_MIGRATIONS,
@@ -509,13 +517,30 @@ it("runs the production registry through the latest checked-in migration", async
 	expect(await getDataMigration(f.db, "legacy_identities", 2)).toMatchObject({
 		status: "passed",
 		summary: {
-			users: 501,
-			credentials: { inserted: 499 },
+			users: 502,
+			credentials: { inserted: 500 },
 			counts: { duplicateEmail: { active: 2, deactivated: 0 } },
 		},
 	});
 	expect(
-		await f.client`SELECT id FROM public.users WHERE auth_migrated_at IS NULL`,
+		await f.client`SELECT id FROM public.users
+			WHERE kind = 'human' AND auth_migrated_at IS NULL`,
 	).toHaveLength(2);
+	expect(await getDataMigration(f.db, "principal_seed", 1)).toMatchObject({
+		status: "passed",
+		summary: { converted: 1, inserted: 1 },
+	});
+	expect(
+		await f.client`SELECT id, username, kind, active FROM public.users
+			WHERE kind <> 'human' ORDER BY username`,
+	).toMatchObject([
+		{
+			id: legacyUnknown?.id,
+			username: "unknown",
+			kind: "unknown",
+			active: true,
+		},
+		{ username: "virtool", kind: "system", active: true },
+	]);
 	expect(await f.client`SELECT id FROM public.auth_accounts`).toHaveLength(499);
 });

@@ -109,14 +109,25 @@ function parseLoginDevices(value: string | undefined): LoginDevice[] {
 		});
 }
 
-async function findUser(db: Db, username: string) {
+/**
+ * Find the account a login device can belong to. A principal with no password
+ * change date never signs in with a password, so it has no device.
+ */
+async function findUser(
+	db: Db,
+	username: string,
+): Promise<{ id: number; lastPasswordChange: Date } | undefined> {
 	const [user] = await db
 		.select({ id: users.id, lastPasswordChange: users.lastPasswordChange })
 		.from(users)
 		.where(eq(users.username, normalizeUsername(username)))
 		.limit(1);
 
-	return user;
+	if (!user?.lastPasswordChange) {
+		return undefined;
+	}
+
+	return { id: user.id, lastPasswordChange: user.lastPasswordChange };
 }
 
 /**

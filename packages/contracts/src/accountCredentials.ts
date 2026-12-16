@@ -1,11 +1,11 @@
 import { INVALID_EMAIL_MESSAGE, isValidEmail } from "./emailAddress";
 import { checkNewPassword } from "./passwordCheck";
 import {
+	getReservedUsernameMessage,
 	INVALID_USERNAME_MESSAGE,
 	isReservedUsername,
 	isValidUsername,
 	normalizeUsername,
-	RESERVED_USERNAME_MESSAGE,
 } from "./username";
 
 /** The username, email, and password for a new account. */
@@ -33,7 +33,7 @@ export function checkAccountCredentials(
 		throw new Error(INVALID_USERNAME_MESSAGE);
 	}
 	if (isReservedUsername(username)) {
-		throw new Error(RESERVED_USERNAME_MESSAGE);
+		throw new Error(getReservedUsernameMessage(username));
 	}
 	if (!isValidEmail(credentials.email)) {
 		throw new Error(INVALID_EMAIL_MESSAGE);

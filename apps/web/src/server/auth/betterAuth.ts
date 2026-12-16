@@ -298,8 +298,8 @@ export function createAuth({
 				generateId: "serial",
 				// The check requires every column Better Auth does not write to be
 				// nullable or defaulted, so that its inserts succeed. Better Auth
-				// never inserts into `users` here (sign-up is off), and
-				// `lastPasswordChange` and `settings` are NOT NULL Virtool columns.
+				// never inserts into `users` here (sign-up is off), and `settings`
+				// is a NOT NULL Virtool column.
 				validateSchema: false,
 			},
 		},
