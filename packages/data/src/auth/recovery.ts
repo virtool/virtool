@@ -398,6 +398,7 @@ export async function completePasswordRecovery(
 		await tx
 			.update(users)
 			.set({
+				accessRevokedAt: null,
 				password: hashed,
 				lastPasswordChange: new Date(),
 			})

@@ -1058,6 +1058,7 @@ export async function revokeUserAccess(
 			tx
 				.update(users)
 				.set({
+					accessRevokedAt: new Date(),
 					emailVerified: false,
 					lastPasswordChange: new Date(),
 					password: hashed,

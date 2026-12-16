@@ -414,6 +414,13 @@
       "when": 1797453772038,
       "tag": "0058_seed_principals",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797463353550,
+      "tag": "0059_add_access_revoked_at",
+      "breakpoints": true
     }
   ]
 }

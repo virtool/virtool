@@ -1239,6 +1239,25 @@ describe("revokeUserAccess", () => {
 		expect((await readUser(userId)).emailVerified).toBe(true);
 	});
 
+	it("stops counting a revoked full administrator", async () => {
+		const issuerId = await seedUser(db, {
+			administratorRole: "full",
+			username: "admin",
+		});
+		const userId = await seedAccount("alice", "alice@example.com");
+		await db
+			.update(users)
+			.set({ administratorRole: "full" })
+			.where(eq(users.id, userId));
+
+		await revokeUserAccess(db, userId, issuerId);
+
+		expect((await readUser(userId)).accessRevokedAt).toBeInstanceOf(Date);
+		await expect(revokeUserAccess(db, issuerId, userId)).rejects.toBeInstanceOf(
+			LastFullAdministratorError,
+		);
+	});
+
 	it("refuses a pending account", async () => {
 		const issuerId = await seedUser(db, { username: "admin" });
 		const userId = await seedUser(db, { lifecycleState: "pending" });

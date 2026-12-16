@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { DbOrTx } from "../db/pg";
 import { users } from "../db/schema/users";
 import { AppError } from "../errors";
@@ -8,7 +8,7 @@ export class LastFullAdministratorError extends AppError {}
 
 /**
  * Throw {@link LastFullAdministratorError} if `userId` is the only active,
- * set-up human with the `full` role.
+ * set-up human with the `full` role whose access is not revoked.
  *
  * Call it inside the transaction that demotes, deactivates, or revokes the
  * user, before that transaction locks any other user row. It locks every
@@ -32,6 +32,7 @@ export async function assertFullAdministratorRemains(
 				eq(users.kind, "human"),
 				eq(users.active, true),
 				eq(users.lifecycleState, "normal"),
+				isNull(users.accessRevokedAt),
 			),
 		)
 		.orderBy(asc(users.id))

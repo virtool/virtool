@@ -106,6 +106,22 @@ describe("assertFullAdministratorRemains", () => {
 		).rejects.toBeInstanceOf(LastFullAdministratorError);
 	});
 
+	it("does not count a full administrator whose access is revoked", async () => {
+		const userId = await seedUser(db, { administratorRole: "full" });
+		const revoked = await seedUser(db, {
+			administratorRole: "full",
+			username: "bob",
+		});
+		await db
+			.update(users)
+			.set({ accessRevokedAt: new Date() })
+			.where(eq(users.id, revoked));
+
+		await expect(
+			assertFullAdministratorRemains(db, userId),
+		).rejects.toBeInstanceOf(LastFullAdministratorError);
+	});
+
 	it("lets only one of two concurrent removals succeed", async () => {
 		const alice = await seedUser(db, { administratorRole: "full" });
 		const bob = await seedUser(db, {
