@@ -1,11 +1,7 @@
 ---
 import ReleaseContent from "@components/ReleaseContent.astro";
 import ChangelogLayout from "@layouts/ChangelogLayout.astro";
-import {
-  getReleaseHref,
-  getReleaseSections,
-  isMaintenanceOnly,
-} from "@utils/changelog";
+import { getReleaseHref, getReleaseSections } from "@utils/changelog";
 import { loadPosts } from "@utils/loadPosts";
 
 const { released, releases } = await loadPosts();
@@ -18,7 +14,7 @@ const { released, releases } = await loadPosts();
 >
   {
     releases.map((release) => (
-      <section data-maintenance={isMaintenanceOnly(release) || undefined}>
+      <section>
         <h2 class="mb-1">
           <a class="no-underline hover:underline" href={getReleaseHref(release.version)}>
             {release.version}
