@@ -53,6 +53,8 @@ async function audit({ client, logger, signal }: DataMigrationArgs) {
 				sql`DELETE FROM public.auth_sessions WHERE user_id = ${row.id}`,
 				sql`DELETE FROM public.auth_passkeys WHERE user_id = ${row.id}`,
 				sql`DELETE FROM public.auth_two_factors WHERE user_id = ${row.id}`,
+				sql`DELETE FROM public.setup_tokens WHERE user_id = ${row.id}`,
+				sql`DELETE FROM public.setup_sessions WHERE user_id = ${row.id}`,
 				sql`DELETE FROM public.api_keys WHERE user_id = ${row.id}`,
 				sql`DELETE FROM public.user_groups WHERE user_id = ${row.id}`,
 			]);
@@ -73,8 +75,8 @@ async function audit({ client, logger, signal }: DataMigrationArgs) {
  * follows the one adding `users.kind`.
  *
  * A row from an earlier release that already holds either username becomes the
- * principal and keeps its id. Its credentials, sessions, API keys,
- * administrator role, and groups are removed.
+ * principal and keeps its id. Its credentials, sessions, setup tokens and
+ * sessions, API keys, administrator role, and groups are removed.
  */
 export const principalSeed = defineAudit({
 	key: "principal_seed",

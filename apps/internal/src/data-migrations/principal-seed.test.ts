@@ -1,6 +1,8 @@
 import {
 	seedApiKey,
 	seedSession,
+	seedSetupSession,
+	seedSetupToken,
 	seedUser,
 } from "@virtool/data/auth/test/fixtures";
 import type { Db } from "@virtool/data/db/pg";
@@ -137,6 +139,8 @@ it("converts a row that someone can sign in as and removes its access", async ()
 	`;
 	await seedSession(db, unknown);
 	await seedApiKey(db, unknown);
+	await seedSetupToken(db, unknown, "password_recovery");
+	await seedSetupSession(db, unknown, "email_remediation");
 
 	const finished = await runAudit();
 
@@ -163,7 +167,15 @@ it("converts a row that someone can sign in as and removes its access", async ()
 		SELECT
 			(SELECT count(*)::int FROM public.auth_accounts WHERE user_id = ${unknown}) AS accounts,
 			(SELECT count(*)::int FROM public.auth_sessions WHERE user_id = ${unknown}) AS sessions,
-			(SELECT count(*)::int FROM public.api_keys WHERE user_id = ${unknown}) AS "apiKeys"
+			(SELECT count(*)::int FROM public.api_keys WHERE user_id = ${unknown}) AS "apiKeys",
+			(SELECT count(*)::int FROM public.setup_tokens WHERE user_id = ${unknown}) AS "setupTokens",
+			(SELECT count(*)::int FROM public.setup_sessions WHERE user_id = ${unknown}) AS "setupSessions"
 	`;
-	expect(counts).toEqual({ accounts: 0, sessions: 0, apiKeys: 0 });
+	expect(counts).toEqual({
+		accounts: 0,
+		sessions: 0,
+		apiKeys: 0,
+		setupTokens: 0,
+		setupSessions: 0,
+	});
 });
