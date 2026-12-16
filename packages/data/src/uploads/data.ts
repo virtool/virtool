@@ -715,42 +715,38 @@ export async function reapUploads(
 	/* The cutoff is Postgres's clock, not a bound `Date`, so the sweep selects
 	   against the same instant it stamps `removed_at` with. A NULL `created_at`
 	   is never selected. */
-	const predicate =
-		kind === "stale"
-			? and(
-					eq(uploadsTable.ready, false),
-					whereUploadNotDeleted(),
-					lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
-				)
-			: and(
-					eq(uploadsTable.reserved, true),
-					whereUploadNotDeleted(),
-					lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
-					notExists(
-						db
-							.select({ id: sampleReads.id })
-							.from(sampleReads)
-							.where(eq(sampleReads.upload, uploadsTable.id)),
-					),
-					/* `sample_reads` alone is not enough: those rows are written at
-					   finalize, so a sample that is still running looks exactly like an
-					   abandoned creation and has its inputs reaped out from under the
-					   workflow. The cutoff cannot rescue it — it measures the age of the
-					   upload rather than of the reservation, so an upload that sat in a
-					   user's list for a month is reapable the moment it is reserved.
+	/* A sample uses an upload once either row names it. `sample_reads` rows are
+	   written at finalize, so a sample that is still running has only its
+	   `sample_uploads` row: `createSample` writes it in the transaction that
+	   reserves, and `deleteSample` clears it in the transaction that releases.
+	   The cutoff cannot protect a used upload, because it measures the age of
+	   the upload and not of the claim.
 
-					   A `sample_uploads` row means a live sample claims the upload:
-					   `createSample` writes it in the transaction that reserves, and
-					   `deleteSample` clears it in the transaction that releases. What is
-					   left — a reservation no sample row names — is what this sweep is
-					   for. */
-					notExists(
-						db
-							.select({ id: sampleUploads.id })
-							.from(sampleUploads)
-							.where(eq(sampleUploads.upload_id, uploadsTable.id)),
-					),
-				);
+	   `reserveUploads` never claims an unfinished upload, but `stale` checks too:
+	   `ready` is not enforced against these rows in the database. */
+	const notUsedBySample = and(
+		notExists(
+			db
+				.select({ id: sampleReads.id })
+				.from(sampleReads)
+				.where(eq(sampleReads.upload, uploadsTable.id)),
+		),
+		notExists(
+			db
+				.select({ id: sampleUploads.id })
+				.from(sampleUploads)
+				.where(eq(sampleUploads.upload_id, uploadsTable.id)),
+		),
+	);
+
+	const predicate = and(
+		kind === "stale"
+			? eq(uploadsTable.ready, false)
+			: eq(uploadsTable.reserved, true),
+		whereUploadNotDeleted(),
+		lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
+		notUsedBySample,
+	);
 
 	const candidates = await db
 		.select({ id: uploadsTable.id })
