@@ -74,6 +74,7 @@ import { type UserRow, users as usersTable } from "../db/schema/users";
 import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { assertFullAdministratorRemains } from "./administrators";
 import { getUserIdentity, selectSetUpUsername } from "./username";
 
 /**
@@ -1165,6 +1166,7 @@ export async function updateUser(
 	await db.transaction(async (tx) => {
 		if (values.active === false) {
 			await lockUserSetupCredentials(tx, userId);
+			await assertFullAdministratorRemains(tx, userId);
 		}
 		if (Object.keys(patch).length > 0) {
 			try {
@@ -1260,6 +1262,9 @@ export async function setAdministratorRole(
 ): Promise<User> {
 	await db.transaction(async (tx) => {
 		await lockUserSetupCredentials(tx, userId);
+		if (role !== "full") {
+			await assertFullAdministratorRemains(tx, userId);
+		}
 		const [row] = await tx
 			.update(usersTable)
 			.set({ administratorRole: role })

@@ -509,6 +509,31 @@ describe("password recovery", () => {
 		).toBe("unusable");
 	});
 
+	it("clears a revocation when an administrator link is used", async () => {
+		const userId = await seedMigratedUser({ emailVerified: false });
+		await db
+			.update(users)
+			.set({ accessRevokedAt: new Date() })
+			.where(eq(users.id, userId));
+		const issued = await issueRecoveryLink(db, {
+			userId,
+			purpose: "administrator_recovery",
+			deliveryAvailable: false,
+			keyring,
+			getRecoveryUrl: () => "unused",
+		});
+
+		await completePasswordRecovery(
+			db,
+			issued.token,
+			"administrator_recovery",
+			"replacement-password-123",
+		);
+
+		const [user] = await db.select().from(users).where(eq(users.id, userId));
+		expect(user?.accessRevokedAt).toBeNull();
+	});
+
 	it("refuses password reuse without consuming the link", async () => {
 		const userId = await seedMigratedUser();
 		const issued = await issueRecoveryLink(db, {

@@ -30,6 +30,9 @@ export const users = pgTable(
 	"users",
 	{
 		id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+		// Set when an administrator revokes the user's access and cleared when
+		// they complete recovery. Nobody can sign in as the user in between.
+		accessRevokedAt: timestamp("access_revoked_at"),
 		active: boolean("active")
 			.$defaultFn(() => true)
 			.notNull(),

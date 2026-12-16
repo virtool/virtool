@@ -31,6 +31,7 @@ import { nowUtc } from "../db/time";
 import { enqueueLinkEmail } from "../email/outbox";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { assertFullAdministratorRemains } from "../users/administrators";
 import { getUser, PendingAccountError, UserNotFoundError } from "../users/data";
 import { claimEmail, EmailInUseError } from "./email";
 import { queueEmailVerificationInTransaction } from "./emailVerification";
@@ -977,8 +978,9 @@ export async function resetUserTotp(db: Db, userId: number): Promise<User> {
  * A deactivated user is eligible, because their API keys and passkeys remain
  * until an administrator removes them. Throws {@link UserNotFoundError} for an
  * unknown user, {@link PendingAccountError} for an account that has not
- * completed setup, and {@link AccessRevocationForbiddenError} for an issuer
- * without the required role.
+ * completed setup, {@link AccessRevocationForbiddenError} for an issuer
+ * without the required role, and {@link LastFullAdministratorError} for the
+ * last full administrator.
  */
 export async function revokeUserAccess(
 	db: Db,
@@ -991,6 +993,7 @@ export async function revokeUserAccess(
 
 	await db.transaction(async (tx) => {
 		await lockUserSetupCredentials(tx, userId);
+		await assertFullAdministratorRemains(tx, userId);
 
 		const [user] = await tx
 			.select({
@@ -1055,6 +1058,7 @@ export async function revokeUserAccess(
 			tx
 				.update(users)
 				.set({
+					accessRevokedAt: new Date(),
 					emailVerified: false,
 					lastPasswordChange: new Date(),
 					password: hashed,

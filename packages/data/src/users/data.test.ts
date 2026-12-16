@@ -25,6 +25,7 @@ import { createEmitter } from "../events/emit";
 import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { seedSettings } from "../settings/test/fixtures";
 import { testLogger } from "../test/logger";
+import { LastFullAdministratorError } from "./administrators";
 import {
 	changePassword,
 	createFirstAdministrator,
@@ -1170,6 +1171,7 @@ describe("createUser", () => {
 
 describe("setAdministratorRole", () => {
 	it("assigns and clears the administrator role", async () => {
+		await seedUser(db, { administratorRole: "full", username: "bob" });
 		const userId = await seedUser(db);
 
 		const promoted = await setAdministratorRole(db, userId, "full");
@@ -1177,6 +1179,15 @@ describe("setAdministratorRole", () => {
 
 		const demoted = await setAdministratorRole(db, userId, null);
 		expect(demoted.administratorRole).toBeNull();
+	});
+
+	it("refuses to demote the last full administrator", async () => {
+		const userId = await seedUser(db, { administratorRole: "full" });
+
+		await expect(
+			setAdministratorRole(db, userId, "users"),
+		).rejects.toBeInstanceOf(LastFullAdministratorError);
+		expect(await getAdministratorRole(db, userId)).toBe("full");
 	});
 
 	it("throws when the user does not exist", async () => {
@@ -1209,6 +1220,21 @@ describe("listAdministratorRoles", () => {
 			"users",
 			"base",
 		]);
+	});
+});
+
+describe("updateUser deactivation", () => {
+	it("refuses to deactivate the last full administrator", async () => {
+		const userId = await seedUser(db, { administratorRole: "full" });
+
+		await expect(
+			updateUser(db, userId, { active: false }),
+		).rejects.toBeInstanceOf(LastFullAdministratorError);
+		const [row] = await db
+			.select({ active: users.active })
+			.from(users)
+			.where(eq(users.id, userId));
+		expect(row?.active).toBe(true);
 	});
 });
 
