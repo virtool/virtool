@@ -1,8 +1,10 @@
 ---
 import ActionRequired from "@components/ActionRequired.astro";
+import Badge from "@components/Badge.astro";
 import Note from "@components/Note.astro";
 import ReleaseNotes from "@components/ReleaseNotes.astro";
 import type { Release } from "@virtool/changelog";
+import { isMaintenanceOnly } from "@utils/changelog";
 import { formatDate } from "@utils/date";
 
 type Props = {
@@ -13,10 +15,18 @@ type Props = {
 
 const { release, posts, alwaysShowMaintenance = false } = Astro.props;
 const { date, actions, body, maintenance } = release;
+const isCollapsible = isMaintenanceOnly(release) && !alwaysShowMaintenance;
 ---
 
 <p class="mt-0 text-stone-600">
   <time datetime={date}>{formatDate(date)}</time>
+  {
+    isCollapsible && (
+      <span class="ml-2" data-maintenance-label>
+        <Badge>Maintenance</Badge>
+      </span>
+    )
+  }
 </p>
 <ActionRequired actions={actions} />
 {
