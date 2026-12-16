@@ -652,13 +652,15 @@ export async function getAccount(db: Db, userId: number): Promise<Account> {
 
 	const user = takeFirstOrThrow(await assembleUsers(db, [row]));
 
-	// Only a set-up account can sign in, so a pending one has no account view.
-	if (user.lifecycleState === "pending") {
+	// Only a set-up human can sign in. A pending account or a non-human
+	// principal, which has no password change date, has no account view.
+	if (user.lifecycleState === "pending" || user.lastPasswordChange === null) {
 		throw new UserNotFoundError();
 	}
 
 	return {
 		...user,
+		lastPasswordChange: user.lastPasswordChange,
 		email: row.email,
 		lastSeenChangelogAt: row.lastSeenChangelogAt,
 		settings: fromStoredAccountSettings(row.settings),

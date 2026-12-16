@@ -3,6 +3,7 @@
 import type {
 	AccountLifecycleState,
 	AdministratorRoleName,
+	UserKind,
 } from "@virtool/contracts";
 import { sql } from "drizzle-orm";
 import {
@@ -43,7 +44,11 @@ export const users = pgTable(
 			.notNull(),
 		emailVerified: boolean("email_verified").notNull().default(false),
 		image: text("image"),
-		lastPasswordChange: timestamp("last_password_change").notNull(),
+		// A real database default, so that the migration that adds the column
+		// makes every existing row human.
+		kind: text("kind").$type<UserKind>().notNull().default("human"),
+		// Null for a non-human principal, which never has a password.
+		lastPasswordChange: timestamp("last_password_change"),
 		// Holds the date of the newest changelog entry the user has seen, not the
 		// time they saw it. Defaults to now so that no user starts with a backlog.
 		lastSeenChangelogAt: timestamp("last_seen_changelog_at")
@@ -111,6 +116,28 @@ export const users = pgTable(
 		check(
 			"lifecycle_state_valid",
 			sql`${table.lifecycleState} in ('pending', 'normal')`,
+		),
+		check(
+			"kind_valid",
+			sql`${table.kind} in ('human', 'service', 'system', 'unknown')`,
+		),
+		// A non-human principal never signs in, so it holds no credential and
+		// never waits on setup.
+		check(
+			"non_human_has_no_password",
+			sql`${table.kind} = 'human' or ${table.password} is null`,
+		),
+		check(
+			"non_human_has_no_two_factor",
+			sql`${table.kind} = 'human' or ${table.twoFactorEnabled} is not true`,
+		),
+		check(
+			"non_human_is_normal",
+			sql`${table.kind} = 'human' or ${table.lifecycleState} = 'normal'`,
+		),
+		check(
+			"human_has_last_password_change",
+			sql`${table.kind} <> 'human' or ${table.lastPasswordChange} is not null`,
 		),
 		// A pending account holds no credential. Stated as a database rule
 		// because a pending row carrying a password is a row that can sign in

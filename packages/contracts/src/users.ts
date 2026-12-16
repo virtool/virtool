@@ -6,6 +6,15 @@ import type { Permissions } from "./permissions";
 import type { SearchResult } from "./search";
 
 /**
+ * The kind of principal a user row holds.
+ *
+ * A `human` signs in. A `service` is a remote service. A `system` principal
+ * acts for Virtool itself, and the `unknown` principal holds attribution that
+ * was lost.
+ */
+export type UserKind = "human" | "service" | "system" | "unknown";
+
+/**
  * A user reduced to the fields shown alongside another resource.
  *
  * Only a set-up account can own or act on a resource, so a nested user always
@@ -43,8 +52,8 @@ export type User = UserIdentity & {
 	/** The groups they belong to */
 	groups: GroupMinimal[];
 
-	/** When they last changed their password */
-	lastPasswordChange: Date;
+	/** When they last changed their password, or `null` for a non-human principal */
+	lastPasswordChange: Date | null;
 
 	/** What they may do, their groups' grants folded in */
 	permissions: Permissions;
@@ -139,6 +148,8 @@ export type SetUpUser = Extract<User, { lifecycleState: "normal" }>;
  */
 export type Account = SetUpUser & {
 	email: string;
+	/** Only a human signs in, and every human has a password change date. */
+	lastPasswordChange: Date;
 	/** A changelog entry is unread when its date is after this watermark. */
 	lastSeenChangelogAt: Date;
 	settings: AccountSettings;

@@ -678,8 +678,8 @@ describe("changePassword", () => {
 		expect(
 			await verifyPassword("new_password_123", after?.password as Buffer),
 		).toBe(true);
-		expect(after?.lastPasswordChange.getTime()).toBeGreaterThanOrEqual(
-			before?.lastPasswordChange.getTime() ?? 0,
+		expect(after?.lastPasswordChange?.getTime()).toBeGreaterThanOrEqual(
+			before?.lastPasswordChange?.getTime() ?? 0,
 		);
 		expect(account.id).toBe(userId);
 	});

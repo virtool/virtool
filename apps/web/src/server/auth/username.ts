@@ -1,9 +1,9 @@
 import {
+	getReservedUsernameMessage,
 	INVALID_USERNAME_MESSAGE,
 	isReservedUsername,
 	isValidUsername,
 	normalizeUsername,
-	RESERVED_USERNAME_MESSAGE,
 } from "@virtool/contracts";
 import { ClientError } from "../errors";
 
@@ -21,13 +21,13 @@ export function checkUsername(username: string): void {
 }
 
 /**
- * Reject the reserved username.
+ * Reject a reserved username.
  *
  * Checked before the database so the caller gets this message rather than a
  * unique-constraint error.
  */
 export function checkReservedUsername(username: string): void {
 	if (isReservedUsername(username)) {
-		throw new ClientError(RESERVED_USERNAME_MESSAGE, 400);
+		throw new ClientError(getReservedUsernameMessage(username), 400);
 	}
 }

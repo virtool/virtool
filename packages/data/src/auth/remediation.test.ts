@@ -24,6 +24,7 @@ it("counts active and deactivated unmigrated accounts", async () => {
 	await seedUser(db, { username: "active-legacy" });
 	await seedUser(db, { active: false, username: "inactive-legacy" });
 	await seedUser(db, { username: "pending", lifecycleState: "pending" });
+	await seedUser(db, { username: "unknown", kind: "unknown" });
 
 	const report = await getEmailRemediationReport(db);
 

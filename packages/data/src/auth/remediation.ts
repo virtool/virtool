@@ -9,7 +9,11 @@ export type EmailRemediationReport = {
 	generatedAt: string;
 };
 
-/** Count normal legacy accounts that still lack a Better Auth identity. */
+/**
+ * Count normal legacy accounts that still lack a Better Auth identity.
+ *
+ * Only a human signs in, so a non-human principal never needs remediation.
+ */
 export async function getEmailRemediationReport(
 	db: Db,
 ): Promise<EmailRemediationReport> {
@@ -17,7 +21,11 @@ export async function getEmailRemediationReport(
 		.select({ active: users.active, users: count() })
 		.from(users)
 		.where(
-			and(eq(users.lifecycleState, "normal"), isNull(users.authMigratedAt)),
+			and(
+				eq(users.kind, "human"),
+				eq(users.lifecycleState, "normal"),
+				isNull(users.authMigratedAt),
+			),
 		)
 		.groupBy(users.active);
 

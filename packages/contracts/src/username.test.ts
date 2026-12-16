@@ -31,13 +31,16 @@ describe("isValidUsername", () => {
 });
 
 describe("isReservedUsername", () => {
-	it("matches the reserved username in any case", () => {
+	it("matches each seeded principal's username in any case", () => {
 		expect(isReservedUsername("virtool")).toBe(true);
 		expect(isReservedUsername("ViRtOoL")).toBe(true);
+		expect(isReservedUsername("unknown")).toBe(true);
+		expect(isReservedUsername(" Unknown ")).toBe(true);
 	});
 
 	it("does not match other usernames", () => {
 		expect(isReservedUsername("virtool2")).toBe(false);
+		expect(isReservedUsername("unknown_user")).toBe(false);
 		expect(isReservedUsername("ian")).toBe(false);
 	});
 });
