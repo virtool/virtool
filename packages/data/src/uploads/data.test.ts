@@ -1051,4 +1051,44 @@ describe("reapUploads (stale)", () => {
 			.where(eq(uploadsTable.id, ready.id));
 		expect(readyRow?.removed).toBe(false);
 	});
+
+	it("leaves an unfinished upload a sample uses alone", async () => {
+		const storage = new MemoryStorage();
+		const userId = await seedUser(db);
+		const createdAt = secondsAgoDate(WINDOW_SECONDS * 2);
+
+		const read = await seedUpload(userId, {
+			ready: false,
+			createdAt,
+			storageKey: "uploads/read",
+		});
+		const claimed = await seedUpload(userId, {
+			ready: false,
+			createdAt,
+			storageKey: "uploads/claimed",
+		});
+		await Promise.all([
+			storage.write("uploads/read", bodyOf("reads")),
+			storage.write("uploads/claimed", bodyOf("reads")),
+		]);
+
+		await db.insert(sampleReads).values({
+			sample: "sample-1",
+			name: "reads_1.fq.gz",
+			name_on_disk: "reads_1.fq.gz",
+			storage_key: "samples/sample-1/reads_1.fq.gz",
+			upload: read.id,
+		});
+		await db.insert(sampleUploads).values({
+			sample: "sample-2",
+			upload_id: claimed.id,
+			index: 0,
+		});
+
+		await expect(
+			reapUploads(db, storage, testLogger, "stale", WINDOW_SECONDS),
+		).resolves.toEqual({ found: 0, deleted: 0 });
+		await expect(storage.size("uploads/read")).resolves.toBe(5);
+		await expect(storage.size("uploads/claimed")).resolves.toBe(5);
+	});
 });
