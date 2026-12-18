@@ -10,12 +10,12 @@ import {
 	serviceAccountServerFnMocks,
 } from "@tests/server-fn/serviceAccounts";
 import { mockGetAccount, mockGetUser } from "@tests/server-fn/users";
-import { renderWithRouter } from "@tests/setup";
+import { renderRoute, renderWithRouter } from "@tests/setup";
 import ServiceAccountDetail from "@users/components/ServiceAccountDetail";
 import ServiceAccounts from "@users/components/ServiceAccounts";
 import UserDetail from "@users/components/UserDetail";
 import type { ServiceAccount } from "@virtool/contracts";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 function createFakeServiceAccount(
 	overrides?: Partial<ServiceAccount>,
@@ -37,11 +37,44 @@ describe("<ServiceAccounts />", () => {
 			createFakeServiceAccount({ active: false, username: "old_robot" }),
 		]);
 
-		await renderWithRouter(<ServiceAccounts />);
+		await renderWithRouter(
+			<ServiceAccounts direction="ascending" setDirection={vi.fn()} />,
+		);
 
 		const row = (await screen.findByText("old_robot")).closest("tr");
 		expect(within(row as HTMLElement).getByText("Deactivated")).toBeVisible();
 		expect(screen.getByRole("link", { name: "uploader" })).toBeVisible();
+	});
+
+	it("sorts by username in either direction", async () => {
+		mockListServiceAccounts([
+			createFakeServiceAccount({ username: "alpha" }),
+			createFakeServiceAccount({ username: "beta" }),
+		]);
+		const { router } = await renderRoute("/administration/service-accounts", {
+			account: createFakeAccount({ administratorRole: "full" }),
+		});
+
+		function getUsernames() {
+			return screen
+				.getAllByRole("link", { name: /^(alpha|beta)$/ })
+				.map((link) => link.textContent);
+		}
+
+		await screen.findByText("alpha");
+		expect(getUsernames()).toEqual(["alpha", "beta"]);
+
+		await userEvent.click(screen.getByRole("button", { name: "Username" }));
+
+		await waitFor(() => expect(getUsernames()).toEqual(["beta", "alpha"]));
+		expect(
+			screen.getByRole("columnheader", { name: "Username" }),
+		).toHaveAttribute("aria-sort", "descending");
+		expect(router.state.location.search).toEqual({ direction: "descending" });
+
+		await userEvent.click(screen.getByRole("button", { name: "Username" }));
+
+		await waitFor(() => expect(getUsernames()).toEqual(["alpha", "beta"]));
 	});
 
 	it("creates an account and opens it", async () => {
@@ -49,7 +82,9 @@ describe("<ServiceAccounts />", () => {
 		serviceAccountServerFnMocks.createServiceAccountFn.mockResolvedValue(
 			createFakeServiceAccount({ id: 7 }),
 		);
-		const { router } = await renderWithRouter(<ServiceAccounts />);
+		const { router } = await renderWithRouter(
+			<ServiceAccounts direction="ascending" setDirection={vi.fn()} />,
+		);
 
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Create" }),
@@ -74,7 +109,9 @@ describe("<ServiceAccounts />", () => {
 		serviceAccountServerFnMocks.createServiceAccountFn.mockRejectedValue(
 			new Error("Username is already in use."),
 		);
-		await renderWithRouter(<ServiceAccounts />);
+		await renderWithRouter(
+			<ServiceAccounts direction="ascending" setDirection={vi.fn()} />,
+		);
 
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Create" }),

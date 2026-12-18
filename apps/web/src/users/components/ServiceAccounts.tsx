@@ -4,14 +4,30 @@ import Label from "@base/Label";
 import Link from "@base/Link";
 import ListEmpty from "@base/ListEmpty";
 import SectionHeader from "@base/SectionHeader";
+import SortableHead from "@base/SortableHead";
+import { nextSortDirection } from "@base/sorting";
 import { TableHead } from "@base/Table";
 import { useSuspenseServiceAccounts } from "@users/serviceAccounts";
+import type { SortDirection } from "@virtool/contracts";
 import { Bot } from "lucide-react";
 import { CreateServiceAccount } from "./CreateServiceAccount";
 
+type ServiceAccountsProps = {
+	/** The direction the usernames are ordered in */
+	direction: SortDirection;
+
+	setDirection: (direction: SortDirection) => void;
+};
+
 /** The list of service accounts, with a control to create one. */
-export default function ServiceAccounts() {
+export default function ServiceAccounts({
+	direction,
+	setDirection,
+}: ServiceAccountsProps) {
 	const { data } = useSuspenseServiceAccounts();
+
+	// The server orders the accounts by ascending username.
+	const accounts = direction === "ascending" ? data : data.toReversed();
 
 	return (
 		<>
@@ -28,7 +44,16 @@ export default function ServiceAccounts() {
 				<BoxGroup>
 					<BoxGroupTable variant="data">
 						<TableHead>
-							<th scope="col">Username</th>
+							<SortableHead
+								direction={direction}
+								field="username"
+								onSort={(field) =>
+									setDirection(nextSortDirection(field, "username", direction))
+								}
+								sort="username"
+							>
+								Username
+							</SortableHead>
 							<th className="w-48" scope="col">
 								Primary Group
 							</th>
@@ -37,7 +62,7 @@ export default function ServiceAccounts() {
 							</th>
 						</TableHead>
 						<tbody>
-							{data.map((account) => (
+							{accounts.map((account) => (
 								<tr key={account.id}>
 									<td>
 										<span className="flex items-center gap-2 font-medium">
