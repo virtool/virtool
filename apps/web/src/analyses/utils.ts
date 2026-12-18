@@ -17,7 +17,8 @@ export function checkSupportedWorkflow(workflow: string) {
 }
 
 /**
- * The label for an analysis's finalizing workflow version.
+ * The label for an analysis's finalizing workflow version, or `null` when a
+ * finished analysis has no recorded version.
  *
  * An unready analysis has no version yet because it is not finalized. For a
  * ready analysis, two absences read differently: `null` is a version that was
@@ -28,13 +29,9 @@ export function checkSupportedWorkflow(workflow: string) {
 export function getWorkflowVersionLabel({
 	ready,
 	workflowVersion: version,
-}: Pick<AnalysisMinimal, "ready" | "workflowVersion">): string {
+}: Pick<AnalysisMinimal, "ready" | "workflowVersion">): string | null {
 	if (!ready) {
 		return "Pending";
-	}
-
-	if (version === null) {
-		return "not recorded";
 	}
 
 	if (version === "UNKNOWN") {
