@@ -595,8 +595,8 @@ describe("handleGetSample", () => {
 		});
 	});
 
-	// The uploads are what `create_sample` reads: a sample it is running has no
-	// `sample_reads` rows yet, so they are the only files it has.
+	// The uploads are what `create_sample` reads: a sample it is running has only
+	// pending reads, so they are the only files it has.
 	it("serves the uploads a sample was created from", async () => {
 		const sampleId = await seedSample();
 
@@ -625,8 +625,8 @@ describe("handleGetSample", () => {
 		}
 	});
 
-	// `sample_uploads.index` is the only thing linking an upload to the reads
-	// file it becomes, and `finalizeSample` pairs its rows by the same order.
+	// `sample_uploads.index` decides which reads file an upload
+	// becomes.
 	it("serves the uploads in sample_uploads.index order", async () => {
 		const sampleId = await seedSample();
 

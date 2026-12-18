@@ -2,7 +2,11 @@ import type { Db } from "@virtool/data/db/pg";
 import { takeFirstOrThrow } from "@virtool/data/db/rows";
 import { apiKeys } from "@virtool/data/db/schema/apiKeys";
 import { jobs } from "@virtool/data/db/schema/jobs";
-import { legacySamples, sampleUploads } from "@virtool/data/db/schema/samples";
+import {
+	legacySamples,
+	sampleReads,
+	sampleUploads,
+} from "@virtool/data/db/schema/samples";
 import { uploads } from "@virtool/data/db/schema/uploads";
 import { users } from "@virtool/data/db/schema/users";
 import {
@@ -63,6 +67,7 @@ afterAll(async () => database.drop());
 
 beforeEach(async () => {
 	vi.clearAllMocks();
+	await db.delete(sampleReads);
 	await db.delete(sampleUploads);
 	await db.delete(legacySamples);
 	await db.delete(jobs);
