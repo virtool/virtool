@@ -169,9 +169,9 @@ ORDER BY id;
 ```
 
 `ownerless_rows@1` makes the `unknown` principal the owner of each sample,
-subtraction, and banner that has no owner. Users then see them with the owner
-"Unknown user". Banners without an owner were hidden before, so an active one
-shows to all users after the deploy. Before deploy, find it:
+subtraction, and banner that has no owner. Users then see "Unknown user" as the
+owner. Banners without an owner were hidden before, so an active one shows to
+all users after the deploy. Before deploy, find it:
 
 ```sql
 SELECT id, message FROM public.banners WHERE active AND user_id IS NULL;
