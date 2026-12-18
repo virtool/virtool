@@ -151,18 +151,26 @@ describe("<AnalysisItem />", () => {
 		});
 	});
 
-	it.each([
-		[false, "Pending", "not recorded"],
-		[true, "not recorded", "Pending"],
-	])(
-		"labels a missing version when ready is %s as %s",
-		async (ready, label, other) => {
-			renderItem({ ready, workflowVersion: null });
+	it("labels the version of an unfinished analysis as pending", async () => {
+		renderItem({ ready: false, workflowVersion: null });
 
-			expect(await screen.findByText(label)).toBeInTheDocument();
-			expect(screen.queryByText(other)).not.toBeInTheDocument();
-		},
-	);
+		expect(await screen.findByText("Pending")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Version not recorded" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("explains a version that was never recorded", async () => {
+		renderItem({ ready: true, workflowVersion: null });
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Version not recorded" }),
+		);
+
+		expect(await screen.findByRole("dialog")).toMatchTextContent(
+			/before workflows started reporting their versions/,
+		);
+	});
 
 	it("links the reference and subtraction badges", async () => {
 		renderItem({

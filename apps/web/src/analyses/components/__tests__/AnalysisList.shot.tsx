@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createFakeAnalysisMinimal } from "@tests/fake/analyses";
 import { createFakeHmmSearchResults } from "@tests/fake/hmm";
 import { createFakeIndexMinimal } from "@tests/fake/indexes";
@@ -57,6 +58,11 @@ it.each([
 	await page.viewport(width, 700);
 	await renderRoute(`/samples/${sample.id}/analyses`);
 	await screen.findByText("Showing 3 of 3 analyses");
+
+	await userEvent.click(
+		screen.getByRole("button", { name: "Version not recorded" }),
+	);
+	await screen.findByRole("dialog");
 
 	await takeShot();
 });

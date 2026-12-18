@@ -11,12 +11,9 @@ import { useCheckCanEditSample } from "@samples/hooks";
 import type { AnalysisMinimal } from "@virtool/contracts";
 import { Library, Sprout, Trash } from "lucide-react";
 import { useDeleteAnalysis } from "../queries";
-import {
-	checkCanRemoveAnalysis,
-	checkSupportedWorkflow,
-	getWorkflowVersionLabel,
-} from "../utils";
+import { checkCanRemoveAnalysis, checkSupportedWorkflow } from "../utils";
 import AnalysisBadge from "./AnalysisBadge";
+import WorkflowVersionLabel from "./WorkflowVersionLabel";
 
 /** The columns shown below the `2xl` breakpoint, which the badge row spans. */
 const NARROW_COLUMN_COUNT = 5;
@@ -83,7 +80,7 @@ export default function AnalysisItem({ analysis }: AnalysisItemProps) {
 					)}
 				</td>
 				<td className="text-gray-600 text-sm">
-					{getWorkflowVersionLabel(analysis)}
+					<WorkflowVersionLabel analysis={analysis} />
 				</td>
 				<td className="hidden 2xl:table-cell">
 					<Link to="/refs/$refId" params={{ refId: String(reference.id) }}>

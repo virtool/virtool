@@ -16,7 +16,7 @@ describe("getWorkflowVersionLabel", () => {
 	it("distinguishes a never-recorded version from a recorded-but-unknown one", () => {
 		expect(
 			getWorkflowVersionLabel({ ready: true, workflowVersion: null }),
-		).toBe("not recorded");
+		).toBeNull();
 		expect(
 			getWorkflowVersionLabel({ ready: true, workflowVersion: "UNKNOWN" }),
 		).toBe("Unknown");
