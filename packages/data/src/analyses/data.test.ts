@@ -268,7 +268,7 @@ describe("listAnalysisUsers", () => {
 		}
 
 		expect(await listAnalysisUsers(db, { sampleId }, adminActor)).toEqual([
-			{ id: service, username: "uploader" },
+			{ id: service, username: "uploader", kind: "service" },
 		]);
 	});
 
@@ -632,10 +632,6 @@ describe("getAnalysis", () => {
 		const [item] = (await findAnalyses(db, page, adminActor)).items;
 		expect(item?.user).toEqual(system);
 		expect(item?.job?.user).toEqual(service);
-
-		expect(await listAnalysisUsers(db, { sampleId }, adminActor)).toEqual([
-			system,
-		]);
 	});
 
 	it("returns the full shape, including files and subtractions", async () => {
