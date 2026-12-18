@@ -15,6 +15,7 @@ import {
 	setAdministratorRoleFn,
 	updateUserFn,
 } from "@server/users/functions";
+import { updateServiceAccountFn } from "@server/users/serviceAccountFunctions";
 import {
 	keepPreviousData,
 	type MutationMeta,
@@ -252,22 +253,31 @@ export type UserUpdate = {
 	primaryGroup?: number | null;
 };
 
+type UseUpdateUserOptions = {
+	/** The kind of account to update */
+	kind?: "human" | "service";
+	meta?: MutationMeta;
+};
+
 /**
- * Initializes a mutator for updating a user.
+ * Initializes a mutator for updating a user or a service account.
  *
  * @returns A mutator for updating a user
  */
-export function useUpdateUser(meta?: MutationMeta) {
+export function useUpdateUser({
+	kind = "human",
+	meta,
+}: UseUpdateUserOptions = {}) {
 	const queryClient = useQueryClient();
 	const mutationFn = useRecentlyAuthenticatedMutation(
-		({ userId, update }: { userId: number; update: UserUpdate }) =>
-			updateUserFn({ data: { userId, ...update } }),
+		async ({ userId, update }: { userId: number; update: UserUpdate }) => {
+			const data = { userId, ...update };
+			await (kind === "service"
+				? updateServiceAccountFn({ data })
+				: updateUserFn({ data }));
+		},
 	);
-	return useMutation<
-		Awaited<ReturnType<typeof updateUserFn>>,
-		Error,
-		{ userId: number; update: UserUpdate }
-	>({
+	return useMutation<void, Error, { userId: number; update: UserUpdate }>({
 		meta,
 		mutationFn,
 		onSuccess: (_data, { userId }) => {

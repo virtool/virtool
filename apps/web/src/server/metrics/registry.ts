@@ -117,7 +117,9 @@ export function recordAccountLifecycleOperation(
 		| "invitation_accept"
 		| "bootstrap"
 		| "totp_reset"
-		| "access_revoke",
+		| "access_revoke"
+		| "service_account_convert"
+		| "service_account_create",
 	outcome: "success" | "failure" | "copy_only" | "queued",
 ): void {
 	accountLifecycleOperations.inc({ operation, outcome });

@@ -158,12 +158,15 @@ export default function DeleteDialog({
 					<AlertDialogPrimitive.Title className="font-medium pb-4 text-2xl">
 						{title ?? `Delete ${noun}`}
 					</AlertDialogPrimitive.Title>
-					<AlertDialogPrimitive.Description>
-						{message ?? (
-							<>
-								Are you sure you want to delete <strong>{name}</strong>?
-							</>
-						)}
+					<AlertDialogPrimitive.Description asChild>
+						{/* A `div`, because a message can hold a list. */}
+						<div>
+							{message ?? (
+								<>
+									Are you sure you want to delete <strong>{name}</strong>?
+								</>
+							)}
+						</div>
 					</AlertDialogPrimitive.Description>
 					{error && (
 						<p role="alert" className="mt-4 text-red-600">

@@ -7,6 +7,7 @@ export type UserOperation =
 	| "invitation_manage"
 	| "recovery_link_manage"
 	| "role_set"
+	| "service_account_convert"
 	| "totp_reset"
 	| "update";
 
@@ -29,6 +30,7 @@ const OWN_ACCOUNT_REFUSALS: Partial<Record<UserOperation, string>> = {
 	access_revoke: "Cannot revoke own access",
 	deactivate: "Cannot deactivate own account",
 	role_set: "Cannot change own role",
+	service_account_convert: "Cannot convert own account",
 	totp_reset: "Cannot reset own two-factor authentication",
 };
 

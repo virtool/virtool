@@ -12,6 +12,9 @@ type UsernameProps = {
 	id: number;
 	/** The user's current username */
 	username: string;
+
+	/** The kind of account. A service account has its own update request */
+	kind?: "human" | "service";
 };
 
 type FormValues = {
@@ -21,8 +24,12 @@ type FormValues = {
 /**
  * The username view to change a user's username
  */
-export default function Username({ id, username }: UsernameProps) {
-	const mutation = useUpdateUser({ errorToast: false });
+export default function Username({
+	id,
+	username,
+	kind = "human",
+}: UsernameProps) {
+	const mutation = useUpdateUser({ kind, meta: { errorToast: false } });
 	const {
 		formState: { errors },
 		handleSubmit,
@@ -33,7 +40,11 @@ export default function Username({ id, username }: UsernameProps) {
 		<section>
 			<SectionHeader level={3}>
 				<h3>Change Username</h3>
-				<p>The username this person signs in with.</p>
+				<p>
+					{kind === "service"
+						? "The username this service sends with its API key."
+						: "The username this person signs in with."}
+				</p>
 			</SectionHeader>
 			<BoxGroup>
 				<BoxGroupSection>

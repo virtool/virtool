@@ -7,7 +7,7 @@ import {
 } from "@base/Dialog";
 import { IconButton } from "@base/Icon";
 import SaveButton from "@base/SaveButton";
-import type { Permissions } from "@virtool/contracts";
+import type { Permissions, ServiceAccount } from "@virtool/contracts";
 import { Pencil } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import { useUpdateApiKey } from "../queries";
@@ -21,10 +21,17 @@ type FormValues = {
 type ApiKeyEditProps = {
 	id: number;
 	permissions: Permissions;
+
+	/** The service account that holds the key. Omit for the signed-in user */
+	serviceAccount?: ServiceAccount;
 };
 
-export default function ApiKeyEdit({ id, permissions }: ApiKeyEditProps) {
-	const updateMutation = useUpdateApiKey();
+export default function ApiKeyEdit({
+	id,
+	permissions,
+	serviceAccount,
+}: ApiKeyEditProps) {
+	const updateMutation = useUpdateApiKey(serviceAccount?.id);
 	const { handleSubmit, control } = useForm<FormValues>({
 		defaultValues: { permissions },
 	});
@@ -51,6 +58,7 @@ export default function ApiKeyEdit({ id, permissions }: ApiKeyEditProps) {
 								className="mt-4"
 								keyPermissions={value}
 								onChange={onChange}
+								serviceAccount={serviceAccount}
 							/>
 						)}
 						name="permissions"

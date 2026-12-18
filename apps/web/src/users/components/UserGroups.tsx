@@ -20,6 +20,9 @@ type UserGroupsProps = {
 
 	/** The unique user id */
 	userId: number;
+
+	/** The kind of account. A service account has its own update request */
+	kind?: "human" | "service";
 };
 
 /**
@@ -29,9 +32,10 @@ export default function UserGroups({
 	memberGroups,
 	primaryGroup,
 	userId,
+	kind = "human",
 }: UserGroupsProps) {
 	const { data, isPending, isError } = useListGroups();
-	const mutation = useUpdateUser();
+	const mutation = useUpdateUser({ kind });
 
 	const memberIds = memberGroups.map((group) => group.id);
 
@@ -104,6 +108,7 @@ export default function UserGroups({
 				onAdd={addGroup}
 				onRemove={removeGroup}
 				onPrimaryGroupChange={setPrimaryGroup}
+				noun={kind === "service" ? "service account" : "user"}
 				addPlaceholder={addPlaceholder}
 			/>
 		);

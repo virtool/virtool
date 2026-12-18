@@ -36,6 +36,12 @@ import {
 	updateAccountUsernameFn,
 } from "@server/users/functions";
 import {
+	createServiceAccountApiKeyFn,
+	deleteServiceAccountApiKeyFn,
+	findServiceAccountApiKeysFn,
+	updateServiceAccountApiKeyFn,
+} from "@server/users/serviceAccountFunctions";
+import {
 	type MutationMeta,
 	type QueryClient,
 	queryOptions,
@@ -43,6 +49,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { userQueryKeys } from "@users/keys";
 import type {
 	Account,
 	AccountSecurity,
@@ -211,28 +218,43 @@ export function useChangePassword() {
 	});
 }
 
+function getApiKeysQueryKey(serviceAccountId?: number) {
+	return serviceAccountId === undefined
+		? accountQueryKeys.apiKeys()
+		: userQueryKeys.serviceAccountApiKeys(serviceAccountId);
+}
+
 /**
- * Fetches the API keys for the current user
+ * Fetches the API keys for the current user, or for a service account
  *
- * @returns A list of API keys for the current user
+ * @param serviceAccountId - The service account that holds the keys. Omit for the current user
+ * @returns A list of API keys
  */
-export function useFetchApiKeys() {
+export function useFetchApiKeys(serviceAccountId?: number) {
 	return useQuery<ApiKey[]>({
-		queryKey: accountQueryKeys.apiKeys(),
-		queryFn: () => findApiKeysFn(),
+		queryKey: getApiKeysQueryKey(serviceAccountId),
+		queryFn: () =>
+			serviceAccountId === undefined
+				? findApiKeysFn()
+				: findServiceAccountApiKeysFn({ data: { userId: serviceAccountId } }),
 	});
 }
 
 /**
  * Initializes a mutator for creating a new API key
  *
+ * @param serviceAccountId - The service account that gets the key. Omit for the current user
  * @returns A mutator for creating a new API key
  */
-export function useCreateApiKey() {
+export function useCreateApiKey(serviceAccountId?: number) {
 	const queryClient = useQueryClient();
 	const mutationFn = useRecentlyAuthenticatedMutation(
 		({ name, permissions }: { name: string; permissions: Permissions }) =>
-			createApiKeyFn({ data: { name, permissions } }),
+			serviceAccountId === undefined
+				? createApiKeyFn({ data: { name, permissions } })
+				: createServiceAccountApiKeyFn({
+						data: { userId: serviceAccountId, name, permissions },
+					}),
 	);
 
 	return useMutation<
@@ -242,7 +264,9 @@ export function useCreateApiKey() {
 	>({
 		mutationFn,
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: accountQueryKeys.apiKeys() });
+			queryClient.invalidateQueries({
+				queryKey: getApiKeysQueryKey(serviceAccountId),
+			});
 		},
 	});
 }
@@ -250,13 +274,18 @@ export function useCreateApiKey() {
 /**
  * Initializes a mutator for updating an API key
  *
+ * @param serviceAccountId - The service account that holds the key. Omit for the current user
  * @returns A mutator for updating an API key
  */
-export function useUpdateApiKey() {
+export function useUpdateApiKey(serviceAccountId?: number) {
 	const queryClient = useQueryClient();
 	const mutationFn = useRecentlyAuthenticatedMutation(
 		({ keyId, permissions }: { keyId: number; permissions: Permissions }) =>
-			updateApiKeyFn({ data: { keyId, permissions } }),
+			serviceAccountId === undefined
+				? updateApiKeyFn({ data: { keyId, permissions } })
+				: updateServiceAccountApiKeyFn({
+						data: { userId: serviceAccountId, keyId, permissions },
+					}),
 	);
 
 	return useMutation<
@@ -266,7 +295,9 @@ export function useUpdateApiKey() {
 	>({
 		mutationFn,
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: accountQueryKeys.apiKeys() });
+			queryClient.invalidateQueries({
+				queryKey: getApiKeysQueryKey(serviceAccountId),
+			});
 		},
 	});
 }
@@ -274,18 +305,26 @@ export function useUpdateApiKey() {
 /**
  * Initializes a mutator for deleting an API key
  *
+ * @param serviceAccountId - The service account that holds the key. Omit for the current user
  * @returns A mutator for deleting an API key
  */
-export function useDeleteApiKey() {
+export function useDeleteApiKey(serviceAccountId?: number) {
 	const queryClient = useQueryClient();
 	const mutationFn = useRecentlyAuthenticatedMutation(
-		({ keyId }: { keyId: number }) => deleteApiKeyFn({ data: { keyId } }),
+		({ keyId }: { keyId: number }) =>
+			serviceAccountId === undefined
+				? deleteApiKeyFn({ data: { keyId } })
+				: deleteServiceAccountApiKeyFn({
+						data: { userId: serviceAccountId, keyId },
+					}),
 	);
 
 	return useMutation<null, Error, { keyId: number }>({
 		mutationFn,
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: accountQueryKeys.apiKeys() });
+			queryClient.invalidateQueries({
+				queryKey: getApiKeysQueryKey(serviceAccountId),
+			});
 		},
 	});
 }

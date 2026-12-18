@@ -68,6 +68,17 @@ export type User = UserIdentity & {
 	primaryGroup: GroupMinimal | null;
 };
 
+/**
+ * A `service` principal, as the administration views read it.
+ *
+ * It authenticates only with API keys, and its permissions come only from its
+ * groups, because it never holds an administrator role.
+ */
+export type ServiceAccount = Pick<
+	SetUpUser,
+	"active" | "groups" | "id" | "permissions" | "primaryGroup" | "username"
+>;
+
 /** A user as the administrator detail view reads them. */
 export type AdministeredUserDetail = User & {
 	/** Whether they have confirmed a TOTP enrollment */

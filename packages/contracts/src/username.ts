@@ -46,6 +46,16 @@ export function isValidUsername(username: string): boolean {
 	);
 }
 
+/**
+ * Report whether a username, in any case, can be mistaken for a job's.
+ *
+ * Jobs use the same `Authorization` format with a `job-{id}` username, so API
+ * key authentication refuses every username with this prefix.
+ */
+export function isJobUsername(username: string): boolean {
+	return normalizeUsername(username).startsWith("job");
+}
+
 /** Report whether a username is reserved, in any case. */
 export function isReservedUsername(username: string): boolean {
 	return RESERVED_USERNAMES.has(normalizeUsername(username));

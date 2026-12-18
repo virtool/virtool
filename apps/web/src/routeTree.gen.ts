@@ -69,6 +69,8 @@ import { Route as AnalysesDocumentsDocumentRouteImport } from './routes/analyses
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiV1SamplesRouteImport } from './routes/api.v1.samples'
 import { Route as ApiV1UploadsRouteImport } from './routes/api.v1.uploads'
+import { Route as AuthenticatedAdministrationServiceAccountsIndexRouteImport } from './routes/_authenticated/administration/service-accounts/index'
+import { Route as AuthenticatedAdministrationServiceAccountsUserIdRouteImport } from './routes/_authenticated/administration/service-accounts/$userId'
 import { Route as AuthenticatedAdministrationUsersIndexRouteImport } from './routes/_authenticated/administration/users/index'
 import { Route as AuthenticatedAdministrationUsersUserIdRouteImport } from './routes/_authenticated/administration/users/$userId'
 import { Route as AuthenticatedRefsRefIdIndexRouteImport } from './routes/_authenticated/refs/$refId/index'
@@ -428,6 +430,18 @@ const ApiV1UploadsRoute = ApiV1UploadsRouteImport.update({
   path: '/api/v1/uploads',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAdministrationServiceAccountsIndexRoute =
+  AuthenticatedAdministrationServiceAccountsIndexRouteImport.update({
+    id: '/service-accounts/',
+    path: '/service-accounts/',
+    getParentRoute: () => AuthenticatedAdministrationRouteRoute,
+  } as any)
+const AuthenticatedAdministrationServiceAccountsUserIdRoute =
+  AuthenticatedAdministrationServiceAccountsUserIdRouteImport.update({
+    id: '/service-accounts/$userId',
+    path: '/service-accounts/$userId',
+    getParentRoute: () => AuthenticatedAdministrationRouteRoute,
+  } as any)
 const AuthenticatedAdministrationUsersIndexRoute =
   AuthenticatedAdministrationUsersIndexRouteImport.update({
     id: '/users/',
@@ -672,6 +686,7 @@ export interface FileRoutesByFullPath {
   '/refs/': typeof AuthenticatedRefsIndexRoute
   '/samples/': typeof AuthenticatedSamplesIndexRoute
   '/subtractions/': typeof AuthenticatedSubtractionsIndexRoute
+  '/administration/service-accounts/$userId': typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
   '/administration/users/$userId': typeof AuthenticatedAdministrationUsersUserIdRoute
   '/refs/$refId/manage': typeof AuthenticatedRefsRefIdManageRoute
   '/refs/$refId/settings': typeof AuthenticatedRefsRefIdSettingsRoute
@@ -686,6 +701,7 @@ export interface FileRoutesByFullPath {
   '/indexes/$indexId/files/$filename': typeof IndexesIndexIdFilesFilenameRoute
   '/samples/$sampleId/reads/$filename': typeof SamplesSampleIdReadsFilenameRoute
   '/subtractions/$subtractionId/files/$filename': typeof SubtractionsSubtractionIdFilesFilenameRoute
+  '/administration/service-accounts/': typeof AuthenticatedAdministrationServiceAccountsIndexRoute
   '/administration/users/': typeof AuthenticatedAdministrationUsersIndexRoute
   '/refs/$refId/': typeof AuthenticatedRefsRefIdIndexRoute
   '/samples/$sampleId/': typeof AuthenticatedSamplesSampleIdIndexRoute
@@ -755,6 +771,7 @@ export interface FileRoutesByTo {
   '/refs': typeof AuthenticatedRefsIndexRoute
   '/samples': typeof AuthenticatedSamplesIndexRoute
   '/subtractions': typeof AuthenticatedSubtractionsIndexRoute
+  '/administration/service-accounts/$userId': typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
   '/administration/users/$userId': typeof AuthenticatedAdministrationUsersUserIdRoute
   '/refs/$refId/manage': typeof AuthenticatedRefsRefIdManageRoute
   '/refs/$refId/settings': typeof AuthenticatedRefsRefIdSettingsRoute
@@ -768,6 +785,7 @@ export interface FileRoutesByTo {
   '/indexes/$indexId/files/$filename': typeof IndexesIndexIdFilesFilenameRoute
   '/samples/$sampleId/reads/$filename': typeof SamplesSampleIdReadsFilenameRoute
   '/subtractions/$subtractionId/files/$filename': typeof SubtractionsSubtractionIdFilesFilenameRoute
+  '/administration/service-accounts': typeof AuthenticatedAdministrationServiceAccountsIndexRoute
   '/administration/users': typeof AuthenticatedAdministrationUsersIndexRoute
   '/refs/$refId': typeof AuthenticatedRefsRefIdIndexRoute
   '/samples/$sampleId': typeof AuthenticatedSamplesSampleIdIndexRoute
@@ -846,6 +864,7 @@ export interface FileRoutesById {
   '/_authenticated/refs/': typeof AuthenticatedRefsIndexRoute
   '/_authenticated/samples/': typeof AuthenticatedSamplesIndexRoute
   '/_authenticated/subtractions/': typeof AuthenticatedSubtractionsIndexRoute
+  '/_authenticated/administration/service-accounts/$userId': typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
   '/_authenticated/administration/users/$userId': typeof AuthenticatedAdministrationUsersUserIdRoute
   '/_authenticated/refs/$refId/manage': typeof AuthenticatedRefsRefIdManageRoute
   '/_authenticated/refs/$refId/settings': typeof AuthenticatedRefsRefIdSettingsRoute
@@ -860,6 +879,7 @@ export interface FileRoutesById {
   '/indexes/$indexId/files/$filename': typeof IndexesIndexIdFilesFilenameRoute
   '/samples/$sampleId/reads/$filename': typeof SamplesSampleIdReadsFilenameRoute
   '/subtractions/$subtractionId/files/$filename': typeof SubtractionsSubtractionIdFilesFilenameRoute
+  '/_authenticated/administration/service-accounts/': typeof AuthenticatedAdministrationServiceAccountsIndexRoute
   '/_authenticated/administration/users/': typeof AuthenticatedAdministrationUsersIndexRoute
   '/_authenticated/refs/$refId/': typeof AuthenticatedRefsRefIdIndexRoute
   '/_authenticated/samples/$sampleId/': typeof AuthenticatedSamplesSampleIdIndexRoute
@@ -940,6 +960,7 @@ export interface FileRouteTypes {
     | '/refs/'
     | '/samples/'
     | '/subtractions/'
+    | '/administration/service-accounts/$userId'
     | '/administration/users/$userId'
     | '/refs/$refId/manage'
     | '/refs/$refId/settings'
@@ -954,6 +975,7 @@ export interface FileRouteTypes {
     | '/indexes/$indexId/files/$filename'
     | '/samples/$sampleId/reads/$filename'
     | '/subtractions/$subtractionId/files/$filename'
+    | '/administration/service-accounts/'
     | '/administration/users/'
     | '/refs/$refId/'
     | '/samples/$sampleId/'
@@ -1023,6 +1045,7 @@ export interface FileRouteTypes {
     | '/refs'
     | '/samples'
     | '/subtractions'
+    | '/administration/service-accounts/$userId'
     | '/administration/users/$userId'
     | '/refs/$refId/manage'
     | '/refs/$refId/settings'
@@ -1036,6 +1059,7 @@ export interface FileRouteTypes {
     | '/indexes/$indexId/files/$filename'
     | '/samples/$sampleId/reads/$filename'
     | '/subtractions/$subtractionId/files/$filename'
+    | '/administration/service-accounts'
     | '/administration/users'
     | '/refs/$refId'
     | '/samples/$sampleId'
@@ -1113,6 +1137,7 @@ export interface FileRouteTypes {
     | '/_authenticated/refs/'
     | '/_authenticated/samples/'
     | '/_authenticated/subtractions/'
+    | '/_authenticated/administration/service-accounts/$userId'
     | '/_authenticated/administration/users/$userId'
     | '/_authenticated/refs/$refId/manage'
     | '/_authenticated/refs/$refId/settings'
@@ -1127,6 +1152,7 @@ export interface FileRouteTypes {
     | '/indexes/$indexId/files/$filename'
     | '/samples/$sampleId/reads/$filename'
     | '/subtractions/$subtractionId/files/$filename'
+    | '/_authenticated/administration/service-accounts/'
     | '/_authenticated/administration/users/'
     | '/_authenticated/refs/$refId/'
     | '/_authenticated/samples/$sampleId/'
@@ -1597,6 +1623,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1UploadsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/administration/service-accounts/': {
+      id: '/_authenticated/administration/service-accounts/'
+      path: '/service-accounts'
+      fullPath: '/administration/service-accounts/'
+      preLoaderRoute: typeof AuthenticatedAdministrationServiceAccountsIndexRouteImport
+      parentRoute: typeof AuthenticatedAdministrationRouteRoute
+    }
+    '/_authenticated/administration/service-accounts/$userId': {
+      id: '/_authenticated/administration/service-accounts/$userId'
+      path: '/service-accounts/$userId'
+      fullPath: '/administration/service-accounts/$userId'
+      preLoaderRoute: typeof AuthenticatedAdministrationServiceAccountsUserIdRouteImport
+      parentRoute: typeof AuthenticatedAdministrationRouteRoute
+    }
     '/_authenticated/administration/users/': {
       id: '/_authenticated/administration/users/'
       path: '/users'
@@ -1827,7 +1867,9 @@ interface AuthenticatedAdministrationRouteRouteChildren {
   AuthenticatedAdministrationSettingsRoute: typeof AuthenticatedAdministrationSettingsRoute
   AuthenticatedAdministrationUploadsRoute: typeof AuthenticatedAdministrationUploadsRoute
   AuthenticatedAdministrationIndexRoute: typeof AuthenticatedAdministrationIndexRoute
+  AuthenticatedAdministrationServiceAccountsUserIdRoute: typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
   AuthenticatedAdministrationUsersUserIdRoute: typeof AuthenticatedAdministrationUsersUserIdRoute
+  AuthenticatedAdministrationServiceAccountsIndexRoute: typeof AuthenticatedAdministrationServiceAccountsIndexRoute
   AuthenticatedAdministrationUsersIndexRoute: typeof AuthenticatedAdministrationUsersIndexRoute
 }
 
@@ -1850,8 +1892,12 @@ const AuthenticatedAdministrationRouteRouteChildren: AuthenticatedAdministration
       AuthenticatedAdministrationUploadsRoute,
     AuthenticatedAdministrationIndexRoute:
       AuthenticatedAdministrationIndexRoute,
+    AuthenticatedAdministrationServiceAccountsUserIdRoute:
+      AuthenticatedAdministrationServiceAccountsUserIdRoute,
     AuthenticatedAdministrationUsersUserIdRoute:
       AuthenticatedAdministrationUsersUserIdRoute,
+    AuthenticatedAdministrationServiceAccountsIndexRoute:
+      AuthenticatedAdministrationServiceAccountsIndexRoute,
     AuthenticatedAdministrationUsersIndexRoute:
       AuthenticatedAdministrationUsersIndexRoute,
   }

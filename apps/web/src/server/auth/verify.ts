@@ -3,6 +3,7 @@ import {
 	type BrowserSessionPrincipal,
 	canAuthenticateWith,
 	emptyPermissions,
+	isJobUsername,
 	normalizeUsername,
 } from "@virtool/contracts";
 import { resolveBrowserSession } from "@virtool/data/auth/session";
@@ -174,7 +175,7 @@ export async function verifyApiKey(
 	// Job keys use this same header format against the separate jobs API. They
 	// are refused here rather than resolved as a `job-{id}` username, so a job
 	// key can never authenticate against this API.
-	if (!normalized || normalized.startsWith("job")) {
+	if (!normalized || isJobUsername(normalized)) {
 		return null;
 	}
 
