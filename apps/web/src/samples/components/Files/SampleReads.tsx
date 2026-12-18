@@ -21,6 +21,7 @@ export default function SampleReads({ reads, sampleName }: SampleReadsProps) {
 			name={file.name}
 			sampleName={sampleName}
 			size={file.size}
+			upload={file.upload}
 		/>
 	));
 
