@@ -1,10 +1,11 @@
-import type {
-	SortDirection,
-	Upload,
-	UploadSearchResult,
-	UploadSortField,
-	UploadType,
-	UserNested,
+import {
+	NON_TERMINAL_JOB_STATES,
+	type SortDirection,
+	type Upload,
+	type UploadSearchResult,
+	type UploadSortField,
+	type UploadType,
+	type UserNested,
 } from "@virtool/contracts";
 import type { Logger } from "@virtool/logger";
 import type { StorageBackend } from "@virtool/storage";
@@ -24,17 +25,23 @@ import {
 	isNull,
 	lt,
 	notExists,
+	or,
 	type SQL,
 } from "drizzle-orm";
 import { getPageCount, getPageOffset } from "../db/pagination";
 import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
+import { jobs } from "../db/schema/jobs";
+import { legacyReferences } from "../db/schema/references";
 import { sampleReads, sampleUploads } from "../db/schema/samples";
+import { subtractions } from "../db/schema/subtractions";
+import { tasks } from "../db/schema/tasks";
 import { type UploadRow, uploads as uploadsTable } from "../db/schema/uploads";
 import { users as usersTable } from "../db/schema/users";
 import { nowUtc, secondsAgo } from "../db/time";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { isActive as isTaskActive } from "../tasks/data";
 import { selectSetUpUsername } from "../users/username";
 
 /** Fields needed to create an upload; `body` streams straight to storage. */
@@ -64,10 +71,47 @@ function selectClaim(db: DbOrTx) {
 		.where(eq(sampleUploads.upload_id, uploadsTable.id));
 }
 
+/**
+ * An unfinished job is creating a live subtraction from the upload.
+ *
+ * This claim is not exclusive. It ends when the job does, so a file can be the
+ * source of more than one subtraction and can be deleted afterwards.
+ */
+function selectSubtractionClaim(db: DbOrTx) {
+	return db
+		.select({ id: subtractions.id })
+		.from(subtractions)
+		.innerJoin(jobs, eq(jobs.id, subtractions.job_id))
+		.where(
+			and(
+				eq(subtractions.upload_id, uploadsTable.id),
+				eq(subtractions.deleted, false),
+				inArray(jobs.state, NON_TERMINAL_JOB_STATES),
+			),
+		);
+}
+
+/**
+ * An unfinished task is importing a reference from the upload. Like
+ * {@link selectSubtractionClaim}, this claim is not exclusive.
+ */
+function selectReferenceClaim(db: DbOrTx) {
+	return db
+		.select({ id: legacyReferences.id })
+		.from(legacyReferences)
+		.innerJoin(tasks, eq(tasks.id, legacyReferences.task_id))
+		.where(
+			and(eq(legacyReferences.upload_id, uploadsTable.id), isTaskActive()),
+		);
+}
+
 /** Thrown when a requested upload does not exist or is already removed. */
 export class UploadNotFoundError extends AppError {}
 
-/** Thrown when an upload is deleted, or claimed again, while a sample claims it. */
+/**
+ * Thrown when an upload is deleted while a sample, subtraction, or reference
+ * claims it, or when a second sample claims it.
+ */
 export class UploadReservedError extends AppError {}
 
 /**
@@ -110,6 +154,15 @@ export function whereUploadNotDeleted(): SQL {
 	return and(
 		eq(uploadsTable.removed, false),
 		isNull(uploadsTable.deletedAt),
+	) as SQL;
+}
+
+/** Matches uploads of `type` that are finished and not deleted. */
+function whereUploadUsable(type: UploadType): SQL {
+	return and(
+		eq(uploadsTable.type, type),
+		eq(uploadsTable.ready, true),
+		whereUploadNotDeleted(),
 	) as SQL;
 }
 
@@ -568,6 +621,34 @@ export async function getUploadFileByNameOnDisk(
 	return { key: row.storageKey, name: row.name };
 }
 
+/** An upload that {@link lockUploadForUse} found usable and locked. */
+export type LockedUpload = {
+	id: number;
+	nameOnDisk: string | null;
+};
+
+/**
+ * Lock an upload as the input of a new resource, or return `null` if it is not
+ * a finished, undeleted upload of `type`.
+ *
+ * The lock stops {@link deleteUpload} until the caller's transaction ends.
+ * Write the row that claims the upload in the same transaction. The lock is
+ * shared, so more than one resource can use the upload at the same time.
+ */
+export async function lockUploadForUse(
+	tx: DbOrTx,
+	uploadId: number,
+	type: UploadType,
+): Promise<LockedUpload | null> {
+	const [row] = await tx
+		.select({ id: uploadsTable.id, nameOnDisk: uploadsTable.nameOnDisk })
+		.from(uploadsTable)
+		.where(and(eq(uploadsTable.id, uploadId), whereUploadUsable(type)))
+		.for("share");
+
+	return row ?? null;
+}
+
 /**
  * Reserve the given uploads so they cannot be used for another sample.
  *
@@ -581,6 +662,11 @@ export async function getUploadFileByNameOnDisk(
  * check only gives the error early. The caller's `sample_uploads` insert, with
  * its unique constraint on `upload_id`, is what stops a request that loses a
  * race from claiming an upload twice.
+ *
+ * The rows are locked in id order until the caller commits, so
+ * {@link deleteUpload} cannot run between this check and that insert. The lock
+ * is exclusive because the update below needs it: two callers that both held a
+ * shared lock would deadlock.
  *
  * `reserved` is still set, because the previous version reads it while a
  * deployment runs both. Takes `DbOrTx` to run inside the caller's transaction;
@@ -599,14 +685,9 @@ export async function reserveUploads(
 	const existing = await db
 		.select({ id: uploadsTable.id, claimed: exists(selectClaim(db)) })
 		.from(uploadsTable)
-		.where(
-			and(
-				inArray(uploadsTable.id, ids),
-				eq(uploadsTable.type, "reads"),
-				eq(uploadsTable.ready, true),
-				whereUploadNotDeleted(),
-			),
-		);
+		.where(and(inArray(uploadsTable.id, ids), whereUploadUsable("reads")))
+		.orderBy(asc(uploadsTable.id))
+		.for("no key update");
 
 	if (existing.length !== ids.length) {
 		throw new UploadNotFoundError();
@@ -622,34 +703,57 @@ export async function reserveUploads(
 		.where(inArray(uploadsTable.id, ids));
 }
 
+/**
+ * Soft-delete an upload and drop its object.
+ *
+ * Throws {@link UploadReservedError} while a sample, an unfinished subtraction
+ * job, or an unfinished reference import claims the upload.
+ */
 export async function deleteUpload(
-	db: DbOrTx,
+	db: Db,
 	storage: StorageBackend,
 	logger: Logger,
 	uploadId: number,
 ): Promise<void> {
-	const [row] = await db
-		.select({
-			claimed: exists(selectClaim(db)),
-			deletedAt: uploadsTable.deletedAt,
-			removed: uploadsTable.removed,
-			storageKey: uploadsTable.storageKey,
-		})
-		.from(uploadsTable)
-		.where(eq(uploadsTable.id, uploadId));
+	const row = await db.transaction(async (tx) => {
+		const [locked] = await tx
+			.select({ storageKey: uploadsTable.storageKey })
+			.from(uploadsTable)
+			.where(and(eq(uploadsTable.id, uploadId), whereUploadNotDeleted()))
+			.for("no key update");
 
-	if (!row || isUploadDeleted(row)) {
-		throw new UploadNotFoundError();
-	}
+		if (!locked) {
+			throw new UploadNotFoundError();
+		}
 
-	if (row.claimed) {
-		throw new UploadReservedError();
-	}
+		/* Keep this apart from the locking select. A statement that waits for a
+		   lock still reads other tables as they were before the wait, so it would
+		   miss a claim committed by the transaction it waited for. */
+		const [claimed] = await tx
+			.select({ id: uploadsTable.id })
+			.from(uploadsTable)
+			.where(
+				and(
+					eq(uploadsTable.id, uploadId),
+					or(
+						exists(selectClaim(tx)),
+						exists(selectSubtractionClaim(tx)),
+						exists(selectReferenceClaim(tx)),
+					),
+				),
+			);
 
-	await db
-		.update(uploadsTable)
-		.set(deletedValues(new Date()))
-		.where(eq(uploadsTable.id, uploadId));
+		if (claimed) {
+			throw new UploadReservedError();
+		}
+
+		await tx
+			.update(uploadsTable)
+			.set(deletedValues(new Date()))
+			.where(eq(uploadsTable.id, uploadId));
+
+		return locked;
+	});
 
 	// Committed, so a storage failure only orphans bytes. A row without a
 	// `storage_key` has no object to delete.
