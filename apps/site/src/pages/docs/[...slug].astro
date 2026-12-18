@@ -6,6 +6,7 @@ import Key from "@components/Key.astro";
 import MdxImage from "@components/MdxImage.astro";
 import Note from "@components/Note.astro";
 import PermissionTable from "@components/PermissionTable.astro";
+import SchemaTable from "@components/SchemaTable.astro";
 import Endpoint from "@components/Endpoint.astro";
 import TableOfContents from "@components/TableOfContents.astro";
 import Menu from "@components/menu/Menu.astro";
@@ -45,6 +46,7 @@ const { Content, components, headings } = await render(entry);
         Key: Key,
         Note: Note,
         PermissionTable: PermissionTable,
+        SchemaTable: SchemaTable,
         Endpoint: Endpoint,
         img: MdxImage,
       }}

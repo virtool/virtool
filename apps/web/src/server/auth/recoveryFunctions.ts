@@ -1,7 +1,11 @@
 import { createHmac } from "node:crypto";
 
 import { createServerFn } from "@tanstack/react-start";
-import { normalizeUsername, PasswordPolicyError } from "@virtool/contracts";
+import {
+	normalizeUsername,
+	PasswordPolicyError,
+	rowIdSchema,
+} from "@virtool/contracts";
 import {
 	beginEmailVerification,
 	completeEmailVerification,
@@ -35,7 +39,6 @@ import {
 } from "../email/delivery";
 import { ClientError } from "../errors";
 import { assertUserOperationAllowed } from "../users/operations";
-import { rowIdSchema } from "../validation";
 import { PROTECTED_OPERATIONS } from "./freshness";
 import { getClientIp } from "./ip";
 import {

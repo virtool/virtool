@@ -2,9 +2,16 @@ import { z } from "zod";
 import type { GroupMinimal } from "./groups";
 import type { JobNested } from "./jobs";
 import type { LabelNested } from "./labels";
-import type { SearchResult } from "./search";
+import { type SearchResult, SORT_DIRECTIONS } from "./search";
 import type { SubtractionNested } from "./subtractions";
 import type { UserNested } from "./users";
+import {
+	calendarDateSchema,
+	pageSchema,
+	perPageSchema,
+	rowIdSchema,
+	searchTermSchema,
+} from "./validation";
 
 /**
  * The library preparation used to create a sample.
@@ -147,6 +154,55 @@ export type SampleSearchResult = SearchResult & {
 	items: SampleMinimal[];
 };
 
+/** The filters, order, and page accepted when searching samples. */
+export const SampleSearchRequest = z.object({
+	term: searchTermSchema.describe(
+		"Finds samples whose name contains this text. Ignores case.",
+	),
+	labels: z
+		.array(rowIdSchema)
+		.max(100)
+		.default([])
+		.describe("A label ID. Finds samples with at least one of the labels."),
+	users: z
+		.array(rowIdSchema)
+		.max(100)
+		.default([])
+		.describe("A user ID. Finds samples that belong to one of the users."),
+	groups: z
+		.array(rowIdSchema)
+		.max(100)
+		.default([])
+		.describe("A group ID. Finds samples that belong to one of the groups."),
+	workflows: z
+		.array(z.string().max(100))
+		.max(100)
+		.default([])
+		.describe("A workflow and its state, such as `nuvs:ready`."),
+	createdAfter: calendarDateSchema
+		.optional()
+		.describe("The first day to include, as `YYYY-MM-DD` in UTC."),
+	createdBefore: calendarDateSchema
+		.optional()
+		.describe("The last day to include, as `YYYY-MM-DD` in UTC."),
+	// No default: the server falls back to the creation date, so a shareable
+	// `direction` URL still orders the implicit column it marks.
+	sort: z
+		.enum(SAMPLE_SORT_FIELDS)
+		.optional()
+		.describe(
+			"The field that sets the order. Without this parameter, the server uses `createdAt`.",
+		),
+	direction: z
+		.enum(SORT_DIRECTIONS)
+		.default("descending")
+		.describe("The direction of the order."),
+	page: pageSchema.describe("The page number."),
+	perPage: perPageSchema.describe("The number of samples on each page."),
+});
+
+export type SampleSearchRequest = z.infer<typeof SampleSearchRequest>;
+
 /** The rights fields that can be changed on a sample. */
 export type SampleRightsUpdate = {
 	allRead?: boolean;
@@ -162,18 +218,42 @@ export type SampleRightsUpdate = {
  * mean "no group"); `files` is one or two reads uploads.
  */
 export const SampleCreateRequest = z.object({
-	name: z.string().trim().min(1),
-	host: z.string().trim().default(""),
-	isolate: z.string().trim().default(""),
-	locale: z.string().trim().default(""),
-	notes: z.string().default(""),
+	name: z
+		.string()
+		.trim()
+		.min(1)
+		.describe("The name of the sample. Must be unique."),
+	host: z.string().trim().default("").describe("The host of the sample."),
+	isolate: z
+		.string()
+		.trim()
+		.default("")
+		.describe("The isolate that the sample comes from."),
+	locale: z
+		.string()
+		.trim()
+		.default("")
+		.describe("The place where the sample was collected."),
+	notes: z.string().default("").describe("Notes about the sample."),
 	libraryType: z
 		.enum(["amplicon", "srna", "other", "normal"])
-		.default("normal"),
-	group: z.union([z.number().int(), z.string(), z.null()]).default(null),
-	subtractions: z.array(z.number().int().positive()).default([]),
-	labels: z.array(z.number().int().positive()).default([]),
-	files: z.array(z.number().int().positive()).min(1).max(2),
+		.default("normal")
+		.describe("The type of the sequencing library."),
+	group: z.union([z.number().int(), z.string(), z.null()]).default(null).meta({
+		description:
+			"The ID of the group that owns the sample. Required when the instance requires a sample group.",
+		documentedType: "integer or null",
+	}),
+	subtractions: z
+		.array(rowIdSchema)
+		.default([])
+		.describe("Default subtraction IDs."),
+	labels: z.array(rowIdSchema).default([]).describe("Label IDs."),
+	files: z
+		.array(rowIdSchema)
+		.min(1)
+		.max(2)
+		.describe("One upload ID for unpaired reads, or two for paired reads."),
 });
 
 export type SampleCreateRequest = z.infer<typeof SampleCreateRequest>;
@@ -185,8 +265,8 @@ export const SampleUpdateRequest = z.object({
 	isolate: z.string().trim().optional(),
 	locale: z.string().trim().optional(),
 	notes: z.string().trim().optional(),
-	labels: z.array(z.number().int().positive()).optional(),
-	subtractions: z.array(z.number().int().positive()).optional(),
+	labels: z.array(rowIdSchema).optional(),
+	subtractions: z.array(rowIdSchema).optional(),
 });
 
 export type SampleUpdateRequest = z.infer<typeof SampleUpdateRequest>;

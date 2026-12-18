@@ -34,7 +34,8 @@
     "prismjs": "^1.30.0",
     "satteri": "^0.11.7",
     "sharp": "^0.35.6",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "pagefind": "^1.6.0",

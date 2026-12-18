@@ -1,11 +1,10 @@
-import { checkUploadSize, UPLOAD_TYPES } from "@virtool/contracts";
+import { checkUploadSize, type UploadCreateRequest } from "@virtool/contracts";
 import { getSettings } from "@virtool/data/settings/data";
 import {
 	cancelPendingUpload,
 	createPendingUpload,
 	finalizePendingUpload,
 } from "@virtool/data/uploads/data";
-import { z } from "zod";
 import { db, storage } from "../composition";
 import { config } from "../config";
 import { logger } from "../logger";
@@ -15,22 +14,6 @@ const UPLOAD_BLOCK_SIZE = 16 * 1024 * 1024;
 
 /** Thrown when this deployment cannot issue direct-upload credentials. */
 export class DirectUploadUnavailableError extends Error {}
-
-/**
- * The request body that initializes a direct upload.
- *
- * `size` is locked here so finalize can reject a commit that does not land
- * exactly this many bytes. It has no upper bound because `initializeUpload`
- * checks it against the configured maximum and answers 413.
- */
-export const uploadInitSchema = z.object({
-	name: z.string().min(1),
-	type: z.enum(UPLOAD_TYPES),
-	size: z.number().int().nonnegative(),
-});
-
-/** Values required to initialize a direct upload. */
-export type UploadInit = z.infer<typeof uploadInitSchema>;
 
 /** The instructions for performing a direct block upload. */
 export type UploadInstructions = {
@@ -42,7 +25,7 @@ export type UploadInstructions = {
 
 /** Reserve an upload and issue the instructions for writing it to storage. */
 export async function initializeUpload(
-	values: UploadInit,
+	values: UploadCreateRequest,
 	userId: number,
 ): Promise<UploadInstructions> {
 	const presignUpload = storage.presignUpload;

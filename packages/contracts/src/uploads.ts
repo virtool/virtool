@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { SearchResult } from "./search";
 import type { UserNested } from "./users";
 
@@ -93,6 +94,27 @@ export function checkUploadSize(size: number, maximum: number): void {
 		throw new UploadTooLargeError(maximum);
 	}
 }
+
+/**
+ * Fields accepted when starting a direct upload.
+ *
+ * `size` is locked here so finalize can reject a commit that does not land
+ * exactly this many bytes. It has no upper bound because the server checks it
+ * against the configured maximum and answers 413.
+ */
+export const UploadCreateRequest = z.object({
+	name: z.string().min(1).describe("The filename."),
+	type: z.enum(UPLOAD_TYPES).describe("What the file contains."),
+	size: z
+		.number()
+		.int()
+		.nonnegative()
+		.describe(
+			"The exact file size in bytes. Must not exceed the configured maximum upload size.",
+		),
+});
+
+export type UploadCreateRequest = z.infer<typeof UploadCreateRequest>;
 
 /** The upload rule a client needs to refuse a file before transferring it. */
 export type UploadPolicy = {

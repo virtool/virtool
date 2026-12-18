@@ -1,5 +1,11 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
-import { SampleCreateRequest, SampleUpdateRequest } from "@virtool/contracts";
+import {
+	perPageSchema,
+	rowIdSchema,
+	SampleCreateRequest,
+	SampleSearchRequest,
+	SampleUpdateRequest,
+} from "@virtool/contracts";
 import {
 	deleteSample,
 	findRecentlyViewedSamples,
@@ -18,12 +24,10 @@ import { authenticated, permission } from "../auth/policy";
 import { db, storage } from "../composition";
 import { ClientError } from "../errors";
 import { logger } from "../logger";
-import { perPageSchema, rowIdSchema } from "../validation";
 import { getSampleErrorResponse } from "./errors";
 import {
 	createSampleForUser,
 	findSamplesForUser,
-	findSamplesSchema,
 	hasSampleRight,
 } from "./service";
 
@@ -73,7 +77,7 @@ const authorizeSample = createServerOnlyFn(
 
 export const findSamplesFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
-	.validator(findSamplesSchema)
+	.validator(SampleSearchRequest)
 	.handler(({ context, data }) =>
 		findSamplesForUser(data, context.principal.userId),
 	);

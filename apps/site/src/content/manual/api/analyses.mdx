@@ -4,6 +4,8 @@ description: "Start and read analyses through the API."
 order: 4
 ---
 
+import { AnalysisCreateRequest } from "@virtool/contracts";
+
 ## Overview
 
 Start an analysis of a [sample](/docs/api/samples) through the API. Then read the
@@ -26,11 +28,7 @@ curl --user "$VT_USERNAME:$VT_API_KEY" \
   "$VT_URL/api/v1/samples/42/analyses"
 ```
 
-| Field            | Type              | Rule                                     |
-| ---------------- | ----------------- | ---------------------------------------- |
-| `refId`          | integer           | Required. The ID of the reference.       |
-| `workflow`       | string            | Required. One of `pathoscope` or `nuvs`. |
-| `subtractionIds` | array of integers | Optional. Subtraction IDs.               |
+<SchemaTable schema={AnalysisCreateRequest} />
 
 You must be able to see the reference. The reference must not be archived, and it must
 have a built index.

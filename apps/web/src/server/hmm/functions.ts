@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { rowIdSchema, searchTermSchema } from "@virtool/contracts";
 import {
 	findHmms,
 	getHmm,
@@ -10,7 +11,6 @@ import { z } from "zod";
 import { authenticated, permission } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import { rowIdSchema, searchTermSchema } from "../validation";
 import { installUpdate } from "./service";
 
 const findHmmsSchema = z.object({

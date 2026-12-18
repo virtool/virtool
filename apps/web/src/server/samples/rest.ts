@@ -1,4 +1,4 @@
-import { SampleCreateRequest } from "@virtool/contracts";
+import { SampleCreateRequest, SampleSearchRequest } from "@virtool/contracts";
 import { getSample } from "@virtool/data/samples/data";
 import { requireAuthenticatedRequest } from "../auth/middleware";
 import { hasPermission } from "../auth/policy";
@@ -7,7 +7,6 @@ import { getSampleErrorResponse } from "./errors";
 import {
 	createSampleForUser,
 	findSamplesForUser,
-	findSamplesSchema,
 	hasSampleRight,
 } from "./service";
 
@@ -62,7 +61,7 @@ function parseSearchParams(params: URLSearchParams) {
 		return value === null ? undefined : Number(value);
 	}
 
-	return findSamplesSchema.safeParse({
+	return SampleSearchRequest.safeParse({
 		page: getNumber("page"),
 		perPage: getNumber("perPage"),
 		term: params.get("term") ?? undefined,

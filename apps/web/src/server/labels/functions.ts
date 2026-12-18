@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { rowIdSchema, searchTermSchema } from "@virtool/contracts";
 import {
 	createLabel,
 	deleteLabel,
@@ -12,7 +13,6 @@ import { z } from "zod";
 import { authenticated } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import { rowIdSchema, searchTermSchema } from "../validation";
 
 const colorSchema = z
 	.string()

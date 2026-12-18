@@ -1,9 +1,8 @@
-import {
-	SAMPLE_SORT_FIELDS,
-	type Sample,
-	type SampleCreateRequest,
-	type SampleSearchResult,
-	SORT_DIRECTIONS,
+import type {
+	Sample,
+	SampleCreateRequest,
+	SampleSearchRequest,
+	SampleSearchResult,
 } from "@virtool/contracts";
 import {
 	checkSampleRight,
@@ -12,32 +11,7 @@ import {
 	resolveSampleActor,
 	type SampleRight,
 } from "@virtool/data/samples/data";
-import { z } from "zod";
 import { db } from "../composition";
-import {
-	calendarDateSchema,
-	pageSchema,
-	perPageSchema,
-	rowIdSchema,
-	searchTermSchema,
-} from "../validation";
-
-/** The filters, order, and page a sample search accepts on either transport. */
-export const findSamplesSchema = z.object({
-	page: pageSchema,
-	perPage: perPageSchema,
-	term: searchTermSchema,
-	labels: z.array(rowIdSchema).max(100).default([]),
-	workflows: z.array(z.string().max(100)).max(100).default([]),
-	users: z.array(rowIdSchema).max(100).default([]),
-	groups: z.array(rowIdSchema).max(100).default([]),
-	createdAfter: calendarDateSchema.optional(),
-	createdBefore: calendarDateSchema.optional(),
-	// A direction without a column falls back to the creation date below, so a
-	// shareable ``direction`` URL still orders the implicit column it marks.
-	sort: z.enum(SAMPLE_SORT_FIELDS).optional(),
-	direction: z.enum(SORT_DIRECTIONS).default("descending"),
-});
 
 function coerceGroup(group: string | number | null | undefined): number | null {
 	if (group == null || group === "" || group === "none") {
@@ -98,7 +72,7 @@ function startOfNextUtcDay(date: string): Date {
 
 /** Find a page of the samples that `userId` may read. */
 export async function findSamplesForUser(
-	data: z.output<typeof findSamplesSchema>,
+	data: SampleSearchRequest,
 	userId: number,
 ): Promise<SampleSearchResult> {
 	const { createdAfter, createdBefore, direction, sort, ...filters } = data;

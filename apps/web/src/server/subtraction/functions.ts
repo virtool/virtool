@@ -1,5 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
+	pageSchema,
+	perPageSchema,
+	rowIdSchema,
+	searchTermSchema,
+} from "@virtool/contracts";
+import {
 	createSubtraction,
 	deleteSubtraction,
 	findSubtractions,
@@ -14,12 +20,6 @@ import { authenticated, permission } from "../auth/policy";
 import { db, storage } from "../composition";
 import { ClientError } from "../errors";
 import { logger } from "../logger";
-import {
-	pageSchema,
-	perPageSchema,
-	rowIdSchema,
-	searchTermSchema,
-} from "../validation";
 
 const findSubtractionsSchema = z.object({
 	page: pageSchema,

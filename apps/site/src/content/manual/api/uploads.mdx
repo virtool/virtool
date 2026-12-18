@@ -4,6 +4,8 @@ description: "Upload a file to Virtool through the API."
 order: 2
 ---
 
+import { UploadCreateRequest } from "@virtool/contracts";
+
 ## Overview
 
 Upload a file in three steps:
@@ -37,11 +39,7 @@ curl --user "$VT_USERNAME:$VT_API_KEY" \
 }
 ```
 
-| Field  | Type    | Rule                                                                    |
-| ------ | ------- | ----------------------------------------------------------------------- |
-| `name` | string  | Filename.                                                               |
-| `type` | string  | One of `reference`, `reads`, or `subtraction`.                          |
-| `size` | integer | Exact file size in bytes, from 0 to the configured maximum upload size. |
+<SchemaTable schema={UploadCreateRequest} />
 
 An administrator sets the [maximum upload size](/docs/guide/administration#uploads). It
 defaults to 5,000,000,000 bytes and can be raised to the hard upload limit of

@@ -6,6 +6,7 @@ import {
 	type PasskeySummary,
 	passkeyNameSchema,
 	permissionsSchema,
+	rowIdSchema,
 } from "@virtool/contracts";
 import {
 	ApiKeyNotFoundError,
@@ -29,7 +30,6 @@ import {
 } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import { rowIdSchema } from "../validation";
 import {
 	BrowserSessionEndedError,
 	BrowserSessionNotFreshError,

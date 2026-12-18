@@ -7,9 +7,13 @@ import {
 	normalizeEmail,
 	PATHOSCOPE_COLUMNS,
 	PasswordPolicyError,
+	pageSchema,
+	perPageSchema,
 	REFERENCE_EXPORT_FASTA_HEADERS,
 	REFERENCE_EXPORT_TABLE_FORMATS,
+	rowIdSchema,
 	SORT_DIRECTIONS,
+	searchTermSchema,
 	TIME_FORMATS,
 	USER_ROLE_FILTERS,
 	USER_SORT_FIELDS,
@@ -64,13 +68,7 @@ import { db, keyring } from "../composition";
 import { config } from "../config";
 import { isEmailDeliveryAvailable } from "../email/delivery";
 import { ClientError } from "../errors";
-import {
-	excludeIdsSchema,
-	pageSchema,
-	perPageSchema,
-	rowIdSchema,
-	searchTermSchema,
-} from "../validation";
+import { excludeIdsSchema } from "../validation";
 import { assertUserOperationAllowed } from "./operations";
 
 const administratorRoleSchema = z.enum(ADMINISTRATOR_ROLE_NAMES);

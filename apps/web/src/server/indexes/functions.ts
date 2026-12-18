@@ -1,4 +1,5 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
+import { pageSchema, perPageSchema, rowIdSchema } from "@virtool/contracts";
 import { emit } from "@virtool/data/events/emit";
 import { findUnbuiltByReference } from "@virtool/data/history/data";
 import {
@@ -27,7 +28,6 @@ import {
 	assertIndexVisible,
 	assertReferenceVisible,
 } from "../references/visibility";
-import { pageSchema, perPageSchema, rowIdSchema } from "../validation";
 
 const indexIdSchema = z.object({ indexId: rowIdSchema });
 
