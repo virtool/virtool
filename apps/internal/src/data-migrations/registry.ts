@@ -5,6 +5,7 @@ import { passkeyCredentialUniqueness } from "./bodies/passkey-credential-uniquen
 import { primaryGroupUniqueness } from "./bodies/primary-group-uniqueness";
 import { principalSeed } from "./bodies/principal-seed";
 import { sampleNameUniqueness } from "./bodies/sample-name-uniqueness";
+import { sampleReadUploads } from "./bodies/sample-read-uploads";
 import { totpEnrollmentSetupState } from "./bodies/totp-enrollment-setup-state";
 import { uploadClaims } from "./bodies/upload-claims";
 import { usernameBackfill } from "./bodies/username-backfill";
@@ -27,4 +28,5 @@ export const DATA_MIGRATIONS: DataMigrationRegistry = {
 	[uploadClaims.key]: uploadClaims,
 	[principalSeed.key]: principalSeed,
 	[ownerlessRows.key]: ownerlessRows,
+	[sampleReadUploads.key]: sampleReadUploads,
 };
