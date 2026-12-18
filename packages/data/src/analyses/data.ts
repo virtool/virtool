@@ -737,7 +737,7 @@ export async function getAnalysisSampleRights(
 	group_read: boolean;
 	group_write: boolean;
 	group_id: number | null;
-	user_id: number | null;
+	user_id: number;
 } | null> {
 	const [row] = await db
 		.select({

@@ -262,6 +262,7 @@ describe("getJob", () => {
 			.values({
 				job_id: jobId,
 				name: "Sample A",
+				user_id: userId,
 				library_type: "normal",
 				created_at: new Date(),
 			})

@@ -125,8 +125,8 @@ export type SubtractionMinimal = SubtractionNested & {
 	 */
 	sampleCount: number;
 
-	/** The creating user, or null if that account was removed */
-	user: UserNested | null;
+	/** The creating principal */
+	user: UserNested;
 };
 
 /** A full subtraction, as returned by the detail endpoint. */

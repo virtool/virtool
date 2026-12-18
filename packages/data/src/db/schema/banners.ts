@@ -23,10 +23,7 @@ export const banners = pgTable(
 		message: text("message"),
 		createdAt: timestamp("created_at"),
 		updatedAt: timestamp("updated_at"),
-		// Nullable upstream: the Mongo-era rows arrived without one and were
-		// backfilled. Every read joins on it, so a row the backfill missed is
-		// simply invisible.
-		userId: integer("user_id"),
+		userId: integer("user_id").notNull(),
 	},
 	(table) => [
 		foreignKey({

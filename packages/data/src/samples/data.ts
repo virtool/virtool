@@ -15,7 +15,6 @@ import type {
 	SampleWorkflows,
 	SortDirection,
 	SubtractionNested,
-	UserKind,
 	UserNested,
 	WorkflowState,
 } from "@virtool/contracts";
@@ -196,13 +195,6 @@ export class SampleGroupRequiredError extends AppError {}
 
 /** Thrown when the same upload is supplied more than once to create a sample. */
 export class SampleFileDuplicateError extends AppError {}
-
-/**
- * Thrown when a sample has no owner. `user_id` is nullable in the schema, but a
- * sample without a creating user is a data-integrity violation, not a routine
- * outcome — reading one surfaces it rather than degrading to a blank owner.
- */
-export class SampleOwnerlessError extends AppError {}
 
 /**
  * The value a sample's child rows carry in their legacy `sample` text column:
@@ -460,23 +452,12 @@ function mapMinimal(
 	};
 }
 
-// The sample's owner, resolved from the joined `users` row. `user_id` is nullable
-// in the schema; an ownerless sample maps to a sentinel owner of the `unknown`
-// kind.
-function resolveOwner(
-	userId: number | null,
-	owner: { username: string | null; kind: UserKind | null },
-): UserNested {
-	if (userId == null) {
-		return { id: 0, username: "", kind: "unknown" };
-	}
-
-	return {
-		id: userId,
-		username: owner.username ?? "",
-		kind: owner.kind ?? "unknown",
-	};
-}
+/** The sample's owner, for a query that inner-joins `users` on `user_id`. */
+const ownerSelect = {
+	id: users.id,
+	username: selectSetUpUsername(users.username),
+	kind: users.kind,
+} as const;
 
 /** Resolve a user id to the identity used for per-sample authorization. */
 export async function resolveSampleActor(
@@ -509,7 +490,7 @@ type SampleRightsRow = {
 	group_read: boolean;
 	group_write: boolean;
 	group_id: number | null;
-	user_id: number | null;
+	user_id: number;
 };
 
 /**
@@ -729,11 +710,10 @@ export async function findSamples(
 		db
 			.select({
 				sample: legacySamples,
-				ownerUsername: users.username,
-				ownerKind: users.kind,
+				owner: ownerSelect,
 			})
 			.from(legacySamples)
-			.leftJoin(users, eq(users.id, legacySamples.user_id))
+			.innerJoin(users, eq(users.id, legacySamples.user_id))
 			.where(where)
 			.orderBy(...buildOrderBy(options.sort))
 			.offset(getPageOffset(options.page, options.perPage))
@@ -764,7 +744,7 @@ export async function findSamples(
 		page: options.page,
 		perPage: options.perPage,
 		pageCount: getPageCount(foundCount, options.perPage),
-		items: rows.map(({ sample, ownerUsername, ownerKind }) =>
+		items: rows.map(({ sample, owner }) =>
 			mapMinimal(
 				sample,
 				labelsBySample.get(sample.id) ?? [],
@@ -772,10 +752,7 @@ export async function findSamples(
 				sample.job_id != null
 					? (jobsById.get(sample.job_id) ?? undefined)
 					: undefined,
-				resolveOwner(sample.user_id, {
-					username: ownerUsername,
-					kind: ownerKind,
-				}),
+				owner,
 			),
 		),
 	};
@@ -827,12 +804,11 @@ export async function findRecentlyViewedSamples(
 		db
 			.select({
 				sample: legacySamples,
-				ownerUsername: users.username,
-				ownerKind: users.kind,
+				owner: ownerSelect,
 			})
 			.from(sampleViews)
 			.innerJoin(legacySamples, eq(legacySamples.id, sampleViews.sample_id))
-			.leftJoin(users, eq(users.id, legacySamples.user_id))
+			.innerJoin(users, eq(users.id, legacySamples.user_id))
 			.where(scope)
 			.orderBy(desc(sampleViews.viewed_at))
 			.limit(perPage),
@@ -861,7 +837,7 @@ export async function findRecentlyViewedSamples(
 		page: 1,
 		perPage,
 		pageCount: getPageCount(totalCount, perPage),
-		items: rows.map(({ sample, ownerUsername, ownerKind }) =>
+		items: rows.map(({ sample, owner }) =>
 			mapMinimal(
 				sample,
 				labelsBySample.get(sample.id) ?? [],
@@ -869,10 +845,7 @@ export async function findRecentlyViewedSamples(
 				sample.job_id != null
 					? (jobsById.get(sample.job_id) ?? undefined)
 					: undefined,
-				resolveOwner(sample.user_id, {
-					username: ownerUsername,
-					kind: ownerKind,
-				}),
+				owner,
 			),
 		),
 	};
@@ -907,12 +880,11 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 	const [row] = await db
 		.select({
 			sample: legacySamples,
-			ownerUsername: users.username,
-			ownerKind: users.kind,
+			owner: ownerSelect,
 			group: { id: groups.id, name: groups.name, legacyId: groups.legacyId },
 		})
 		.from(legacySamples)
-		.leftJoin(users, eq(users.id, legacySamples.user_id))
+		.innerJoin(users, eq(users.id, legacySamples.user_id))
 		.leftJoin(groups, eq(groups.id, legacySamples.group_id))
 		.where(eq(legacySamples.id, sampleId))
 		.limit(1);
@@ -921,11 +893,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		throw new SampleNotFoundError();
 	}
 
-	const { sample, ownerUsername, ownerKind, group: groupRow } = row;
-
-	if (sample.user_id == null) {
-		throw new SampleOwnerlessError();
-	}
+	const { sample, owner, group: groupRow } = row;
 
 	const jobIds = sample.job_id != null ? [sample.job_id] : [];
 	const storageId = sampleStorageId(sampleId, sample.legacy_id);
@@ -946,10 +914,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		sample.job_id != null
 			? (jobsById.get(sample.job_id) ?? undefined)
 			: undefined,
-		resolveOwner(sample.user_id, {
-			username: ownerUsername,
-			kind: ownerKind,
-		}),
+		owner,
 	);
 
 	return {
@@ -1029,8 +994,7 @@ export async function getSampleUploads(
 
 /**
  * The owner user id of a sample, or `null` when the sample does not exist — the
- * rights-mutation gate treats that as "not found". A sample that exists but has
- * no owner is an invalid state and throws {@link SampleOwnerlessError}.
+ * rights-mutation gate treats that as "not found".
  */
 export async function getSampleOwnerId(
 	db: Db,
@@ -1042,15 +1006,7 @@ export async function getSampleOwnerId(
 		.where(eq(legacySamples.id, sampleId))
 		.limit(1);
 
-	if (!row) {
-		return null;
-	}
-
-	if (row.userId == null) {
-		throw new SampleOwnerlessError();
-	}
-
-	return row.userId;
+	return row?.userId ?? null;
 }
 
 /**

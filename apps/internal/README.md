@@ -202,6 +202,15 @@ WHERE reserved AND NOT removed AND deleted_at IS NULL
 ORDER BY id;
 ```
 
+`ownerless_rows@1` makes the `unknown` principal the owner of each sample,
+subtraction, and banner that has no owner. Users then see "Unknown user" as the
+owner. Banners without an owner were hidden before, so an active one shows to
+all users after the deploy. Before deploy, find it:
+
+```sql
+SELECT id, message FROM public.banners WHERE active AND user_id IS NULL;
+```
+
 ## Metrics
 
 `serve` exposes `GET /metrics` on port 9950 and `run` on port 9900. Set

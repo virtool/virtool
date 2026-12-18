@@ -1,5 +1,5 @@
 {
-  "id": "ee744cc4-d3e8-48a8-a50b-8bb0fead78bb",
+  "id": "fd2ed4c3-e79e-4930-a24c-8eec7420657d",
   "prevId": "c1961e20-d8db-462d-acce-620c2ce88ad4",
   "version": "7",
   "dialect": "postgresql",
@@ -1329,7 +1329,7 @@
           "name": "user_id",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         }
       },
       "indexes": {
@@ -3918,7 +3918,7 @@
           "name": "user_id",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "job_id": {
           "name": "job_id",
@@ -4937,7 +4937,7 @@
           "name": "user_id",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "job_id": {
           "name": "job_id",
@@ -5290,97 +5290,6 @@
         "ck_uploads_type": {
           "name": "ck_uploads_type",
           "value": "\"uploads\".\"type\" in ('reference', 'reads', 'subtraction')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.upload_usage_snapshots": {
-      "name": "upload_usage_snapshots",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "upload_usage_snapshots_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "task_id": {
-          "name": "task_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pending_count": {
-          "name": "pending_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kept_count": {
-          "name": "kept_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pending_size": {
-          "name": "pending_size",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kept_size": {
-          "name": "kept_size",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "upload_usage_snapshots_task_id_key": {
-          "name": "upload_usage_snapshots_task_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "task_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "ck_upload_usage_snapshots_pending_count": {
-          "name": "ck_upload_usage_snapshots_pending_count",
-          "value": "\"upload_usage_snapshots\".\"pending_count\" >= 0"
-        },
-        "ck_upload_usage_snapshots_kept_count": {
-          "name": "ck_upload_usage_snapshots_kept_count",
-          "value": "\"upload_usage_snapshots\".\"kept_count\" >= 0"
-        },
-        "ck_upload_usage_snapshots_pending_size": {
-          "name": "ck_upload_usage_snapshots_pending_size",
-          "value": "\"upload_usage_snapshots\".\"pending_size\" >= 0"
-        },
-        "ck_upload_usage_snapshots_kept_size": {
-          "name": "ck_upload_usage_snapshots_kept_size",
-          "value": "\"upload_usage_snapshots\".\"kept_size\" >= 0"
         }
       },
       "isRLSEnabled": false

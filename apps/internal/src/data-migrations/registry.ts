@@ -1,5 +1,6 @@
 import { forcedPasswordReset } from "./bodies/forced-password-reset";
 import { legacyIdentities } from "./bodies/legacy-identities";
+import { ownerlessRows } from "./bodies/ownerless-rows";
 import { passkeyCredentialUniqueness } from "./bodies/passkey-credential-uniqueness";
 import { primaryGroupUniqueness } from "./bodies/primary-group-uniqueness";
 import { principalSeed } from "./bodies/principal-seed";
@@ -25,4 +26,5 @@ export const DATA_MIGRATIONS: DataMigrationRegistry = {
 	[usernameBackfill.key]: usernameBackfill,
 	[uploadClaims.key]: uploadClaims,
 	[principalSeed.key]: principalSeed,
+	[ownerlessRows.key]: ownerlessRows,
 };
