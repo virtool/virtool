@@ -35,7 +35,7 @@ import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
 import { jobs } from "../db/schema/jobs";
 import { legacyReferences } from "../db/schema/references";
-import { sampleReads, sampleUploads } from "../db/schema/samples";
+import { sampleReads } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { tasks } from "../db/schema/tasks";
 import { type UploadRow, uploads as uploadsTable } from "../db/schema/uploads";
@@ -61,29 +61,18 @@ export type UploadCreateValues = {
 };
 
 /**
- * Matches upload rows that a sample claims, by a row in `sample_reads` or in
- * `sample_uploads`.
+ * Matches upload rows that a sample claims, by a row in `sample_reads`.
  *
- * Both tables count, because the previous version writes only `sample_uploads`.
- * This is the claim, not `reserved`. The unique constraints on
- * `sample_reads.upload` and `sample_uploads.upload_id` are what stop two samples
- * from claiming one upload.
+ * The unique constraint on `sample_reads.upload` is what stops two samples from
+ * claiming one upload.
  */
 function whereUploadClaimed(db: DbOrTx): SQL {
-	return or(
-		exists(
-			db
-				.select({ id: sampleReads.id })
-				.from(sampleReads)
-				.where(eq(sampleReads.upload, uploadsTable.id)),
-		),
-		exists(
-			db
-				.select({ id: sampleUploads.id })
-				.from(sampleUploads)
-				.where(eq(sampleUploads.upload_id, uploadsTable.id)),
-		),
-	) as SQL;
+	return exists(
+		db
+			.select({ id: sampleReads.id })
+			.from(sampleReads)
+			.where(eq(sampleReads.upload, uploadsTable.id)),
+	);
 }
 
 /**
@@ -149,27 +138,9 @@ export class UploadIncompleteError extends AppError {}
  */
 export class UploadSizeMismatchError extends AppError {}
 
-/**
- * Whether an upload row is deleted.
- *
- * `deleted_at` replaces `removed` and `removed_at`. While both forms are in
- * use, either one marks the row deleted.
- */
-function isUploadDeleted(
-	row: Pick<UploadRow, "deletedAt" | "removed">,
-): boolean {
-	return row.removed || row.deletedAt !== null;
-}
-
-/**
- * The SQL condition that matches upload rows that are not deleted, by either
- * `removed` or `deleted_at`.
- */
+/** The SQL condition that matches upload rows that are not deleted. */
 export function whereUploadNotDeleted(): SQL {
-	return and(
-		eq(uploadsTable.removed, false),
-		isNull(uploadsTable.deletedAt),
-	) as SQL;
+	return isNull(uploadsTable.deletedAt);
 }
 
 /** Matches uploads of `type` that are finished and not deleted. */
@@ -181,17 +152,9 @@ function whereUploadUsable(type: UploadType): SQL {
 	) as SQL;
 }
 
-/** The column values that soft-delete an upload, in both forms. */
-function deletedValues(now: Date | SQL) {
-	return { deletedAt: now, removed: true, removedAt: now };
-}
-
-/** Matches upload rows that are deleted, by either `removed` or `deleted_at`. */
+/** Matches upload rows that are deleted. */
 function whereUploadDeleted(): SQL {
-	return or(
-		eq(uploadsTable.removed, true),
-		isNotNull(uploadsTable.deletedAt),
-	) as SQL;
+	return isNotNull(uploadsTable.deletedAt);
 }
 
 /**
@@ -316,9 +279,6 @@ function toUpload(row: UploadRow, user: UserNested | null): Upload {
 		createdAt: row.createdAt,
 		name: row.name ?? "",
 		ready: row.ready,
-		removed: isUploadDeleted(row),
-		removedAt: row.removedAt ?? row.deletedAt,
-		reserved: row.reserved,
 		size: row.size ?? 0,
 		type: row.type ?? "",
 		uploadedAt: row.uploadedAt,
@@ -460,8 +420,6 @@ export async function createUpload(
 				name: values.name,
 				nameOnDisk,
 				ready: true,
-				removed: false,
-				reserved: false,
 				size,
 				storageKey,
 				type: values.type,
@@ -524,8 +482,6 @@ export async function createPendingUpload(
 				name: values.name,
 				nameOnDisk,
 				ready: false,
-				removed: false,
-				reserved: false,
 				storageKey,
 				type: values.type,
 				userId: values.userId,
@@ -570,7 +526,7 @@ export async function finalizePendingUpload(
 
 	if (
 		!row ||
-		isUploadDeleted(row) ||
+		row.deletedAt !== null ||
 		row.userId !== userId ||
 		!row.storageKey
 	) {
@@ -620,7 +576,7 @@ export async function finalizePendingUpload(
 
 		if (
 			!current ||
-			isUploadDeleted(current) ||
+			current.deletedAt !== null ||
 			current.userId !== userId ||
 			!current.storageKey
 		) {
@@ -661,13 +617,13 @@ export async function cancelPendingUpload(
 		.from(uploadsTable)
 		.where(eq(uploadsTable.id, uploadId));
 
-	if (!row || isUploadDeleted(row) || row.userId !== userId || row.ready) {
+	if (!row || row.deletedAt !== null || row.userId !== userId || row.ready) {
 		throw new UploadNotFoundError();
 	}
 
 	const [cancelled] = await db
 		.update(uploadsTable)
-		.set(deletedValues(new Date()))
+		.set({ deletedAt: new Date() })
 		.where(
 			and(
 				eq(uploadsTable.id, uploadId),
@@ -780,29 +736,23 @@ export async function lockUploadForUse(
 }
 
 /**
- * Reserve the given uploads so they cannot be used for another sample.
+ * Lock the given uploads so the caller can claim them for a new sample.
  *
  * Only a visible reads upload is a valid sample input, so every id must resolve
- * to a `reads` upload that is `ready` and not `removed`; any id that does not —
- * a `reference`/`subtraction` upload, an unfinished one, or a removed one — is
- * rejected with {@link UploadNotFoundError}, exactly as a missing id is. This
- * runs before any reservation, so a bad batch reserves none.
+ * to a `reads` upload that is `ready` and not deleted. Any other id is rejected
+ * with {@link UploadNotFoundError}, exactly as a missing id is.
  *
  * If a sample already claims one, a {@link UploadReservedError} is thrown. This
- * check only gives the error early. The caller's `sample_reads` and
- * `sample_uploads` inserts, with their unique constraints on the upload, are what
- * stop a request that loses a race from claiming an upload twice.
+ * check only gives the error early. The caller's `sample_reads` insert is the
+ * claim, and its unique constraint on the upload is what stops a request that
+ * loses a race from claiming an upload twice.
  *
- * The rows are locked in id order until the caller commits, so
- * {@link deleteUpload} cannot run between this check and those inserts. The lock
- * is exclusive because the update below needs it: two callers that both held a
- * shared lock would deadlock.
- *
- * `reserved` is still set, because the previous version reads it while a
- * deployment runs both. Takes `DbOrTx` to run inside the caller's transaction;
- * the caller commits.
+ * The rows are locked until the caller's transaction ends, so
+ * {@link deleteUpload} cannot run between this check and that insert. The lock
+ * is exclusive and taken in id order: two callers that held a shared lock could
+ * insert the same uploads in opposite orders and deadlock.
  */
-export async function reserveUploads(
+export async function lockUnclaimedUploads(
 	db: DbOrTx,
 	uploadIds: number[],
 ): Promise<void> {
@@ -826,11 +776,6 @@ export async function reserveUploads(
 	if (existing.some((row) => row.claimed)) {
 		throw new UploadReservedError();
 	}
-
-	await db
-		.update(uploadsTable)
-		.set({ reserved: true })
-		.where(inArray(uploadsTable.id, ids));
 }
 
 /**
@@ -882,7 +827,7 @@ export async function deleteUpload(
 
 		await tx
 			.update(uploadsTable)
-			.set(deletedValues(new Date()))
+			.set({ deletedAt: new Date() })
 			.where(eq(uploadsTable.id, uploadId));
 	});
 
@@ -907,11 +852,11 @@ export type ReapResult = {
  */
 export function whereUploadStale(db: DbOrTx, olderThanSeconds: number): SQL {
 	/* The cutoff is Postgres's clock, not a bound `Date`, so the sweep selects
-	   against the same instant it stamps `removed_at` with.
+	   against the same instant it stamps `deleted_at` with.
 
-	   `reserveUploads` never claims an unfinished upload, but the reference check
-	   stays: `ready` is not enforced against the referring rows in the
-	   database. */
+	   `lockUnclaimedUploads` never accepts an unfinished upload, but the
+	   reference check stays: `ready` is not enforced against the referring rows
+	   in the database. */
 	return and(
 		eq(uploadsTable.ready, false),
 		whereUploadNotDeleted(),
@@ -954,7 +899,7 @@ export async function reapStaleUploads(
 		// deleted or finalized since the select.
 		const [reaped] = await db
 			.update(uploadsTable)
-			.set(deletedValues(nowUtc()))
+			.set({ deletedAt: nowUtc() })
 			.where(
 				and(
 					eq(uploadsTable.id, candidate.id),

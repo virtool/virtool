@@ -20,17 +20,12 @@ export const uploads = pgTable(
 	{
 		id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
 		createdAt: timestamp("created_at"),
-		// Replaces `removed` and `removed_at`. Both forms are written together, and
-		// a row counts as deleted when either `removed` is true or this is set.
 		deletedAt: timestamp("deleted_at"),
 		name: text("name"),
 		nameOnDisk: text("name_on_disk"),
 		ready: boolean("ready")
 			.$defaultFn(() => false)
 			.notNull(),
-		removed: boolean("removed").default(false).notNull(),
-		removedAt: timestamp("removed_at"),
-		reserved: boolean("reserved").default(false).notNull(),
 		// Read sizes routinely exceed 2 GiB, past the range of a 32-bit integer,
 		// hence `bigint`. `mode: "number"` is safe up to 2^53.
 		size: bigint("size", { mode: "number" }),

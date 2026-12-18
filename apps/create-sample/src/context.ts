@@ -32,8 +32,8 @@ export type CreateSampleData = {
 	sampleName: string;
 
 	/**
-	 * The recorded key each upload was read from, in `sample_uploads.index`
-	 * order — the order that decides which becomes `reads_1.fq.gz`.
+	 * The recorded key each upload was read from, in the order the sample names
+	 * them — the order that decides which becomes `reads_1.fq.gz`.
 	 */
 	uploadStorageKeys: string[];
 

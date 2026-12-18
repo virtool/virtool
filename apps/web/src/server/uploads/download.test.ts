@@ -85,8 +85,6 @@ async function seedUpload(
 				name: "reads.fq.gz",
 				nameOnDisk: "abc-reads.fq.gz",
 				ready: true,
-				removed: false,
-				reserved: false,
 				size: 5,
 				storageKey: "uploads/abc",
 				type: "reads",
@@ -222,8 +220,8 @@ describe("handleUploadDownload", () => {
 		expect(response.status).toBe(404);
 	});
 
-	it("returns a 404 when the upload is removed", async () => {
-		const uploadId = await seedUpload({ removed: true, removedAt: new Date() });
+	it("returns a 404 when the upload is deleted", async () => {
+		const uploadId = await seedUpload({ deletedAt: new Date() });
 		await write("uploads/abc", "hello");
 
 		const response = await handleUploadDownload(

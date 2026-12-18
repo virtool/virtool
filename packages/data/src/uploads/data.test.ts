@@ -1,6 +1,6 @@
 import type { JobState, UploadType } from "@virtool/contracts";
 import { MemoryStorage } from "@virtool/storage";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
 	afterAll,
 	afterEach,
@@ -17,7 +17,7 @@ import type { Db, DbOrTx, PgClient } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
 import { jobs } from "../db/schema/jobs";
 import { legacyReferences } from "../db/schema/references";
-import { sampleReads, sampleUploads } from "../db/schema/samples";
+import { sampleReads } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { tasks } from "../db/schema/tasks";
 import { type UploadRow, uploads as uploadsTable } from "../db/schema/uploads";
@@ -39,9 +39,9 @@ import {
 	findUploads,
 	getDeletedUploadSweepReport,
 	getUploadFile,
+	lockUnclaimedUploads,
 	lockUploadForUse,
 	reapStaleUploads,
-	reserveUploads,
 	sweepDeletedUploads,
 	UploadIncompleteError,
 	UploadNotFoundError,
@@ -67,7 +67,6 @@ afterEach(() => {
 
 beforeEach(async () => {
 	await db.delete(sampleReads);
-	await db.delete(sampleUploads);
 	await db.delete(subtractions);
 	await db.delete(legacyReferences);
 	await db.delete(jobs);
@@ -143,8 +142,6 @@ async function seedUpload(
 			name: "reads.fq.gz",
 			nameOnDisk: `disk-${Math.random()}`,
 			ready: true,
-			removed: false,
-			reserved: false,
 			size: 10,
 			storageKey: `uploads/${Math.random()}`,
 			type: "reads",
@@ -156,27 +153,17 @@ async function seedUpload(
 	return row as UploadRow;
 }
 
-async function seedPendingRead(uploadId: number): Promise<void> {
-	await db.insert(sampleReads).values({
+async function seedPendingRead(
+	uploadId: number,
+	conn: DbOrTx = db,
+): Promise<void> {
+	await conn.insert(sampleReads).values({
 		sample: `sample-${uploadId}`,
 		name: "reads_1.fq.gz",
 		name_on_disk: "reads_1.fq.gz",
 		upload: uploadId,
 	});
 }
-
-describe("uploads table", () => {
-	// A later release inserts rows without the legacy flags.
-	it("defaults reserved and removed to false", async () => {
-		const userId = await seedUser(db);
-
-		const [row] = await db.execute<{ removed: boolean; reserved: boolean }>(
-			sql`insert into uploads (ready, user_id) values (true, ${userId}) returning removed, reserved`,
-		);
-
-		expect(row).toEqual({ removed: false, reserved: false });
-	});
-});
 
 describe("createUpload", () => {
 	it("writes the body to storage and inserts a ready row", async () => {
@@ -194,8 +181,6 @@ describe("createUpload", () => {
 			name: "external.fa.gz",
 			type: "reference",
 			ready: true,
-			removed: false,
-			reserved: false,
 			size: 5,
 			user: { id: userId, username: "bob", kind: "human" },
 		});
@@ -259,11 +244,9 @@ describe("getUploadFile", () => {
 	it("returns null for pending and deleted uploads", async () => {
 		const userId = await seedUser(db);
 		const pending = await seedUpload(userId, { ready: false });
-		const removed = await seedUpload(userId, { removed: true });
 		const deleted = await seedUpload(userId, { deletedAt: new Date() });
 
 		await expect(getUploadFile(db, pending.id)).resolves.toBeNull();
-		await expect(getUploadFile(db, removed.id)).resolves.toBeNull();
 		await expect(getUploadFile(db, deleted.id)).resolves.toBeNull();
 	});
 });
@@ -285,7 +268,7 @@ describe("findUploads", () => {
 		});
 	});
 
-	it("returns only ready, un-removed, unclaimed uploads, newest first", async () => {
+	it("returns only ready, undeleted, unclaimed uploads, newest first", async () => {
 		const userId = await seedUser(db, { username: "bob" });
 
 		const older = await seedUpload(userId, {
@@ -297,14 +280,9 @@ describe("findUploads", () => {
 			createdAt: new Date("2022-02-01T00:00:00Z"),
 		});
 		await seedUpload(userId, { name: "pending.fq.gz", ready: false });
-		await seedUpload(userId, { name: "gone.fq.gz", removed: true });
 		await seedUpload(userId, { name: "deleted.fq.gz", deletedAt: new Date() });
 		const held = await seedUpload(userId, { name: "held.fq.gz" });
-		await db
-			.insert(sampleUploads)
-			.values({ sample: "sample-1", upload_id: held.id, index: 0 });
-		const reading = await seedUpload(userId, { name: "reading.fq.gz" });
-		await seedPendingRead(reading.id);
+		await seedPendingRead(held.id);
 
 		const result = await findUploads(db, undefined, 1, 25);
 
@@ -486,9 +464,7 @@ describe("deleteUpload", () => {
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
 
-		expect(row?.removed).toBe(true);
-		expect(row?.removedAt).not.toBeNull();
-		expect(row?.deletedAt).toEqual(row?.removedAt);
+		expect(row?.deletedAt).not.toBeNull();
 		expect(row?.storageKey).toBe("uploads/refused");
 		expect(logged).toHaveBeenCalledWith(
 			{ uploadId: upload.id, key: "uploads/refused", err: error },
@@ -513,7 +489,10 @@ describe("deleteUpload", () => {
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
 
-		expect(row).toMatchObject({ removed: true, storageKey: null });
+		expect(row).toMatchObject({
+			deletedAt: expect.any(Date),
+			storageKey: null,
+		});
 		await expect(storage.size("uploads/host")).rejects.toThrow();
 	});
 
@@ -534,13 +513,15 @@ describe("deleteUpload", () => {
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
 
-		expect(row).toMatchObject({ removed: true, storageKey: null });
+		expect(row).toMatchObject({
+			deletedAt: expect.any(Date),
+			storageKey: null,
+		});
 		await expect(storage.size("uploads/import")).rejects.toThrow();
 	});
 
 	it("throws when the upload is missing or already deleted", async () => {
 		const userId = await seedUser(db);
-		const removed = await seedUpload(userId, { removed: true });
 		const deleted = await seedUpload(userId, { deletedAt: new Date() });
 
 		await expect(
@@ -550,24 +531,9 @@ describe("deleteUpload", () => {
 		await expect(
 			deleteUpload(db, new MemoryStorage(), testLogger, 404),
 		).rejects.toBeInstanceOf(UploadNotFoundError);
-		await expect(
-			deleteUpload(db, new MemoryStorage(), testLogger, removed.id),
-		).rejects.toBeInstanceOf(UploadNotFoundError);
 	});
 
 	it("refuses to delete an upload a sample claims", async () => {
-		const userId = await seedUser(db);
-		const claimed = await seedUpload(userId);
-		await db
-			.insert(sampleUploads)
-			.values({ sample: "sample-1", upload_id: claimed.id, index: 0 });
-
-		await expect(
-			deleteUpload(db, new MemoryStorage(), testLogger, claimed.id),
-		).rejects.toBeInstanceOf(UploadReservedError);
-	});
-
-	it("refuses to delete an upload that only a pending read names", async () => {
 		const userId = await seedUser(db);
 		const claimed = await seedUpload(userId);
 		await seedPendingRead(claimed.id);
@@ -575,22 +541,6 @@ describe("deleteUpload", () => {
 		await expect(
 			deleteUpload(db, new MemoryStorage(), testLogger, claimed.id),
 		).rejects.toBeInstanceOf(UploadReservedError);
-	});
-
-	// The previous version sets `reserved` and the claim together, so a row
-	// with only the flag is one the audit has already removed.
-	it("deletes a reserved upload that no sample claims", async () => {
-		const userId = await seedUser(db);
-		const reserved = await seedUpload(userId, { reserved: true });
-
-		await deleteUpload(db, new MemoryStorage(), testLogger, reserved.id);
-
-		const [row] = await db
-			.select({ removed: uploadsTable.removed })
-			.from(uploadsTable)
-			.where(eq(uploadsTable.id, reserved.id));
-
-		expect(row).toBeUndefined();
 	});
 });
 
@@ -707,10 +657,8 @@ describe("deleteUpload claims", () => {
 
 		const result = await race(
 			async (tx) => {
-				await reserveUploads(tx, [upload.id]);
-				await tx
-					.insert(sampleUploads)
-					.values({ sample: "sample-1", upload_id: upload.id, index: 0 });
+				await lockUnclaimedUploads(tx, [upload.id]);
+				await seedPendingRead(upload.id, tx);
 			},
 			(conn) => tryDelete(upload.id, conn),
 		);
@@ -726,7 +674,7 @@ describe("deleteUpload claims", () => {
 			async (tx) => {
 				await tx
 					.update(uploadsTable)
-					.set({ deletedAt: new Date(), removed: true })
+					.set({ deletedAt: new Date() })
 					.where(eq(uploadsTable.id, upload.id));
 			},
 			(conn) =>
@@ -769,8 +717,6 @@ describe("sweepDeletedUploads", () => {
 	): Promise<UploadRow> {
 		const row = await seedUpload(userId, {
 			deletedAt: new Date(),
-			removed: true,
-			removedAt: new Date(),
 			...overrides,
 		});
 
@@ -817,14 +763,12 @@ describe("sweepDeletedUploads", () => {
 		await expect(storage.size(upload.storageKey ?? "")).rejects.toThrow();
 	});
 
-	it("deletes a row deleted only by deleted_at, and one with no key", async () => {
+	it("deletes a row with no key", async () => {
 		const userId = await seedUser(db);
-		const byDeletedAt = await seedDeleted(userId, { removed: false });
 		const keyless = await seedDeleted(userId, { storageKey: null });
 
-		await expect(sweep()).resolves.toEqual({ objects: 1, rows: 2 });
+		await expect(sweep()).resolves.toEqual({ objects: 0, rows: 1 });
 
-		expect(await findRow(byDeletedAt.id)).toBeUndefined();
 		expect(await findRow(keyless.id)).toBeUndefined();
 	});
 
@@ -844,23 +788,19 @@ describe("sweepDeletedUploads", () => {
 	it("clears the key and keeps the row while something references it", async () => {
 		const userId = await seedUser(db);
 		const read = await seedDeleted(userId);
-		const claimed = await seedDeleted(userId);
 		const subtracted = await seedDeleted(userId, { type: "subtraction" });
 		const imported = await seedDeleted(userId, { type: "reference" });
 
 		await seedRead(read.id);
-		await db
-			.insert(sampleUploads)
-			.values({ sample: "sample-2", upload_id: claimed.id, index: 0 });
 		await seedSubtraction(db, userId, subtracted.id, "succeeded", true);
 		await seedImport(userId, imported.id, { complete: true });
 
-		await expect(sweep()).resolves.toEqual({ objects: 4, rows: 0 });
+		await expect(sweep()).resolves.toEqual({ objects: 3, rows: 0 });
 
-		for (const upload of [read, claimed, subtracted, imported]) {
+		for (const upload of [read, subtracted, imported]) {
 			expect(await findRow(upload.id)).toMatchObject({
 				name: upload.name,
-				removed: true,
+				deletedAt: expect.any(Date),
 				storageKey: null,
 			});
 			await expect(storage.size(upload.storageKey ?? "")).rejects.toThrow();
@@ -901,7 +841,7 @@ describe("sweepDeletedUploads", () => {
 		await expect(sweep()).resolves.toEqual({ objects: 1, rows: 1 });
 
 		expect(await findRow(refused.id)).toMatchObject({
-			removed: true,
+			deletedAt: expect.any(Date),
 			storageKey: "uploads/refused",
 		});
 		expect(await findRow(other.id)).toBeUndefined();
@@ -1024,8 +964,6 @@ describe("createPendingUpload", () => {
 			name: "reads.fq.gz",
 			type: "reads",
 			ready: false,
-			removed: false,
-			reserved: false,
 			user: { id: userId, username: "bob", kind: "human" },
 		});
 		expect(storageKey).toMatch(/^uploads\/[0-9a-f]{32}$/);
@@ -1165,7 +1103,7 @@ describe("finalizePendingUpload", () => {
 			const result = await size(key);
 			await db
 				.update(uploadsTable)
-				.set({ removed: true, removedAt: new Date() })
+				.set({ deletedAt: new Date() })
 				.where(eq(uploadsTable.id, upload.id));
 			return result;
 		});
@@ -1178,7 +1116,7 @@ describe("finalizePendingUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
-		expect(row).toMatchObject({ ready: false, removed: true });
+		expect(row).toMatchObject({ ready: false, deletedAt: expect.any(Date) });
 	});
 });
 
@@ -1226,8 +1164,7 @@ describe("cancelPendingUpload", () => {
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
 
-		expect(row?.removed).toBe(true);
-		expect(row?.deletedAt).toEqual(row?.removedAt);
+		expect(row?.deletedAt).not.toBeNull();
 		expect(row?.storageKey).toBe(storageKey);
 		expect(logged).toHaveBeenCalledWith(
 			{ uploadId: upload.id, key: storageKey, err: error },
@@ -1314,13 +1251,13 @@ describe("reapStaleUploads", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, recent.id));
-		expect(recentRow?.removed).toBe(false);
+		expect(recentRow?.deletedAt).toBeNull();
 
 		const [readyRow] = await db
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, ready.id));
-		expect(readyRow?.removed).toBe(false);
+		expect(readyRow?.deletedAt).toBeNull();
 	});
 
 	it("keeps the row and the key when storage refuses the delete", async () => {
@@ -1342,7 +1279,10 @@ describe("reapStaleUploads", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, stale.id));
-		expect(row).toMatchObject({ removed: true, storageKey: "uploads/stale" });
+		expect(row).toMatchObject({
+			deletedAt: expect.any(Date),
+			storageKey: "uploads/stale",
+		});
 	});
 
 	it("leaves an unfinished upload a sample uses alone", async () => {
@@ -1355,15 +1295,7 @@ describe("reapStaleUploads", () => {
 			createdAt,
 			storageKey: "uploads/read",
 		});
-		const claimed = await seedUpload(userId, {
-			ready: false,
-			createdAt,
-			storageKey: "uploads/claimed",
-		});
-		await Promise.all([
-			storage.write("uploads/read", bodyOf("reads")),
-			storage.write("uploads/claimed", bodyOf("reads")),
-		]);
+		await storage.write("uploads/read", bodyOf("reads"));
 
 		await db.insert(sampleReads).values({
 			sample: "sample-1",
@@ -1372,16 +1304,10 @@ describe("reapStaleUploads", () => {
 			storage_key: "samples/sample-1/reads_1.fq.gz",
 			upload: read.id,
 		});
-		await db.insert(sampleUploads).values({
-			sample: "sample-2",
-			upload_id: claimed.id,
-			index: 0,
-		});
 
 		await expect(
 			reapStaleUploads(db, storage, testLogger, WINDOW_SECONDS),
 		).resolves.toEqual({ found: 0, deleted: 0 });
 		await expect(storage.size("uploads/read")).resolves.toBe(5);
-		await expect(storage.size("uploads/claimed")).resolves.toBe(5);
 	});
 });

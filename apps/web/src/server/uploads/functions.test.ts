@@ -1,7 +1,7 @@
 import { CLIENT_ERROR_NAME } from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import { authSessions } from "@virtool/data/db/schema/auth";
-import { sampleUploads } from "@virtool/data/db/schema/samples";
+import { sampleReads } from "@virtool/data/db/schema/samples";
 import {
 	type UploadRow,
 	uploads as uploadsTable,
@@ -123,7 +123,7 @@ beforeEach(async () => {
 	cookieHeader = "";
 	currentSessionId = null;
 	currentUserId = null;
-	await db.delete(sampleUploads);
+	await db.delete(sampleReads);
 	await db.delete(uploadsTable);
 	await db.delete(authSessions);
 	await db.delete(users);
@@ -159,8 +159,6 @@ async function seedUpload(
 			name: "reads.fq.gz",
 			nameOnDisk: `disk-${Math.random()}`,
 			ready: true,
-			removed: false,
-			reserved: false,
 			size: 10,
 			type: "reads",
 			uploadedAt: new Date(),
@@ -273,9 +271,12 @@ describe("deleteUpload", () => {
 	it("maps a claimed upload to a 409", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId);
-		await db
-			.insert(sampleUploads)
-			.values({ sample: "sample-1", upload_id: upload.id, index: 0 });
+		await db.insert(sampleReads).values({
+			sample: "sample-1",
+			name: "reads_1.fq.gz",
+			name_on_disk: "reads_1.fq.gz",
+			upload: upload.id,
+		});
 
 		await expect(
 			call("deleteUploadFn", { id: upload.id }),

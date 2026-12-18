@@ -385,7 +385,6 @@ describe("createSubtraction", () => {
 describe("createSubtraction uploads", () => {
 	it.each([
 		["unfinished", { ready: false }],
-		["removed", { removed: true }],
 		["deleted", { deletedAt: new Date() }],
 		["wrong-type", { type: "reads" }],
 	] as const)("rejects an upload that is %s", async (_state, overrides) => {

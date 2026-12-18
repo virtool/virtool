@@ -1,8 +1,7 @@
 import { seedUser } from "@virtool/data/auth/test/fixtures";
 import type { Db } from "@virtool/data/db/pg";
 import { dataMigrations } from "@virtool/data/db/schema/dataMigrations";
-import { sampleReads, sampleUploads } from "@virtool/data/db/schema/samples";
-import { uploads } from "@virtool/data/db/schema/uploads";
+import { sampleReads } from "@virtool/data/db/schema/samples";
 import { users } from "@virtool/data/db/schema/users";
 import {
 	createTestDatabase,
@@ -13,6 +12,7 @@ import { asc, eq, isNotNull } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { uploadClaims } from "./bodies/upload-claims";
 import { executeDataMigration } from "./run";
+import { sampleUploads, retiredUploads as uploads } from "./test/retiredSchema";
 
 let database: TestDatabase;
 let db: Db;

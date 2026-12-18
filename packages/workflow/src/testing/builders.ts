@@ -283,7 +283,7 @@ export function createFakeSample(
  *
  * The uploads ride on the sample because that is where the jobs API serves
  * them from — a `create_sample` job's `args` carry `sample_id` and nothing
- * else. Their order is `sample_uploads.index`, which is what decides which
+ * else. Their order is that of the create request, which is what decides which
  * becomes `reads_1.fq.gz`.
  *
  * **`paired` is `false` even for a two-upload sample**, and that is not an

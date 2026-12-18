@@ -23,7 +23,7 @@ function sampleKeys(sql: Transaction) {
 }
 
 /** Each `sample_uploads` row whose sample exists, with that sample's id. */
-function sampleClaims(sql: Transaction) {
+export function sampleClaims(sql: Transaction) {
 	return sql`
 		SELECT
 			su.id,
