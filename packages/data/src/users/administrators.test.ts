@@ -151,9 +151,14 @@ describe("assertFullAdministratorRemains", () => {
 
 		// Alice's removal holds its locks until Bob's removal is waiting on them,
 		// so the two genuinely contend.
-		let bobRemoval: Promise<void> | undefined;
+		//
+		// Bob's removal can reject before Alice's settles, so its rejection is
+		// handled from the start.
+		let bobRefusal: Promise<void> | undefined;
 		const aliceRemoval = demote(db, alice, async () => {
-			bobRemoval = demote(other.db, bob);
+			bobRefusal = expect(demote(other.db, bob)).rejects.toBeInstanceOf(
+				LastFullAdministratorError,
+			);
 			await vi.waitFor(async () => {
 				const [row] = await observer.client`
 					select count(*)::int as waiting
@@ -165,7 +170,7 @@ describe("assertFullAdministratorRemains", () => {
 		});
 
 		await aliceRemoval;
-		await expect(bobRemoval).rejects.toBeInstanceOf(LastFullAdministratorError);
+		await bobRefusal;
 
 		const remaining = await db
 			.select({ id: users.id })
