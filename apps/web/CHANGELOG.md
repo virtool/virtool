@@ -1,3 +1,22 @@
+## 42.71.1 (2026-12-18)
+
+### Fixes
+
+#### Refuse to deactivate your own account ([#4309](https://github.com/virtool/virtool/pull/4309))
+
+Before, an administrator could deactivate their own account and lose access to
+Virtool immediately. Now Virtool refuses this change, and your own user page
+does not show the control. A different administrator must deactivate your
+account.
+
+#### Show when Virtool or a service did an action ([#4308](https://github.com/virtool/virtool/pull/4308))
+
+Before, an action by Virtool or a remote service looked the same as an action
+by a person. Now the Virtool logo shows next to actions by Virtool, and a robot
+icon shows next to actions by a service. Virtool shows "Unknown user" when it
+does not know who did an action. The analysis and index pages now also show the
+avatar of the user.
+
 ## 42.71.0 (2026-12-18)
 
 ### Features

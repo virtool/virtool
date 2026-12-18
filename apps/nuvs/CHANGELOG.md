@@ -1,3 +1,9 @@
+## 42.61.14 (2026-12-18)
+
+### Maintenance
+
+- Update the shared job contract ([#4308](https://github.com/virtool/virtool/pull/4308))
+
 ## 42.61.13 (2026-12-14)
 
 ### Maintenance
