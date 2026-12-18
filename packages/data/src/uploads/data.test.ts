@@ -1,4 +1,4 @@
-import type { UploadType } from "@virtool/contracts";
+import type { JobState, UploadType } from "@virtool/contracts";
 import { MemoryStorage } from "@virtool/storage";
 import { eq, sql } from "drizzle-orm";
 import {
@@ -9,15 +9,26 @@ import {
 	describe,
 	expect,
 	it,
+	onTestFinished,
 	vi,
 } from "vitest";
 import { seedUser } from "../auth/test/fixtures";
-import type { Db, PgClient } from "../db/pg";
+import type { Db, DbOrTx, PgClient } from "../db/pg";
+import { takeFirstOrThrow } from "../db/rows";
+import { jobs } from "../db/schema/jobs";
+import { legacyReferences } from "../db/schema/references";
 import { sampleReads, sampleUploads } from "../db/schema/samples";
+import { subtractions } from "../db/schema/subtractions";
+import { tasks } from "../db/schema/tasks";
 import { type UploadRow, uploads as uploadsTable } from "../db/schema/uploads";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { createEmitter } from "../events/emit";
+import {
+	createSubtraction,
+	SubtractionUploadNotFoundError,
+} from "../subtraction/data";
+import { getBackendPid, waitForLockWait } from "../test/locks";
 import { testLogger } from "../test/logger";
 import {
 	cancelPendingUpload,
@@ -27,7 +38,9 @@ import {
 	finalizePendingUpload,
 	findUploads,
 	getUploadFile,
+	lockUploadForUse,
 	reapUploads,
+	reserveUploads,
 	UploadIncompleteError,
 	UploadNotFoundError,
 	UploadReservedError,
@@ -53,6 +66,10 @@ afterEach(() => {
 beforeEach(async () => {
 	await db.delete(sampleReads);
 	await db.delete(sampleUploads);
+	await db.delete(subtractions);
+	await db.delete(legacyReferences);
+	await db.delete(jobs);
+	await db.delete(tasks);
 	await db.delete(uploadsTable);
 	await db.delete(users);
 });
@@ -62,6 +79,56 @@ async function* bodyOf(text: string): AsyncIterable<Uint8Array> {
 }
 
 type SeedOverrides = Partial<typeof uploadsTable.$inferInsert>;
+
+/** Seed a subtraction made from `uploadId` by a job in `state`. */
+async function seedSubtraction(
+	conn: DbOrTx,
+	userId: number,
+	uploadId: number,
+	state: JobState,
+	deleted = false,
+): Promise<void> {
+	const job = takeFirstOrThrow(
+		await conn
+			.insert(jobs)
+			.values({
+				created_at: new Date(),
+				state,
+				user_id: userId,
+				workflow: "create_subtraction",
+			})
+			.returning({ id: jobs.id }),
+	);
+
+	await conn.insert(subtractions).values({
+		deleted,
+		job_id: job.id,
+		name: "Arabidopsis",
+		upload_id: uploadId,
+		user_id: userId,
+	});
+}
+
+/** Seed a reference imported from `uploadId` by a task with these values. */
+async function seedImport(
+	userId: number,
+	uploadId: number,
+	task: { complete: boolean; error?: string },
+): Promise<void> {
+	const { id: taskId } = takeFirstOrThrow(
+		await db
+			.insert(tasks)
+			.values({ created_at: new Date(), type: "import_reference", ...task })
+			.returning({ id: tasks.id }),
+	);
+
+	await db.insert(legacyReferences).values({
+		name: "Imported",
+		task_id: taskId,
+		upload_id: uploadId,
+		user_id: userId,
+	});
+}
 
 async function seedUpload(
 	userId: number,
@@ -459,6 +526,154 @@ describe("deleteUpload", () => {
 			.where(eq(uploadsTable.id, reserved.id));
 
 		expect(row?.removed).toBe(true);
+	});
+});
+
+describe("deleteUpload claims", () => {
+	async function tryDelete(uploadId: number, conn: Db = db): Promise<unknown> {
+		return deleteUpload(conn, new MemoryStorage(), testLogger, uploadId).then(
+			() => "deleted",
+			(err) => err,
+		);
+	}
+
+	it.each(["pending", "running"] as const)(
+		"refuses while a %s job creates a subtraction from the upload",
+		async (state) => {
+			const userId = await seedUser(db);
+			const upload = await seedUpload(userId, { type: "subtraction" });
+			await seedSubtraction(db, userId, upload.id, "succeeded");
+			await seedSubtraction(db, userId, upload.id, state);
+
+			expect(await tryDelete(upload.id)).toBeInstanceOf(UploadReservedError);
+		},
+	);
+
+	it.each(["succeeded", "failed", "cancelled"] as const)(
+		"deletes once the subtraction job has %s",
+		async (state) => {
+			const userId = await seedUser(db);
+			const upload = await seedUpload(userId, { type: "subtraction" });
+			await seedSubtraction(db, userId, upload.id, state);
+
+			expect(await tryDelete(upload.id)).toBe("deleted");
+		},
+	);
+
+	it("ignores a deleted subtraction", async () => {
+		const userId = await seedUser(db);
+		const upload = await seedUpload(userId, { type: "subtraction" });
+		await seedSubtraction(db, userId, upload.id, "pending", true);
+
+		expect(await tryDelete(upload.id)).toBe("deleted");
+	});
+
+	it("refuses while a task imports a reference from the upload", async () => {
+		const userId = await seedUser(db);
+		const upload = await seedUpload(userId, { type: "reference" });
+		await seedImport(userId, upload.id, { complete: false });
+
+		expect(await tryDelete(upload.id)).toBeInstanceOf(UploadReservedError);
+	});
+
+	it.each([
+		{ complete: true },
+		{ complete: true, error: "failed" },
+		{ complete: false, error: "failed" },
+	])("deletes once the import task has ended: %o", async (task) => {
+		const userId = await seedUser(db);
+		const upload = await seedUpload(userId, { type: "reference" });
+		await seedImport(userId, upload.id, task);
+
+		expect(await tryDelete(upload.id)).toBe("deleted");
+	});
+
+	/**
+	 * Run `second` while the transaction running `first` is open, and commit
+	 * `first` only once `second` waits for its lock. Returns what `second` does.
+	 */
+	async function race<T>(
+		first: (tx: DbOrTx) => Promise<void>,
+		second: (conn: Db) => Promise<T>,
+	): Promise<T> {
+		const holder = database.connect();
+		const waiter = database.connect();
+		const polling = new AbortController();
+		onTestFinished(async () => {
+			polling.abort();
+			await Promise.all([holder.close(), waiter.close()]);
+		});
+		const waiterPid = await getBackendPid(waiter.db);
+
+		const { pending, waited } = await holder.db.transaction(async (tx) => {
+			await first(tx);
+			const pending = second(waiter.db);
+			const waited = await Promise.race([
+				pending.then(() => false),
+				waitForLockWait(db, waiterPid, polling.signal).then(() => true),
+			]);
+			// Wrapped, so the transaction does not wait for the blocked promise.
+			return { pending, waited };
+		});
+
+		expect(waited).toBe(true);
+
+		return pending;
+	}
+
+	it("sees a subtraction claim that commits while it waits", async () => {
+		const userId = await seedUser(db);
+		const upload = await seedUpload(userId, { type: "subtraction" });
+
+		const result = await race(
+			async (tx) => {
+				await lockUploadForUse(tx, upload.id, "subtraction");
+				await seedSubtraction(tx, userId, upload.id, "pending");
+			},
+			(conn) => tryDelete(upload.id, conn),
+		);
+
+		expect(result).toBeInstanceOf(UploadReservedError);
+	});
+
+	it("sees a sample claim that commits while it waits", async () => {
+		const userId = await seedUser(db);
+		const upload = await seedUpload(userId);
+
+		const result = await race(
+			async (tx) => {
+				await reserveUploads(tx, [upload.id]);
+				await tx
+					.insert(sampleUploads)
+					.values({ sample: "sample-1", upload_id: upload.id, index: 0 });
+			},
+			(conn) => tryDelete(upload.id, conn),
+		);
+
+		expect(result).toBeInstanceOf(UploadReservedError);
+	});
+
+	it("stops a subtraction that waits for a delete to commit", async () => {
+		const userId = await seedUser(db);
+		const upload = await seedUpload(userId, { type: "subtraction" });
+
+		const result = await race(
+			async (tx) => {
+				await tx
+					.update(uploadsTable)
+					.set({ deletedAt: new Date(), removed: true })
+					.where(eq(uploadsTable.id, upload.id));
+			},
+			(conn) =>
+				createSubtraction(conn, {
+					name: "Arabidopsis",
+					nickname: "",
+					uploadId: upload.id,
+					userId,
+				}).catch((err) => err),
+		);
+
+		expect(result).toBeInstanceOf(SubtractionUploadNotFoundError);
 	});
 });
 

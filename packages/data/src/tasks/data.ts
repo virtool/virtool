@@ -114,7 +114,7 @@ export async function createTask(
  * under it is served by that index rather than scanning a table whose completed
  * rows accumulate without bound.
  */
-function isActive(): SQL | undefined {
+export function isActive(): SQL | undefined {
 	return and(eq(tasksTable.complete, false), isNull(tasksTable.error));
 }
 

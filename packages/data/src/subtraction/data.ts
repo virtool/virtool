@@ -28,7 +28,7 @@ import { users } from "../db/schema/users";
 import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
-import { whereUploadNotDeleted } from "../uploads/data";
+import { lockUploadForUse, whereUploadNotDeleted } from "../uploads/data";
 
 /** Fields accepted when creating a subtraction. */
 export type CreateSubtractionValues = {
@@ -91,7 +91,10 @@ export class SubtractionAlreadyFinalizedError extends AppError {}
  */
 export class SubtractionNotOwnedError extends AppError {}
 
-/** Thrown when the upload a subtraction is created from does not exist. */
+/**
+ * Thrown when the upload a subtraction is created from does not exist, is
+ * deleted or unfinished, or is not a subtraction upload.
+ */
 export class SubtractionUploadNotFoundError extends AppError {}
 
 const jobUser = alias(users, "job_user");
@@ -426,13 +429,9 @@ export async function createSubtraction(
 	values: CreateSubtractionValues,
 ): Promise<Subtraction> {
 	const newId = await db.transaction(async (tx) => {
-		const upload = await tx
-			.select({ id: uploads.id })
-			.from(uploads)
-			.where(eq(uploads.id, values.uploadId))
-			.limit(1);
+		const upload = await lockUploadForUse(tx, values.uploadId, "subtraction");
 
-		if (upload.length === 0) {
+		if (!upload) {
 			throw new SubtractionUploadNotFoundError();
 		}
 

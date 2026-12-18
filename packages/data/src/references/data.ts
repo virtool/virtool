@@ -48,6 +48,7 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { getSettings } from "../settings/data";
 import { createTask } from "../tasks/data";
+import { lockUploadForUse } from "../uploads/data";
 import { grantablePrincipalFilter } from "../users/principals";
 import { getUserIdentity, selectSetUpUsername } from "../users/username";
 
@@ -80,7 +81,10 @@ export class ReferenceArchivedError extends AppError {}
 /** Thrown when the reference a clone is created from does not exist. */
 export class ReferenceCloneSourceNotFoundError extends AppError {}
 
-/** Thrown when the upload a reference is imported from does not exist. */
+/**
+ * Thrown when the upload a reference is imported from does not exist, is
+ * deleted or unfinished, or is not a reference upload.
+ */
 export class ReferenceImportUploadNotFoundError extends AppError {}
 
 /** Thrown when a membership operation targets a non-existent member row. */
@@ -697,11 +701,7 @@ export async function createReference(
 			taskType = "clone_reference";
 			taskContext = { manifest, user_id: values.userId };
 		} else if (values.importFrom !== undefined) {
-			const [upload] = await tx
-				.select({ id: uploads.id, nameOnDisk: uploads.nameOnDisk })
-				.from(uploads)
-				.where(eq(uploads.id, values.importFrom))
-				.limit(1);
+			const upload = await lockUploadForUse(tx, values.importFrom, "reference");
 
 			if (!upload) {
 				throw new ReferenceImportUploadNotFoundError();

@@ -14,6 +14,7 @@ import { settings } from "../db/schema/settings";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { seedSettings } from "../settings/test/fixtures";
+import { getBackendPid, waitForLockWait } from "../test/locks";
 import {
 	deleteActiveBrowserSession,
 	deleteExpiredSessions,
@@ -118,30 +119,6 @@ describe("resolveBrowserSession", () => {
 	});
 });
 
-async function getBackendPid(db: Db): Promise<number> {
-	const [row] = await db.execute<{ pid: number }>(
-		sql`select pg_backend_pid() as pid`,
-	);
-	return Number(row?.pid);
-}
-
-/** Resolve once another backend waits on a lock, or stop polling on abort. */
-async function waitForLockWait(
-	pid: number,
-	signal: AbortSignal,
-): Promise<void> {
-	while (!signal.aborted) {
-		const [row] = await db.execute<{ waiting: boolean }>(
-			sql`select wait_event_type = 'Lock' as waiting
-				from pg_stat_activity where pid = ${pid}`,
-		);
-		if (row?.waiting) {
-			return;
-		}
-		await new Promise((resolve) => setTimeout(resolve, 10));
-	}
-}
-
 function createLatch(): { promise: Promise<void>; release: () => void } {
 	const latch = { release: () => {} };
 	const promise = new Promise<void>((resolve) => {
@@ -181,7 +158,7 @@ describe("resolveBrowserSessionForUpdate", () => {
 			userLocked.release();
 			const revocationWaited = await Promise.race([
 				revocationLocked.promise.then(() => false),
-				waitForLockWait(revocationPid, polling.signal).then(() => true),
+				waitForLockWait(db, revocationPid, polling.signal).then(() => true),
 			]);
 
 			const deleted = tx
@@ -191,7 +168,7 @@ describe("resolveBrowserSessionForUpdate", () => {
 				.execute();
 			await Promise.race([
 				deleted,
-				waitForLockWait(credentialPid, polling.signal),
+				waitForLockWait(db, credentialPid, polling.signal),
 			]);
 			sessionsDeleting.release();
 

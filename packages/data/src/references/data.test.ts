@@ -14,6 +14,7 @@ import {
 } from "../db/schema/references";
 import { settings } from "../db/schema/settings";
 import { tasks } from "../db/schema/tasks";
+import { uploads } from "../db/schema/uploads";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { seedChange, seedIndex, seedOtu } from "../indexes/test/fixtures";
@@ -24,6 +25,7 @@ import {
 	checkReferenceVisibility,
 	createReference,
 	getReference,
+	ReferenceImportUploadNotFoundError,
 	ReferenceMemberConflictError,
 	removeReferenceGroup,
 	removeReferenceUser,
@@ -57,6 +59,7 @@ beforeEach(async () => {
 	await db.delete(legacyReferenceGroups);
 	await db.delete(legacyReferences);
 	await db.delete(tasks);
+	await db.delete(uploads);
 	await db.delete(userGroups);
 	await db.delete(groups);
 	await db.delete(users);
@@ -74,6 +77,25 @@ async function seedReference(): Promise<number> {
 	});
 
 	return reference.id;
+}
+
+async function seedUpload(
+	overrides: Partial<typeof uploads.$inferInsert> = {},
+): Promise<number> {
+	return takeFirstOrThrow(
+		await db
+			.insert(uploads)
+			.values({
+				createdAt: new Date(),
+				name: "reference.json.gz",
+				nameOnDisk: `disk-${Math.random()}`,
+				ready: true,
+				type: "reference",
+				userId,
+				...overrides,
+			})
+			.returning({ id: uploads.id }),
+	).id;
 }
 
 async function seedGroup(): Promise<number> {
@@ -167,6 +189,30 @@ describe("getReference", () => {
 		});
 		expect(result.latestBuild?.user).toEqual(system);
 		expect(result.contributors).toEqual([{ ...system, count: 1 }]);
+	});
+});
+
+describe("createReference uploads", () => {
+	it.each([
+		["unfinished", { ready: false }],
+		["removed", { removed: true }],
+		["deleted", { deletedAt: new Date() }],
+		["wrong-type", { type: "reads" }],
+	] as const)("rejects an upload that is %s", async (_state, overrides) => {
+		const uploadId = await seedUpload(overrides);
+
+		await expect(
+			createReference(db, {
+				name: "Imported",
+				description: "",
+				organism: "",
+				importFrom: uploadId,
+				userId,
+			}),
+		).rejects.toThrow(ReferenceImportUploadNotFoundError);
+
+		expect(await db.select().from(legacyReferences)).toHaveLength(0);
+		expect(await db.select().from(tasks)).toHaveLength(0);
 	});
 });
 

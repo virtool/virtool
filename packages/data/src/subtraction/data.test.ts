@@ -57,7 +57,9 @@ beforeEach(async () => {
 	userId = await seedUser(db, { username: "bob" });
 });
 
-async function seedUpload(): Promise<number> {
+async function seedUpload(
+	overrides: Partial<typeof uploads.$inferInsert> = {},
+): Promise<number> {
 	return takeFirstOrThrow(
 		await db
 			.insert(uploads)
@@ -65,7 +67,10 @@ async function seedUpload(): Promise<number> {
 				createdAt: new Date(),
 				name: "genome.fa.gz",
 				nameOnDisk: `disk-${Math.random()}`,
+				ready: true,
+				type: "subtraction",
 				userId,
+				...overrides,
 			})
 			.returning({ id: uploads.id }),
 	).id;
@@ -369,6 +374,39 @@ describe("createSubtraction", () => {
 
 		expect(await db.select().from(subtractions)).toHaveLength(0);
 		expect(await db.select().from(jobs)).toHaveLength(0);
+	});
+});
+
+describe("createSubtraction uploads", () => {
+	it.each([
+		["unfinished", { ready: false }],
+		["removed", { removed: true }],
+		["deleted", { deletedAt: new Date() }],
+		["wrong-type", { type: "reads" }],
+	] as const)("rejects an upload that is %s", async (_state, overrides) => {
+		const uploadId = await seedUpload(overrides);
+
+		await expect(
+			createSubtraction(db, {
+				name: "Arabidopsis",
+				nickname: "",
+				uploadId,
+				userId,
+			}),
+		).rejects.toThrow(SubtractionUploadNotFoundError);
+
+		expect(await db.select().from(subtractions)).toHaveLength(0);
+		expect(await db.select().from(jobs)).toHaveLength(0);
+	});
+
+	it("creates more than one subtraction from the same upload", async () => {
+		const uploadId = await seedUpload();
+		const values = { name: "Arabidopsis", nickname: "", uploadId, userId };
+
+		await createSubtraction(db, values);
+		await createSubtraction(db, values);
+
+		expect(await db.select().from(subtractions)).toHaveLength(2);
 	});
 });
 
