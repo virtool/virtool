@@ -58,7 +58,7 @@ export default function AnalysisItem({ analysis }: AnalysisItemProps) {
 
 	return (
 		<>
-			<tr className="max-2xl:border-b-0! 2xl:nth-last-2:border-b-0!">
+			<tr className="max-2xl:border-b-0! 2xl:nth-last-2:border-b-0! max-2xl:[&>td]:pb-1!">
 				<td className="font-medium">
 					{checkSupportedWorkflow(workflow) ? (
 						<Link
@@ -152,7 +152,7 @@ export default function AnalysisItem({ analysis }: AnalysisItemProps) {
 				</TableActionsCell>
 			</tr>
 			<tr className="2xl:hidden">
-				<td className="pt-0!" colSpan={NARROW_COLUMN_COUNT}>
+				<td className="pt-0! pb-4!" colSpan={NARROW_COLUMN_COUNT}>
 					<div className="flex flex-wrap items-center gap-1">
 						<AnalysisBadge
 							to="/refs/$refId/indexes/$indexId"
