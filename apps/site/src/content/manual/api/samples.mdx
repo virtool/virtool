@@ -1,13 +1,13 @@
 ---
 title: "Samples"
-description: "Create and read samples through the API."
+description: "Create, search, and read samples through the API."
 order: 3
 ---
 
 ## Overview
 
 Create a sample from read files that you [uploaded](/docs/api/uploads) through the API.
-Then read the sample back.
+Then read the sample back, or search all the samples that you can read.
 
 ## Create a sample
 
@@ -43,6 +43,55 @@ sample.
 The server sends back a `201` response with the new sample. Virtool then starts a job
 that builds the sample from the uploaded files.
 
+## Search samples
+
+<Endpoint method="GET" path="/api/v1/samples" right="read" />
+
+```bash
+curl --get --user "$VT_USERNAME:$VT_API_KEY" \
+  --data-urlencode "term=leaf" \
+  --data "labels=1" \
+  --data "labels=2" \
+  --data "perPage=50" \
+  "$VT_URL/api/v1/samples"
+```
+
+The results contain only the samples that your account can read. All query parameters
+are optional.
+
+| Parameter       | Type    | Rule                                                                     |
+| --------------- | ------- | ------------------------------------------------------------------------ |
+| `term`          | string  | Finds samples whose name contains this text. Ignores case.               |
+| `labels`        | integer | A label ID. Can repeat. Finds samples with at least one of the labels.   |
+| `users`         | integer | A user ID. Can repeat. Finds samples that belong to one of the users.    |
+| `groups`        | integer | A group ID. Can repeat. Finds samples that belong to one of the groups.  |
+| `workflows`     | string  | A workflow and its state, such as `nuvs:ready`. Can repeat.              |
+| `createdAfter`  | date    | The first day to include, as `YYYY-MM-DD` in UTC.                        |
+| `createdBefore` | date    | The last day to include, as `YYYY-MM-DD` in UTC.                         |
+| `sort`          | string  | One of `createdAt`, `name`, or `user`. Defaults to `createdAt`.          |
+| `direction`     | string  | One of `ascending` or `descending`. Defaults to `descending`.            |
+| `page`          | integer | The page number. Defaults to `1`.                                        |
+| `perPage`       | integer | The number of samples on each page, from `1` to `100`. Defaults to `25`. |
+
+To give more than one value, repeat the parameter. Each parameter accepts a maximum of
+100 values. A sample must match all the different parameters that you send.
+
+For `workflows`, the workflow is `pathoscope` or `nuvs`, and the state is `none`,
+`pending`, or `ready`. If you give more than one state for a workflow, a sample must
+match one of them. If you give more than one workflow, a sample must match all of them.
+The server ignores an unknown workflow or state.
+
+The server sends back a `200` response with one page of samples:
+
+| Field        | Meaning                                                       |
+| ------------ | ------------------------------------------------------------- |
+| `items`      | The samples on this page.                                     |
+| `page`       | The page number.                                              |
+| `perPage`    | The maximum number of samples on each page.                   |
+| `pageCount`  | The number of pages.                                          |
+| `foundCount` | The number of samples that match the search.                  |
+| `totalCount` | The number of samples that you can read, without the filters. |
+
 ## Read a sample
 
 <Endpoint method="GET" path="/api/v1/samples/{sampleId}" right="read" />
@@ -58,10 +107,10 @@ The server sends back a `200` response with the sample.
 
 | Status | Meaning                                                                         |
 | ------ | ------------------------------------------------------------------------------- |
-| `200`  | The sample was read.                                                            |
+| `200`  | The sample was read, or the search is complete.                                 |
 | `201`  | The sample was created.                                                         |
 | `400`  | The JSON body or sample ID is malformed, or a field refers to an invalid value. |
 | `401`  | The API credentials are missing or invalid.                                     |
 | `403`  | The API key or its owner lacks `create_sample`, or can't read the sample.       |
 | `404`  | The sample doesn't exist.                                                       |
-| `422`  | The sample fields are invalid.                                                  |
+| `422`  | The sample fields or the search parameters are invalid.                         |

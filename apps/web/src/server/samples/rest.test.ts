@@ -45,7 +45,9 @@ vi.mock("../composition", () => ({
 	storage: new MemoryStorage(),
 }));
 
-const { handleSampleCreate, handleSampleGet } = await import("./rest");
+const { handleSampleCreate, handleSampleGet, handleSamplesFind } = await import(
+	"./rest"
+);
 const { seedApiKey, seedUser } = await import(
 	"@virtool/data/auth/test/fixtures"
 );
@@ -214,6 +216,98 @@ describe("handleSampleGet", () => {
 		const response = await handleSampleGet(
 			new Request("https://virtool.test/api/v1/samples/1"),
 			"1",
+		);
+
+		expect(response.status).toBe(401);
+	});
+});
+
+describe("handleSamplesFind", () => {
+	async function seedSamples(
+		userId: number,
+		names: string[],
+		allRead = false,
+	): Promise<void> {
+		await db.insert(legacySamples).values(
+			names.map((name, index) => ({
+				name,
+				library_type: "normal" as const,
+				created_at: new Date(Date.UTC(2026, 0, index + 1, 12)),
+				user_id: userId,
+				all_read: allRead,
+			})),
+		);
+	}
+
+	function findRequest(key: string, query = ""): Request {
+		return new Request(`https://virtool.test/api/v1/samples${query}`, {
+			headers: { authorization: basicAuthHeader("alice", key) },
+		});
+	}
+
+	it("returns only the samples the caller may read", async () => {
+		const owner = await seedUser(db, { username: "owner" });
+		const userId = await seedUser(db);
+		const key = await seedApiKey(db, userId);
+		await seedSamples(owner, ["Private"]);
+		await seedSamples(owner, ["Public"], true);
+		await seedSamples(userId, ["Own"]);
+
+		const response = await handleSamplesFind(
+			findRequest(key, "?sort=name&direction=ascending"),
+		);
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			foundCount: 2,
+			totalCount: 2,
+			page: 1,
+			perPage: 25,
+			items: [{ name: "Own" }, { name: "Public" }],
+		});
+	});
+
+	it("filters, sorts, and paginates from the query string", async () => {
+		const userId = await seedUser(db);
+		const key = await seedApiKey(db, userId);
+		await seedSamples(userId, ["Leaf A", "Leaf B", "Leaf C", "Leaf D", "Root"]);
+
+		const response = await handleSamplesFind(
+			findRequest(
+				key,
+				`?term=leaf&users=${userId}&users=999999&createdAfter=2026-01-02&createdBefore=2026-01-04&sort=name&direction=ascending&page=2&perPage=2`,
+			),
+		);
+
+		expect(await response.json()).toMatchObject({
+			foundCount: 3,
+			totalCount: 5,
+			page: 2,
+			pageCount: 2,
+			perPage: 2,
+			items: [{ name: "Leaf D" }],
+		});
+	});
+
+	it.each([
+		"page=0",
+		"page=two",
+		"perPage=101",
+		"labels=1&labels=x",
+		"createdAfter=2026-02-31",
+		"sort=host",
+	])("returns 422 for %s", async (query) => {
+		const userId = await seedUser(db);
+		const key = await seedApiKey(db, userId);
+
+		const response = await handleSamplesFind(findRequest(key, `?${query}`));
+
+		expect(response.status).toBe(422);
+	});
+
+	it("returns 401 without credentials", async () => {
+		const response = await handleSamplesFind(
+			new Request("https://virtool.test/api/v1/samples"),
 		);
 
 		expect(response.status).toBe(401);
