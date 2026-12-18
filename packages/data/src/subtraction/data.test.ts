@@ -82,7 +82,12 @@ async function linkSample(name: string, subtractionId: number): Promise<void> {
 	const sampleId = takeFirstOrThrow(
 		await db
 			.insert(legacySamples)
-			.values({ name, library_type: "normal", created_at: new Date() })
+			.values({
+				name,
+				library_type: "normal",
+				created_at: new Date(),
+				user_id: userId,
+			})
 			.returning({ id: legacySamples.id }),
 	).id;
 

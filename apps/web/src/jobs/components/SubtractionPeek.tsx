@@ -1,8 +1,8 @@
+import Attribution from "@base/Attribution";
 import Box from "@base/Box";
 import Link from "@base/Link";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import QueryError from "@base/QueryError";
-import { SubtractionAttribution } from "@subtraction/components/Attribution";
 import { useFetchSubtraction } from "@subtraction/queries";
 
 type SubtractionPeekProps = {
@@ -49,7 +49,7 @@ export default function SubtractionPeek({
 					)}
 				</div>
 				<div className="col-span-2 font-normal">
-					<SubtractionAttribution user={user} time={createdAt} />
+					<Attribution user={user} time={createdAt} />
 				</div>
 			</div>
 		</Box>

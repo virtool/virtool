@@ -101,6 +101,7 @@ async function seedSubtraction(
 		.values({
 			name: `Subtraction ${Math.random()}`,
 			job_id: jobId,
+			user_id: userId,
 			...overrides,
 		})
 		.returning({ id: subtractions.id });

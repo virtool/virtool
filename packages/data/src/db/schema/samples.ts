@@ -87,7 +87,7 @@ export const legacySamples = pgTable(
 		group_write: boolean("group_write")
 			.$defaultFn(() => false)
 			.notNull(),
-		user_id: integer("user_id"),
+		user_id: integer("user_id").notNull(),
 		job_id: integer("job_id"),
 	},
 	(table) => [

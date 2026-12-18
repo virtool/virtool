@@ -55,7 +55,6 @@ import {
 	SampleLabelsNotFoundError,
 	SampleNameConflictError,
 	SampleNotFoundError,
-	SampleOwnerlessError,
 	sampleReadableFilter,
 	updateSample,
 	updateSampleRights,
@@ -160,7 +159,7 @@ async function seedSubtraction(name: string): Promise<number> {
 	return takeFirstOrThrow(
 		await db
 			.insert(subtractions)
-			.values({ name })
+			.values({ name, user_id: ownerId })
 			.returning({ id: subtractions.id }),
 	).id;
 }
@@ -337,18 +336,6 @@ describe("findSamples", () => {
 			});
 		},
 	);
-
-	it("gives an ownerless sample the unknown kind", async () => {
-		await seedSample({ user_id: null });
-
-		const result = await findSamples(db, options, adminActor);
-
-		expect(result.items[0]?.user).toEqual({
-			id: 0,
-			username: "",
-			kind: "unknown",
-		});
-	});
 
 	it("leaves samples the caller cannot read out of both counts", async () => {
 		await seedSample({ user_id: ownerId, name: "Mine" });
@@ -754,13 +741,6 @@ describe("getSample", () => {
 			username: "service",
 			kind: "service",
 		});
-	});
-
-	it("throws when the sample has no owner", async () => {
-		const sampleId = await seedSample({ user_id: null });
-		await expect(getSample(db, sampleId)).rejects.toBeInstanceOf(
-			SampleOwnerlessError,
-		);
 	});
 });
 
