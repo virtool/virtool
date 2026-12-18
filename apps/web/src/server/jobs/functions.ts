@@ -8,6 +8,7 @@ import {
 	type JobSearchResult,
 	JobState,
 	JobWorkflow,
+	rowIdSchema,
 } from "@virtool/contracts";
 import {
 	findJobs,
@@ -21,7 +22,6 @@ import { z } from "zod";
 import { authenticated } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import { rowIdSchema } from "../validation";
 
 const findJobsSchema = z.object({
 	page: z.number().int().min(1).default(1),

@@ -1,10 +1,14 @@
-import { SampleCreateRequest } from "@virtool/contracts";
+import { SampleCreateRequest, SampleSearchRequest } from "@virtool/contracts";
 import { getSample } from "@virtool/data/samples/data";
 import { requireAuthenticatedRequest } from "../auth/middleware";
 import { hasPermission } from "../auth/policy";
 import { db } from "../composition";
 import { getSampleErrorResponse } from "./errors";
-import { createSampleForUser, hasSampleRight } from "./service";
+import {
+	createSampleForUser,
+	findSamplesForUser,
+	hasSampleRight,
+} from "./service";
 
 function jsonResponse(body: unknown, status: number): Response {
 	return Response.json(body, { status });
@@ -48,6 +52,51 @@ export async function handleSampleCreate(request: Request): Promise<Response> {
 	} catch (err) {
 		return sampleErrorResponse(err);
 	}
+}
+
+// Numbers that don't parse become `NaN`, which the schema rejects.
+function parseSearchParams(params: URLSearchParams) {
+	function getNumber(name: string): number | undefined {
+		const value = params.get(name);
+		return value === null ? undefined : Number(value);
+	}
+
+	return SampleSearchRequest.safeParse({
+		page: getNumber("page"),
+		perPage: getNumber("perPage"),
+		term: params.get("term") ?? undefined,
+		labels: params.getAll("labels").map(Number),
+		workflows: params.getAll("workflows"),
+		users: params.getAll("users").map(Number),
+		groups: params.getAll("groups").map(Number),
+		createdAfter: params.get("createdAfter") ?? undefined,
+		createdBefore: params.get("createdBefore") ?? undefined,
+		sort: params.get("sort") ?? undefined,
+		direction: params.get("direction") ?? undefined,
+	});
+}
+
+/**
+ * Search the samples the caller may read for `GET /api/v1/samples`.
+ *
+ * A filter that takes several values repeats its parameter, as in
+ * `labels=1&labels=2`.
+ */
+export async function handleSamplesFind(request: Request): Promise<Response> {
+	const principal = await requireAuthenticatedRequest(request);
+	if (principal instanceof Response) {
+		return principal;
+	}
+
+	const parsed = parseSearchParams(new URL(request.url).searchParams);
+	if (!parsed.success) {
+		return jsonResponse({ message: "Invalid sample search." }, 422);
+	}
+
+	return jsonResponse(
+		await findSamplesForUser(parsed.data, principal.userId),
+		200,
+	);
 }
 
 /** Read a sample for `GET /api/v1/samples/{id}`. */

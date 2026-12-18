@@ -3,6 +3,9 @@ import {
 	ANALYSIS_SORT_FIELDS,
 	AnalysisCreateRequest,
 	AnalysisWorkflow,
+	pageSchema,
+	perPageSchema,
+	rowIdSchema,
 	SORT_DIRECTIONS,
 } from "@virtool/contracts";
 import {
@@ -25,7 +28,6 @@ import { authenticated } from "../auth/policy";
 import { db, storage } from "../composition";
 import { ClientError } from "../errors";
 import { logger } from "../logger";
-import { pageSchema, perPageSchema, rowIdSchema } from "../validation";
 import { getAnalysisErrorResponse } from "./errors";
 import { createAnalysisForUser, hasAnalysisRights } from "./service";
 

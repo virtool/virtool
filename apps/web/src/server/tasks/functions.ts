@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
+import { rowIdSchema } from "@virtool/contracts";
 import { getTask, getTasks, TaskNotFoundError } from "@virtool/data/tasks/data";
 import { z } from "zod";
 import { authenticated } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import { rowIdSchema } from "../validation";
 
 const taskIdSchema = z.object({
 	taskId: rowIdSchema,

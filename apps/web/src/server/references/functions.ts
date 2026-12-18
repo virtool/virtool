@@ -1,8 +1,12 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import {
+	pageSchema,
+	perPageSchema,
 	ReferenceCreateRequest,
 	type ReferenceRight,
 	ReferenceUpdateRequest,
+	rowIdSchema,
+	searchTermSchema,
 } from "@virtool/contracts";
 import {
 	addReferenceGroup,
@@ -31,12 +35,6 @@ import { ForbiddenError } from "../auth/middleware";
 import { authenticated, permission } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import {
-	pageSchema,
-	perPageSchema,
-	rowIdSchema,
-	searchTermSchema,
-} from "../validation";
 import { assertReferenceVisible, isReferenceVisible } from "./visibility";
 
 const referenceIdSchema = z.object({

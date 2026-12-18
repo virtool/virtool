@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { bannerColors } from "@virtool/contracts";
+import { bannerColors, rowIdSchema } from "@virtool/contracts";
 import {
 	BannerNotFoundError,
 	clearActiveBanner,
@@ -14,7 +14,6 @@ import { z } from "zod";
 import { adminRole, authenticated } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import { rowIdSchema } from "../validation";
 
 const colorSchema = z.enum(bannerColors);
 

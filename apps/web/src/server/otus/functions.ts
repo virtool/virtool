@@ -4,8 +4,12 @@ import {
 	IsolateUpdateRequest,
 	OtuCreateRequest,
 	OtuUpdateRequest,
+	pageSchema,
+	perPageSchema,
+	rowIdSchema,
 	SequenceCreateRequest,
 	SequenceUpdateRequest,
+	searchTermSchema,
 } from "@virtool/contracts";
 import { listByOtu } from "@virtool/data/history/data";
 import {
@@ -46,12 +50,6 @@ import {
 	assertOtuVisible,
 	assertReferenceVisible,
 } from "../references/visibility";
-import {
-	pageSchema,
-	perPageSchema,
-	rowIdSchema,
-	searchTermSchema,
-} from "../validation";
 
 // An OTU, isolate, or sequence id is the 8-character string Mongo's `_id` held,
 // not a Postgres serial, so `rowIdSchema` does not apply.

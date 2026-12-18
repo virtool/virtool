@@ -1,7 +1,13 @@
-import type { Sample, SampleCreateRequest } from "@virtool/contracts";
+import type {
+	Sample,
+	SampleCreateRequest,
+	SampleSearchRequest,
+	SampleSearchResult,
+} from "@virtool/contracts";
 import {
 	checkSampleRight,
 	createSample,
+	findSamples,
 	resolveSampleActor,
 	type SampleRight,
 } from "@virtool/data/samples/data";
@@ -47,4 +53,39 @@ export function createSampleForUser(
 		files: data.files,
 		userId,
 	});
+}
+
+// A date filter names calendar days, but `created_at` is stored as a UTC
+// instant. Both bounds resolve against UTC midnight so that a filtered month
+// holds the same samples whatever timezone the viewer picked it in.
+function startOfUtcDay(date: string): Date {
+	return new Date(`${date}T00:00:00.000Z`);
+}
+
+// The upper bound covers the whole of its own day, so it resolves to the start
+// of the day after — the exclusive bound `findSamples` expects.
+function startOfNextUtcDay(date: string): Date {
+	const start = startOfUtcDay(date);
+	start.setUTCDate(start.getUTCDate() + 1);
+	return start;
+}
+
+/** Find a page of the samples that `userId` may read. */
+export async function findSamplesForUser(
+	data: SampleSearchRequest,
+	userId: number,
+): Promise<SampleSearchResult> {
+	const { createdAfter, createdBefore, direction, sort, ...filters } = data;
+	const actor = await resolveSampleActor(db, userId);
+
+	return findSamples(
+		db,
+		{
+			...filters,
+			createdAfter: createdAfter ? startOfUtcDay(createdAfter) : null,
+			createdBefore: createdBefore ? startOfNextUtcDay(createdBefore) : null,
+			sort: { direction, field: sort ?? "createdAt" },
+		},
+		actor,
+	);
 }

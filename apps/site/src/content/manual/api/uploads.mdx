@@ -4,6 +4,8 @@ description: "Upload a file to Virtool through the API."
 order: 2
 ---
 
+import { UploadCreateRequest } from "@virtool/contracts";
+
 ## Overview
 
 Upload a file in three steps:
@@ -37,17 +39,12 @@ curl --user "$VT_USERNAME:$VT_API_KEY" \
 }
 ```
 
-| Field  | Type    | Rule                                                                    |
-| ------ | ------- | ----------------------------------------------------------------------- |
-| `name` | string  | Filename.                                                               |
-| `type` | string  | One of `reference`, `reads`, or `subtraction`.                          |
-| `size` | integer | Exact file size in bytes, from 0 to the configured maximum upload size. |
+<SchemaTable schema={UploadCreateRequest} />
 
 An administrator sets the [maximum upload size](/docs/guide/administration#uploads). It
 defaults to 5,000,000,000 bytes and can be raised to the hard upload limit of
 120,000,000,000 bytes (120 GB). A `size` that exceeds the configured maximum returns
-`413`; one that exceeds the hard upload limit fails validation with `422`. Check the
-initialization response before starting the block uploads.
+`413`. Check the initialization response before starting the block uploads.
 
 The server sends back a `201` response.
 
@@ -159,6 +156,6 @@ doesn't remain until automatic cleanup.
 | `403`  | The API key or its owner lacks `upload_file`.                                                   |
 | `404`  | The upload doesn't exist, isn't owned by the caller, or isn't in the required unfinished state. |
 | `409`  | Finalization found no committed blob or its byte size differs from `size`.                      |
-| `413`  | The declared `size` exceeds the configured maximum but is within the hard upload limit.         |
+| `413`  | The declared `size` exceeds the configured maximum.                                             |
 | `422`  | The initialization fields are invalid.                                                          |
 | `503`  | Direct upload support is unavailable on this deployment.                                        |

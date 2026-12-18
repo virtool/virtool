@@ -1,0 +1,41 @@
+---
+import { getSchemaRows, type RequestLocation } from "@utils/schema";
+import type { z } from "zod";
+
+// The fields of a request, as the Zod schema that validates it describes them.
+type Props = {
+  schema: z.ZodObject;
+  location?: RequestLocation;
+};
+
+const { schema, location = "body" } = Astro.props;
+const rows = getSchemaRows(schema, location);
+---
+
+<table>
+  <thead>
+    <tr>
+      <th>{location === "query" ? "Parameter" : "Field"}</th>
+      <th>Type</th>
+      <th>Rule</th>
+    </tr>
+  </thead>
+  <tbody>
+    {
+      rows.map(({ name, type, rule }) => (
+        <tr>
+          <td>
+            <code>{name}</code>
+          </td>
+          <td>{type}</td>
+          <td>
+            {/* Every second part was between backticks. */}
+            {rule
+              .split("`")
+              .map((part, index) => (index % 2 ? <code>{part}</code> : part))}
+          </td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>
