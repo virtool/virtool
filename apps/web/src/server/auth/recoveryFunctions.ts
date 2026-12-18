@@ -25,8 +25,6 @@ import {
 } from "@virtool/data/auth/recovery";
 import { checkRecoveryRequestBudget } from "@virtool/data/auth/recoveryRateLimit";
 import { SetupCredentialError } from "@virtool/data/auth/setup";
-import { users } from "@virtool/data/db/schema/users";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, keyring } from "../composition";
 import { config } from "../config";
@@ -36,10 +34,10 @@ import {
 	isEmailDeliveryAvailable,
 } from "../email/delivery";
 import { ClientError } from "../errors";
+import { assertUserOperationAllowed } from "../users/operations";
 import { rowIdSchema } from "../validation";
 import { PROTECTED_OPERATIONS } from "./freshness";
 import { getClientIp } from "./ip";
-import { requireAdminRole } from "./middleware";
 import {
 	adminRole,
 	authenticated,
@@ -274,14 +272,11 @@ export const issueAdministratorRecoveryFn = createServerFn({ method: "POST" })
 	])
 	.validator(userIdSchema)
 	.handler(async ({ context, data }) => {
-		const [target] = await db
-			.select({ administratorRole: users.administratorRole })
-			.from(users)
-			.where(eq(users.id, data.userId))
-			.limit(1);
-		if (target?.administratorRole) {
-			await requireAdminRole(context.principal, "full");
-		}
+		await assertUserOperationAllowed(
+			context.principal,
+			{ userId: data.userId },
+			"recovery_link_manage",
+		);
 		const deliveryAvailable = await isEmailDeliveryAvailable();
 		try {
 			const issued = await issueRecoveryLink(db, {
@@ -326,14 +321,11 @@ export const revokeAdministratorRecoveryFn = createServerFn({ method: "POST" })
 	])
 	.validator(userIdSchema)
 	.handler(async ({ context, data }) => {
-		const [target] = await db
-			.select({ administratorRole: users.administratorRole })
-			.from(users)
-			.where(eq(users.id, data.userId))
-			.limit(1);
-		if (target?.administratorRole) {
-			await requireAdminRole(context.principal, "full");
-		}
+		await assertUserOperationAllowed(
+			context.principal,
+			{ userId: data.userId },
+			"recovery_link_manage",
+		);
 		await revokeAdministratorRecoveryLinks(db, data.userId);
 		return null;
 	});

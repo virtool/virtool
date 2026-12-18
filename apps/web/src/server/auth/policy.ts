@@ -31,7 +31,7 @@ import { resolveRestrictedSetup } from "./restricted";
 // A policy answers *what the caller may do*; the global authentication
 // middleware has already answered *who they are*. It states a floor, resolved
 // before the handler runs — a rule that depends on the row being touched stays
-// in the handler, after the read, with `requireAdminRole`.
+// in the handler, after the read, with `assertUserOperationAllowed`.
 //
 // It cannot be a wrapper around `createServerFn` — the Vite plugin matches that
 // call syntactically at the definition site, and behind a factory it stops

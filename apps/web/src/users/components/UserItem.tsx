@@ -1,9 +1,10 @@
-import { useCheckAdminRole } from "@administration/hooks";
+import { useFetchAccount } from "@account/account";
 import { InitialIcon, UserAvatar } from "@base/Icon";
 import Label from "@base/Label";
 import Link from "@base/Link";
 import type { PaletteColor } from "@base/types";
 import {
+	canEditUser,
 	getUserStatus,
 	userRoleDisplayNames,
 	userStatusDisplayNames,
@@ -25,9 +26,8 @@ type UserItemProps = {
  * One user in the table of users
  */
 export function UserItem({ user }: UserItemProps) {
-	const { hasPermission: canEdit } = useCheckAdminRole(
-		user.administratorRole === null ? "users" : "full",
-	);
+	const { data: account } = useFetchAccount();
+	const canEdit = canEditUser(account, user);
 	const isInvited = user.lifecycleState === "pending";
 	const label = isInvited ? (
 		<span className="text-gray-500 italic">No username yet</span>

@@ -1,6 +1,7 @@
 import {
-	checkCanResetTotp,
-	checkCanRevokeAccess,
+	canEditUser,
+	canManageUser,
+	canResetTotp,
 	getGroupRemoval,
 } from "@users/utils";
 import type { Account } from "@virtool/contracts";
@@ -8,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 const administrator = { administratorRole: "full" as const, id: 1 };
 
-describe("checkCanResetTotp()", () => {
+describe("canResetTotp()", () => {
 	it.each<[string, Account["administratorRole"], number, boolean, boolean]>([
 		["an enrolled user", "full", 2, true, true],
 		["a user without two-factor authentication", "full", 2, false, false],
@@ -16,27 +17,56 @@ describe("checkCanResetTotp()", () => {
 		["the administrator's own account", "full", 1, true, false],
 	])("should decide for %s", (_, role, userId, twoFactorEnabled, expected) => {
 		expect(
-			checkCanResetTotp(
+			canResetTotp(
 				{ administratorRole: role, id: 1 },
-				{ id: userId, twoFactorEnabled },
+				{ administratorRole: null, id: userId, twoFactorEnabled },
 			),
 		).toBe(expected);
 	});
 
 	it("should refuse while the account is unknown", () => {
 		expect(
-			checkCanResetTotp(undefined, { id: 2, twoFactorEnabled: true }),
+			canResetTotp(undefined, {
+				administratorRole: null,
+				id: 2,
+				twoFactorEnabled: true,
+			}),
 		).toBe(false);
 	});
 });
 
-describe("checkCanRevokeAccess()", () => {
+describe("canManageUser()", () => {
 	it.each([
 		["another user", administrator, 2, true],
 		["the administrator's own user", administrator, 1, false],
 		["an unknown account", undefined, 2, false],
-	])("should decide for %s", (_, account, userId, expected) => {
-		expect(checkCanRevokeAccess(account, userId)).toBe(expected);
+	])("should decide for %s", (_, account, id, expected) => {
+		expect(
+			canManageUser(account, { administratorRole: null, id }, "deactivate"),
+		).toBe(expected);
+	});
+});
+
+describe("canEditUser()", () => {
+	it.each<
+		[
+			string,
+			Account["administratorRole"],
+			Account["administratorRole"],
+			boolean,
+		]
+	>([
+		["a users administrator and a member", "users", null, true],
+		["a users administrator and an administrator", "users", "base", false],
+		["a full administrator and an administrator", "full", "full", true],
+		["a base administrator and a member", "base", null, false],
+	])("should decide for %s", (_, role, targetRole, expected) => {
+		expect(
+			canEditUser(
+				{ administratorRole: role, id: 1 },
+				{ administratorRole: targetRole, id: 2 },
+			),
+		).toBe(expected);
 	});
 });
 

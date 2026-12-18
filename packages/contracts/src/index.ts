@@ -49,4 +49,5 @@ export * from "./tasks";
 export * from "./timestamps";
 export * from "./uploads";
 export * from "./username";
+export * from "./userOperations";
 export * from "./users";

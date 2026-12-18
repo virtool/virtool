@@ -119,6 +119,21 @@ describe("<UserDetail />", () => {
 		});
 	});
 
+	it("doesn't offer deactivation on the administrator's own page", async () => {
+		const self = createFakeUser({ active: true, administratorRole: "full" });
+		mockGetAccount(
+			createFakeAccount({ id: self.id, administratorRole: "full" }),
+		);
+
+		renderUserDetail(self);
+
+		expect(await screen.findByText("Change Username")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Deactivate" }),
+		).not.toBeInTheDocument();
+		expect(screen.queryByText("Danger Zone")).not.toBeInTheDocument();
+	});
+
 	describe("<RevokeUserAccess />", () => {
 		it("lets an administrator revoke a user's access", async () => {
 			const revokeUserAccess = mockRevokeUserAccess(user);
