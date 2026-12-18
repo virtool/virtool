@@ -899,6 +899,7 @@ export async function changePassword(
 			.update(usersTable)
 			.set({
 				password: hashed,
+				passwordChangeRequired: false,
 				lastPasswordChange: new Date(),
 			})
 			.where(

@@ -42,6 +42,7 @@ describe("safeRedirect", () => {
 		"/email-remediation",
 		"/email-remediation-verify",
 		"/mfa-enrollment?redirect=%2F",
+		"/password-change?redirect=%2F",
 		42,
 		undefined,
 	])("discards %s", (target) => {

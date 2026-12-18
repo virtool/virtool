@@ -8,7 +8,9 @@ import {
 	hasSufficientAdminRole,
 	isApiKeyPrincipal,
 	isBrowserPrincipal,
+	isPasswordChangePrincipal,
 	isSetupPrincipal,
+	type PasswordChangePrincipal,
 	type Permission,
 	SESSION_NOT_FRESH_ERROR_NAME,
 	type SetupPrincipal,
@@ -26,6 +28,7 @@ import {
 	UnauthorizedError,
 } from "./middleware";
 import { resolveRestrictedSetup } from "./restricted";
+import { verifyBrowserPrincipal } from "./verify";
 
 // Every server function declares one of the policies below with `.middleware()`.
 // A policy answers *what the caller may do*; the global authentication
@@ -44,7 +47,11 @@ import { resolveRestrictedSetup } from "./restricted";
 // The global authentication middleware has already resolved the session and put
 // it here. Reusing it keeps an authenticated call to a single session lookup.
 type UpstreamContext = {
-	principal?: BrowserPrincipal | SetupPrincipal | null;
+	principal?:
+		| BrowserPrincipal
+		| PasswordChangePrincipal
+		| SetupPrincipal
+		| null;
 };
 
 // Absent only in tests, which run a handler without the global middleware.
@@ -97,6 +104,22 @@ const resolveSetup = createServerOnlyFn(
 		}
 
 		return { kind: "setup", ...restricted };
+	},
+);
+
+const resolvePasswordChange = createServerOnlyFn(
+	async (context: unknown): Promise<PasswordChangePrincipal> => {
+		const principal =
+			(context as UpstreamContext).principal ??
+			(await verifyBrowserPrincipal(db, getRequest()));
+
+		if (!principal) {
+			throw new UnauthorizedError();
+		}
+		if (!isPasswordChangePrincipal(principal)) {
+			throw new ForbiddenError();
+		}
+		return principal;
 	},
 );
 
@@ -281,6 +304,21 @@ export function setupOnly(purpose: SetupPurpose) {
 				forbid();
 			}
 
+			return next({ context: { principal } });
+		},
+	);
+}
+
+/**
+ * Callable only by a signed-in user who must replace their password.
+ *
+ * An ordinary user is refused, because this does not require a recent session.
+ * A function declaring this must appear in `passwordChangeEndpoints`.
+ */
+export function passwordChangeOnly() {
+	return createMiddleware({ type: "function" }).server(
+		async ({ context, next }) => {
+			const principal = await resolvePasswordChange(context);
 			return next({ context: { principal } });
 		},
 	);

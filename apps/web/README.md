@@ -96,6 +96,13 @@ successful sign-in, Virtool replaces an outdated hash. Users don't have to reset
 their passwords. If the replacement fails, Virtool logs the failure and the
 sign-in continues.
 
+Each password sign-in checks the password against the current policy. A user
+whose password is too short or too common can reach only `/password-change`
+until they set a new one. This applies to all of the user's browser sessions,
+also those that a passkey started. If an administrator raises the minimum
+length, the rule applies to each user at their next password sign-in. Sessions
+that are already open continue until then. API keys are never restricted.
+
 ### Rate limits
 
 Budgets are shared across web instances. A refused request gets a 429.
@@ -118,8 +125,8 @@ gives the browser a `login_device` cookie for 30 days. That browser then spends
 its own budget, so failures from other browsers can't lock the owner out. A
 password change invalidates these devices.
 
-A failed password or authenticator code at a recent-authentication challenge
-spends the account budget. A correct one gives it back, and a passkey works
+A failed password or authenticator code at a recent-authentication challenge, or
+a failed current password on `/password-change`, spends the account budget. A correct one gives it back, and a passkey works
 while the budget is spent. An authenticator code that a challenge already
 accepted is refused for two minutes.
 
@@ -203,6 +210,7 @@ open:
 | `/verify-email`                                   | Email verification links                                              |
 | `/email-remediation`, `/email-remediation-verify` | Legacy email remediation                                              |
 | `/mfa-enrollment`                                 | TOTP enrollment under the `required` MFA policy                       |
+| `/password-change`                                | Replacement of a password that breaks the password policy             |
 
 ### Two-factor authentication
 

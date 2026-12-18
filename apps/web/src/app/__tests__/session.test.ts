@@ -3,6 +3,7 @@ import { userServerFnMocks } from "@tests/server-fn/users";
 import {
 	FORBIDDEN_ERROR_NAME,
 	MFA_ENROLLMENT_REQUIRED_ERROR_NAME,
+	PASSWORD_CHANGE_REQUIRED_ERROR_NAME,
 	SESSION_NOT_FRESH_ERROR_NAME,
 	SETUP_REQUIRED_ERROR_NAME,
 	UNAUTHORIZED_ERROR_NAME,
@@ -131,6 +132,7 @@ describe("endSession", () => {
 
 	it.each([
 		[MFA_ENROLLMENT_REQUIRED_ERROR_NAME, undefined, "/mfa-enrollment"],
+		[PASSWORD_CHANGE_REQUIRED_ERROR_NAME, undefined, "/password-change"],
 		[SETUP_REQUIRED_ERROR_NAME, "email_remediation", "/email-remediation"],
 	])("sends %s to its wall", async (name, purpose, path) => {
 		const { armSessionEnd, endSession } = await loadSession();

@@ -18,6 +18,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as MfaEnrollmentRouteImport } from './routes/mfa-enrollment'
 import { Route as MonitoringRouteImport } from './routes/monitoring'
+import { Route as PasswordChangeRouteImport } from './routes/password-change'
 import { Route as RecoverRouteImport } from './routes/recover'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
@@ -145,6 +146,11 @@ const MfaEnrollmentRoute = MfaEnrollmentRouteImport.update({
 const MonitoringRoute = MonitoringRouteImport.update({
   id: '/monitoring',
   path: '/monitoring',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PasswordChangeRoute = PasswordChangeRouteImport.update({
+  id: '/password-change',
+  path: '/password-change',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecoverRoute = RecoverRouteImport.update({
@@ -636,6 +642,7 @@ export interface FileRoutesByFullPath {
   '/metrics': typeof MetricsRoute
   '/mfa-enrollment': typeof MfaEnrollmentRoute
   '/monitoring': typeof MonitoringRoute
+  '/password-change': typeof PasswordChangeRoute
   '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -729,6 +736,7 @@ export interface FileRoutesByTo {
   '/metrics': typeof MetricsRoute
   '/mfa-enrollment': typeof MfaEnrollmentRoute
   '/monitoring': typeof MonitoringRoute
+  '/password-change': typeof PasswordChangeRoute
   '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -813,6 +821,7 @@ export interface FileRoutesById {
   '/metrics': typeof MetricsRoute
   '/mfa-enrollment': typeof MfaEnrollmentRoute
   '/monitoring': typeof MonitoringRoute
+  '/password-change': typeof PasswordChangeRoute
   '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -910,6 +919,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/mfa-enrollment'
     | '/monitoring'
+    | '/password-change'
     | '/recover'
     | '/setup'
     | '/verify-email'
@@ -1003,6 +1013,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/mfa-enrollment'
     | '/monitoring'
+    | '/password-change'
     | '/recover'
     | '/setup'
     | '/verify-email'
@@ -1086,6 +1097,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/mfa-enrollment'
     | '/monitoring'
+    | '/password-change'
     | '/recover'
     | '/setup'
     | '/verify-email'
@@ -1182,6 +1194,7 @@ export interface RootRouteChildren {
   MetricsRoute: typeof MetricsRoute
   MfaEnrollmentRoute: typeof MfaEnrollmentRoute
   MonitoringRoute: typeof MonitoringRoute
+  PasswordChangeRoute: typeof PasswordChangeRoute
   RecoverRoute: typeof RecoverRoute
   SetupRoute: typeof SetupRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
@@ -1264,6 +1277,13 @@ declare module '@tanstack/react-router' {
       path: '/monitoring'
       fullPath: '/monitoring'
       preLoaderRoute: typeof MonitoringRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/password-change': {
+      id: '/password-change'
+      path: '/password-change'
+      fullPath: '/password-change'
+      preLoaderRoute: typeof PasswordChangeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recover': {
@@ -2194,6 +2214,7 @@ const rootRouteChildren: RootRouteChildren = {
   MetricsRoute: MetricsRoute,
   MfaEnrollmentRoute: MfaEnrollmentRoute,
   MonitoringRoute: MonitoringRoute,
+  PasswordChangeRoute: PasswordChangeRoute,
   RecoverRoute: RecoverRoute,
   SetupRoute: SetupRoute,
   VerifyEmailRoute: VerifyEmailRoute,

@@ -8,6 +8,7 @@ const WALL_PATHS = [
 	"/email-remediation",
 	"/email-remediation-verify",
 	"/mfa-enrollment",
+	"/password-change",
 ];
 
 // A placeholder origin. Only a target that stays on it is local.

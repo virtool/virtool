@@ -215,6 +215,7 @@ export async function convertUserToServiceAccount(
 					kind: "service",
 					lastPasswordChange: null,
 					password: null,
+					passwordChangeRequired: false,
 					twoFactorEnabled: null,
 				})
 				.where(eq(users.id, userId)),
