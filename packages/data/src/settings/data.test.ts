@@ -1,4 +1,8 @@
-import { MAX_UPLOAD_SIZE } from "@virtool/contracts";
+import {
+	MAX_UPLOAD_SIZE,
+	UPLOAD_SWEEP_AGE_DAYS_CEILING,
+	UPLOAD_SWEEP_AGE_DAYS_FLOOR,
+} from "@virtool/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { Db } from "../db/pg";
@@ -173,6 +177,26 @@ describe("updateSettings", () => {
 		},
 	);
 
+	it.each([UPLOAD_SWEEP_AGE_DAYS_FLOOR, UPLOAD_SWEEP_AGE_DAYS_CEILING])(
+		"accepts an upload sweep age of %s days",
+		async (uploadSweepAgeDays) => {
+			await expect(
+				updateSettings(db, { uploadSweepAgeDays }),
+			).resolves.toMatchObject({ uploadSweepAgeDays });
+		},
+	);
+
+	it.each([UPLOAD_SWEEP_AGE_DAYS_FLOOR - 1, UPLOAD_SWEEP_AGE_DAYS_CEILING + 1])(
+		"rejects an upload sweep age of %s days",
+		async (uploadSweepAgeDays) => {
+			await expect(
+				updateSettings(db, { uploadSweepAgeDays }),
+			).rejects.toMatchObject({
+				cause: { constraint_name: "ck_settings_upload_sweep_age_days" },
+			});
+		},
+	);
+
 	it("returns the stored settings when given no values", async () => {
 		await seedSettings(db, { minimumPasswordLength: 15 });
 
@@ -205,6 +229,8 @@ describe("DEFAULT_SETTINGS", () => {
 			sampleGroup: "none",
 			sampleGroupRead: true,
 			sampleGroupWrite: false,
+			uploadSweepAgeDays: 30,
+			uploadSweepEnabled: true,
 		});
 	});
 });

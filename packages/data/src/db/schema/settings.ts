@@ -11,6 +11,8 @@ import {
 	MINIMUM_PASSWORD_LENGTH_CEILING,
 	MINIMUM_PASSWORD_LENGTH_FLOOR,
 	type SampleGroup,
+	UPLOAD_SWEEP_AGE_DAYS_CEILING,
+	UPLOAD_SWEEP_AGE_DAYS_FLOOR,
 } from "@virtool/contracts";
 import { sql } from "drizzle-orm";
 import {
@@ -57,6 +59,8 @@ export const settings = pgTable(
 		sampleGroup: text("sample_group").$type<SampleGroup>().notNull(),
 		sampleGroupRead: boolean("sample_group_read").notNull(),
 		sampleGroupWrite: boolean("sample_group_write").notNull(),
+		uploadSweepAgeDays: integer("upload_sweep_age_days").notNull(),
+		uploadSweepEnabled: boolean("upload_sweep_enabled").notNull(),
 	},
 	(table) => [
 		check("ck_settings_singleton", sql`${table.id} = 1`),
@@ -79,6 +83,10 @@ export const settings = pgTable(
 		check(
 			"ck_settings_mfa_policy",
 			sql`${table.mfaPolicy} in ('optional', 'required')`,
+		),
+		check(
+			"ck_settings_upload_sweep_age_days",
+			sql`${table.uploadSweepAgeDays} >= ${sql.raw(String(UPLOAD_SWEEP_AGE_DAYS_FLOOR))} AND ${table.uploadSweepAgeDays} <= ${sql.raw(String(UPLOAD_SWEEP_AGE_DAYS_CEILING))}`,
 		),
 	],
 );

@@ -421,6 +421,13 @@
       "when": 1797463353550,
       "tag": "0059_add_access_revoked_at",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797612467956,
+      "tag": "0060_add_settings_upload_sweep",
+      "breakpoints": true
     }
   ]
 }

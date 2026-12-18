@@ -18,6 +18,7 @@ type MaxUploadSizeFormValues = {
 	maximumGigabytes: number;
 };
 
+/** The instance setting for the largest file that a user can upload. */
 export default function MaxUploadSize() {
 	const { data } = useSuspenseSettings();
 	const mutation = useUpdateSettings();
@@ -39,50 +40,45 @@ export default function MaxUploadSize() {
 	}
 
 	return (
-		<section className="flex flex-col gap-4">
-			<SectionHeader className="mb-0">
-				<h2>Uploads</h2>
+		<section>
+			<SectionHeader level={3}>
+				<h3>Maximum Size</h3>
+				<p>
+					A file larger than this is refused before its transfer begins. It
+					applies to every upload, whether it comes from the web interface or
+					the API.
+				</p>
 			</SectionHeader>
-			<section>
-				<SectionHeader level={3}>
-					<h3>Maximum Size</h3>
-					<p>
-						A file larger than this is refused before its transfer begins. It
-						applies to every upload, whether it comes from the web interface or
-						the API.
-					</p>
-				</SectionHeader>
-				<BoxGroup>
-					<BoxGroupSection>
-						<form onSubmit={handleSubmit(save)}>
-							<Field>
-								<FieldLabel>Maximum (GB)</FieldLabel>
-								<Input
-									min={1}
-									step={1}
-									type="number"
-									{...register("maximumGigabytes", {
-										valueAsNumber: true,
-										required: "A maximum is required.",
-										min: {
-											value: 1,
-											message: "The maximum must be at least 1 GB.",
-										},
-										max: {
-											value: MAX_GIGABYTES,
-											message: `The maximum cannot exceed ${MAX_GIGABYTES} GB.`,
-										},
-									})}
-								/>
-								<FieldError errors={[errors.maximumGigabytes]} />
-							</Field>
-							<div className="flex justify-end">
-								<SaveButton />
-							</div>
-						</form>
-					</BoxGroupSection>
-				</BoxGroup>
-			</section>
+			<BoxGroup>
+				<BoxGroupSection>
+					<form onSubmit={handleSubmit(save)}>
+						<Field>
+							<FieldLabel>Maximum (GB)</FieldLabel>
+							<Input
+								min={1}
+								step={1}
+								type="number"
+								{...register("maximumGigabytes", {
+									valueAsNumber: true,
+									required: "A maximum is required.",
+									min: {
+										value: 1,
+										message: "The maximum must be at least 1 GB.",
+									},
+									max: {
+										value: MAX_GIGABYTES,
+										message: `The maximum cannot exceed ${MAX_GIGABYTES} GB.`,
+									},
+								})}
+							/>
+							<FieldError errors={[errors.maximumGigabytes]} />
+						</Field>
+						<div className="flex justify-end">
+							<SaveButton />
+						</div>
+					</form>
+				</BoxGroupSection>
+			</BoxGroup>
 		</section>
 	);
 }

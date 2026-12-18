@@ -76,4 +76,8 @@ export type Settings = {
 	sampleGroup: SampleGroup;
 	sampleGroupRead: boolean;
 	sampleGroupWrite: boolean;
+	/** How old an abandoned upload must be, in days, before the sweep deletes it. */
+	uploadSweepAgeDays: number;
+	/** Whether the sweep deletes abandoned uploads. */
+	uploadSweepEnabled: boolean;
 };

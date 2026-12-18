@@ -44,11 +44,6 @@ import { emit } from "../events/emit";
 import { isActive as isTaskActive } from "../tasks/data";
 import { selectSetUpUsername } from "../users/username";
 
-/**
- * How old a reserved upload must be before the sweep may reap it.
- */
-export const ORPHAN_AGE_SECONDS = 30 * 24 * 60 * 60;
-
 /** Fields needed to create an upload; `body` streams straight to storage. */
 export type UploadCreateValues = {
 	name: string;
@@ -803,9 +798,10 @@ export type ReapKind = "orphaned" | "stale";
  * or `ready = false`, both of which `findUploads` filters out, so no client
  * list held one.
  *
- * The cutoff is far longer than any real upload or sample creation takes, so an
- * in-flight one is never swept. Azure expires uncommitted blocks on its own
- * after a week; this clears the row and any object a stalled commit did land.
+ * The caller must pass a cutoff far longer than any real upload or sample
+ * creation takes, so that an in-flight one is never swept. Azure expires
+ * uncommitted blocks on its own after a week; this clears the row and any object
+ * a stalled commit did land.
  */
 export async function reapUploads(
 	db: Db,

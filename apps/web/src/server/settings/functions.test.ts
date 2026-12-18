@@ -315,6 +315,25 @@ describe("updateSettings", () => {
 		},
 	);
 
+	it.each([6, 366, 7.5])(
+		"rejects an upload sweep age of %d days",
+		async (uploadSweepAgeDays) => {
+			await signIn(db, getRequest, { administratorRole: "settings" });
+			await expect(
+				call("updateSettingsFn", { uploadSweepAgeDays }),
+			).rejects.toThrow();
+		},
+	);
+
+	it("updates the upload sweep settings", async () => {
+		await signIn(db, getRequest, { administratorRole: "settings" });
+		const update = { uploadSweepAgeDays: 60, uploadSweepEnabled: false };
+
+		await expect(call("updateSettingsFn", update)).resolves.toMatchObject(
+			update,
+		);
+	});
+
 	it("rejects an empty patch", async () => {
 		await signIn(db, getRequest, { administratorRole: "settings" });
 		await expect(call("updateSettingsFn", {})).rejects.toThrow();
