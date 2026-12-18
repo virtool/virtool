@@ -15,8 +15,8 @@ export type BrowserPrincipal = {
 };
 
 /**
- * A signed-in human restricted to TOTP enrollment by the `required` MFA
- * policy.
+ * A signed-in human restricted to enrolling TOTP or a passkey by the `required`
+ * MFA policy.
  */
 export type MfaEnrollmentPrincipal = {
 	kind: "mfa_enrollment";
@@ -69,7 +69,7 @@ export function isApiKeyPrincipal(
 	return principal.kind === "api_key";
 }
 
-/** Whether a principal must enroll in TOTP before ordinary access. */
+/** Whether a principal must enroll in TOTP or add a passkey before ordinary access. */
 export function isMfaEnrollmentPrincipal(
 	principal: AuthenticationPrincipal,
 ): principal is MfaEnrollmentPrincipal {

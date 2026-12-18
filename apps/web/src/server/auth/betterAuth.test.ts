@@ -532,13 +532,16 @@ describe("the mounted handler", () => {
 			const handler = createAuthRequestHandler(db, auth);
 
 			const response = await handler(
-				authRequest("/passkey/verify-registration", cookie, {}),
+				new Request(
+					`${ORIGIN}${AUTH_BASE_PATH}/passkey/generate-authenticate-options`,
+					{ headers: { cookie } },
+				),
 			);
 
 			expect(response.status).toBe(403);
 			expect(await response.json()).toEqual({
 				code: "MFA_ENROLLMENT_REQUIRED",
-				message: "TOTP enrollment required",
+				message: "MFA enrollment required",
 			});
 		});
 
@@ -569,7 +572,10 @@ describe("the mounted handler", () => {
 			await db.update(users).set({ twoFactorEnabled: true });
 
 			const response = await handler(
-				authRequest("/passkey/verify-registration", cookie, {}),
+				new Request(
+					`${ORIGIN}${AUTH_BASE_PATH}/passkey/generate-authenticate-options`,
+					{ headers: { cookie } },
+				),
 			);
 
 			expect(response.status).not.toBe(403);
@@ -592,7 +598,10 @@ describe("the mounted handler", () => {
 			});
 
 			const response = await handler(
-				authRequest("/passkey/verify-registration", cookie, {}),
+				new Request(
+					`${ORIGIN}${AUTH_BASE_PATH}/passkey/generate-authenticate-options`,
+					{ headers: { cookie } },
+				),
 			);
 
 			expect(response.status).not.toBe(403);

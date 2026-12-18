@@ -1,4 +1,5 @@
 import { isRecentAuthenticationCancelled } from "@app/recentAuthentication";
+import Button from "@base/Button";
 import { DialogFooter } from "@base/Dialog";
 import Field, { FieldError, FieldLabel } from "@base/Field";
 import { InputPassword } from "@base/Input";
@@ -15,6 +16,8 @@ type TwoFactorPasswordProps = {
 	error: Error | null;
 	/** Whether a submission is in flight */
 	isPending: boolean;
+	/** Return to the previous step. Omit it if there is none */
+	onBack?: () => void;
 	onSubmit: (password: string) => void;
 	/** The submit button text */
 	submitLabel: string;
@@ -24,6 +27,7 @@ type TwoFactorPasswordProps = {
 export default function TwoFactorPassword({
 	error,
 	isPending,
+	onBack,
 	onSubmit,
 	submitLabel,
 }: TwoFactorPasswordProps) {
@@ -53,7 +57,12 @@ export default function TwoFactorPassword({
 					]}
 				/>
 			</Field>
-			<DialogFooter>
+			<DialogFooter className={onBack && "justify-between"}>
+				{onBack && (
+					<Button disabled={isPending} onClick={onBack}>
+						Back
+					</Button>
+				)}
 				<SaveButton altText={submitLabel} disabled={isPending} />
 			</DialogFooter>
 		</form>

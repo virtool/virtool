@@ -5,9 +5,11 @@ import {
 	type AdministratorRoleName,
 	type AuthenticatedPrincipal,
 	type BrowserPrincipal,
+	type BrowserSessionPrincipal,
 	hasSufficientAdminRole,
 	isApiKeyPrincipal,
 	isBrowserPrincipal,
+	isMfaEnrollmentPrincipal,
 	isSetupPrincipal,
 	type Permission,
 	SESSION_NOT_FRESH_ERROR_NAME,
@@ -23,6 +25,7 @@ import { isSessionFresh, type ProtectedOperation } from "./freshness";
 import {
 	ForbiddenError,
 	requireBrowserPrincipal,
+	requireBrowserSessionPrincipal,
 	UnauthorizedError,
 } from "./middleware";
 import { resolveRestrictedSetup } from "./restricted";
@@ -44,7 +47,7 @@ import { resolveRestrictedSetup } from "./restricted";
 // The global authentication middleware has already resolved the session and put
 // it here. Reusing it keeps an authenticated call to a single session lookup.
 type UpstreamContext = {
-	principal?: BrowserPrincipal | SetupPrincipal | null;
+	principal?: BrowserSessionPrincipal | SetupPrincipal | null;
 };
 
 // Absent only in tests, which run a handler without the global middleware.
@@ -55,6 +58,19 @@ const resolveBrowser = createServerOnlyFn(
 			return principal;
 		}
 		return requireBrowserPrincipal();
+	},
+);
+
+const resolveBrowserSessionPrincipal = createServerOnlyFn(
+	async (context: unknown): Promise<BrowserSessionPrincipal> => {
+		const principal = (context as UpstreamContext).principal;
+		if (
+			principal &&
+			(isBrowserPrincipal(principal) || isMfaEnrollmentPrincipal(principal))
+		) {
+			return principal;
+		}
+		return requireBrowserSessionPrincipal();
 	},
 );
 
@@ -179,6 +195,22 @@ export function authenticated() {
 	return createMiddleware({ type: "function" }).server(
 		async ({ context, next }) => {
 			const principal = await resolveBrowser(context);
+			return next({ context: { principal } });
+		},
+	);
+}
+
+/**
+ * Callable by any signed-in user, including one whom the `required` MFA policy
+ * restricts to enrollment.
+ *
+ * A function declaring this must appear in `./mfaEnrollmentExceptions`, or the
+ * global middleware refuses the restricted user first.
+ */
+export function authenticatedOrEnrolling() {
+	return createMiddleware({ type: "function" }).server(
+		async ({ context, next }) => {
+			const principal = await resolveBrowserSessionPrincipal(context);
 			return next({ context: { principal } });
 		},
 	);
