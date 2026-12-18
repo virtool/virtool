@@ -1,3 +1,9 @@
+## 42.62.11 (2026-12-18)
+
+### Maintenance
+
+- Describe the public API request fields in the shared contracts package ([#4314](https://github.com/virtool/virtool/pull/4314))
+
 ## 42.62.10 (2026-12-18)
 
 ### Maintenance

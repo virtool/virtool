@@ -1,3 +1,30 @@
+## 42.73.0 (2026-12-18)
+
+### Features
+
+#### Manage service accounts for remote services ([#4317](https://github.com/virtool/virtool/pull/4317))
+
+Administrators can now create service accounts for remote services that use the
+API. A service account cannot sign in. It has only API keys, and its permissions
+come from its groups and from each key. You can also convert a user account that
+a remote service uses. The conversion removes all sign-in methods and old API
+keys, but keeps the earlier work of the account. You cannot undo a conversion.
+Before, each remote service needed an ordinary user account.
+
+#### Search samples through the API ([#4314](https://github.com/virtool/virtool/pull/4314))
+
+You can now search samples with `GET /api/v1/samples`. The results contain only
+the samples that your account can read, one page at a time. You can filter by
+name, label, user, group, workflow state, and creation date, and you can sort
+the results. Before, you had to use the web app to find a sample.
+
+#### Show the original file names of sample reads ([#4315](https://github.com/virtool/virtool/pull/4315))
+
+The **Reads** section of a sample now shows the original name of the file that
+each read came from, who uploaded it, and when. Before, it showed only the name
+that Virtool gives to the read. Anyone who can read the sample can see these
+details. A read with no linked upload shows only its name and size.
+
 ## 42.72.0 (2026-12-18)
 
 ### Features
