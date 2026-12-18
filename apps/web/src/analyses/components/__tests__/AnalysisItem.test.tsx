@@ -178,4 +178,23 @@ describe("<AnalysisItem />", () => {
 			screen.getByRole("link", { name: "Arabidopsis thaliana" }),
 		).toHaveAttribute("href", "/subtractions/5");
 	});
+
+	it("gives the badges a full-width row below the analysis", async () => {
+		renderItem({
+			reference: { id: 3, name: "Plant Viruses" },
+			index: { id: 7, version: 2 },
+			workflow: "pathoscope",
+		});
+
+		const badge = await screen.findByRole("link", { name: "Plant Viruses v2" });
+		const [analysisRow, badgeRow] = screen.getAllByRole("row");
+
+		expect(analysisRow).toContainElement(
+			screen.getByRole("link", { name: "Pathoscope" }),
+		);
+		expect(badgeRow).toContainElement(badge);
+		expect(badge.closest("td")?.getBoundingClientRect().width).toBe(
+			analysisRow?.getBoundingClientRect().width,
+		);
+	});
 });
