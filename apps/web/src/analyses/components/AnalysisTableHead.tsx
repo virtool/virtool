@@ -36,7 +36,7 @@ export default function AnalysisTableHead({
 				Workflow
 			</SortableHead>
 			<th scope="col">Version</th>
-			<th className="hidden 2xl:table-cell" scope="col">
+			<th className="hidden w-56 2xl:table-cell" scope="col">
 				Reference
 			</th>
 			<th className="hidden 2xl:table-cell" scope="col">
