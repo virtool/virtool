@@ -245,6 +245,30 @@ describe("membership", () => {
 		]);
 	});
 
+	it.each(["system", "unknown"] as const)(
+		"refuses to add a %s principal",
+		async (kind) => {
+			const referenceId = await seedReference();
+			const principalId = await seedUser(db, { kind, username: kind });
+
+			await expect(
+				addReferenceUser(db, referenceId, principalId, {}),
+			).rejects.toBeInstanceOf(ReferenceMemberConflictError);
+		},
+	);
+
+	it("adds a service principal", async () => {
+		const referenceId = await seedReference();
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+
+		await expect(
+			addReferenceUser(db, referenceId, serviceId, {}),
+		).resolves.toMatchObject({ id: serviceId });
+	});
+
 	it("rejects a user who is already a member", async () => {
 		const referenceId = await seedReference();
 		const memberId = await seedUser(db, { username: "bob" });

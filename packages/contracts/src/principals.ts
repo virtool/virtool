@@ -1,5 +1,6 @@
 import type { Permissions } from "./permissions";
 import type { RestrictedSetup } from "./setup";
+import type { UserKind } from "./users";
 
 /** A human authorized for ordinary application access by a browser session. */
 export type BrowserPrincipal = {
@@ -80,4 +81,39 @@ export function isSetupPrincipal(
 	principal: AuthenticationPrincipal,
 ): principal is SetupPrincipal {
 	return principal.kind === "setup";
+}
+
+/**
+ * A way a principal proves who it is.
+ *
+ * `sign_in` covers every Better Auth path (password, passkey, and two-factor)
+ * and the setup links that lead to one. `api_key` is a Virtool API key.
+ */
+export type AuthenticationMethod = "sign_in" | "api_key";
+
+const AUTHENTICATION_METHODS: Record<
+	UserKind,
+	readonly AuthenticationMethod[]
+> = {
+	human: ["sign_in", "api_key"],
+	service: ["api_key"],
+	system: [],
+	unknown: [],
+};
+
+/** Whether a principal of `kind` can authenticate with `method`. */
+export function canAuthenticateWith(
+	kind: UserKind,
+	method: AuthenticationMethod,
+): boolean {
+	return AUTHENTICATION_METHODS[kind].includes(method);
+}
+
+/** The principal kinds that can authenticate with `method`, for a query filter. */
+export function getAuthenticatingKinds(
+	method: AuthenticationMethod,
+): UserKind[] {
+	return (Object.keys(AUTHENTICATION_METHODS) as UserKind[]).filter((kind) =>
+		canAuthenticateWith(kind, method),
+	);
 }

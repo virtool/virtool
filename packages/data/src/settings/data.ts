@@ -1,6 +1,7 @@
 import {
 	DEFAULT_MAX_UPLOAD_SIZE,
 	DEFAULT_MINIMUM_PASSWORD_LENGTH,
+	DEFAULT_UPLOAD_SWEEP_AGE_DAYS,
 	type MfaPolicy,
 	type SampleGroup,
 } from "@virtool/contracts";
@@ -56,6 +57,10 @@ export type Settings = {
 	sampleGroup: SampleGroup;
 	sampleGroupRead: boolean;
 	sampleGroupWrite: boolean;
+	/** How old an abandoned upload must be, in days, before the sweep deletes it. */
+	uploadSweepAgeDays: number;
+	/** Whether the sweep deletes abandoned uploads. */
+	uploadSweepEnabled: boolean;
 };
 
 /**
@@ -82,6 +87,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	sampleGroup: "none",
 	sampleGroupRead: true,
 	sampleGroupWrite: false,
+	uploadSweepAgeDays: DEFAULT_UPLOAD_SWEEP_AGE_DAYS,
+	uploadSweepEnabled: true,
 };
 
 function toSettings(row: SettingsRow): Settings {
@@ -103,6 +110,8 @@ function toSettings(row: SettingsRow): Settings {
 		sampleGroup: row.sampleGroup,
 		sampleGroupRead: row.sampleGroupRead,
 		sampleGroupWrite: row.sampleGroupWrite,
+		uploadSweepAgeDays: row.uploadSweepAgeDays,
+		uploadSweepEnabled: row.uploadSweepEnabled,
 	};
 }
 

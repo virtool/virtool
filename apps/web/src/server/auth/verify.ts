@@ -1,6 +1,7 @@
 import {
 	type ApiKeyPrincipal,
 	type BrowserSessionPrincipal,
+	canAuthenticateWith,
 	emptyPermissions,
 	normalizeUsername,
 } from "@virtool/contracts";
@@ -151,7 +152,8 @@ export function parseBasicAuthHeader(header: string): BasicCredentials | null {
 /**
  * Resolve an identity from a username and a raw API key. Returns `null` for
  * any failure — unknown username, deactivated user, an account that has not
- * completed setup, or a key that is not that user's — so callers answer a
+ * completed setup, a principal kind that can't use API keys, or a key that is
+ * not that user's — so callers answer a
  * single 401 without saying which check failed.
  *
  * Usernames are matched in any case, as they are at login. Only the key's
@@ -182,6 +184,7 @@ export async function verifyApiKey(
 			userId: users.id,
 			username: users.username,
 			active: users.active,
+			kind: users.kind,
 			lifecycleState: users.lifecycleState,
 			permissions: apiKeys.permissions,
 		})
@@ -198,7 +201,8 @@ export async function verifyApiKey(
 	if (
 		!row?.active ||
 		row.lifecycleState !== "normal" ||
-		row.username === null
+		row.username === null ||
+		!canAuthenticateWith(row.kind, "api_key")
 	) {
 		return null;
 	}

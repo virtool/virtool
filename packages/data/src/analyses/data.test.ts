@@ -251,6 +251,27 @@ describe("listAnalysisUsers", () => {
 		]);
 	});
 
+	it("lists a service but not a system or unknown principal", async () => {
+		const sampleId = await seedSample();
+		const service = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+		const system = await seedUser(db, { kind: "system", username: "virtool" });
+		const unknown = await seedUser(db, {
+			kind: "unknown",
+			username: "unknown",
+		});
+
+		for (const userId of [service, system, unknown]) {
+			await seedAnalysis({ sample_id: sampleId, user_id: userId });
+		}
+
+		expect(await listAnalysisUsers(db, { sampleId }, adminActor)).toEqual([
+			{ id: service, username: "uploader" },
+		]);
+	});
+
 	it("only lists users with analyses the caller may read", async () => {
 		const caller = await seedUser(db, { username: "caller" });
 		const visible = await seedUser(db, { username: "visible" });

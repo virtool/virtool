@@ -48,6 +48,7 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { getSettings } from "../settings/data";
 import { createTask } from "../tasks/data";
+import { grantablePrincipalFilter } from "../users/principals";
 import { getUserIdentity, selectSetUpUsername } from "../users/username";
 
 /** Filters and pagination accepted by {@link findReferences}. */
@@ -830,7 +831,7 @@ export async function addReferenceUser(
 			username: users.username,
 		})
 		.from(users)
-		.where(eq(users.id, userId))
+		.where(and(eq(users.id, userId), grantablePrincipalFilter()))
 		.limit(1);
 
 	if (!row) {
