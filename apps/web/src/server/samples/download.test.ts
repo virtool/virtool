@@ -9,7 +9,6 @@ import {
 	legacySampleSubtractions,
 	legacySamples,
 	sampleReads,
-	sampleUploads,
 } from "@virtool/data/db/schema/samples";
 import { users } from "@virtool/data/db/schema/users";
 import {
@@ -80,7 +79,6 @@ beforeEach(async () => {
 	await db.delete(analyses);
 	await db.delete(legacySampleLabels);
 	await db.delete(legacySampleSubtractions);
-	await db.delete(sampleUploads);
 	await db.delete(sampleReads);
 	await db.delete(legacySamples);
 	await db.delete(apiKeys);

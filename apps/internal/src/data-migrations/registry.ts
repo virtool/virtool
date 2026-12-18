@@ -4,6 +4,7 @@ import { ownerlessRows } from "./bodies/ownerless-rows";
 import { passkeyCredentialUniqueness } from "./bodies/passkey-credential-uniqueness";
 import { primaryGroupUniqueness } from "./bodies/primary-group-uniqueness";
 import { principalSeed } from "./bodies/principal-seed";
+import { retiredUploadState } from "./bodies/retired-upload-state";
 import { sampleNameUniqueness } from "./bodies/sample-name-uniqueness";
 import { sampleReadUploads } from "./bodies/sample-read-uploads";
 import { totpEnrollmentSetupState } from "./bodies/totp-enrollment-setup-state";
@@ -29,4 +30,5 @@ export const DATA_MIGRATIONS: DataMigrationRegistry = {
 	[principalSeed.key]: principalSeed,
 	[ownerlessRows.key]: ownerlessRows,
 	[sampleReadUploads.key]: sampleReadUploads,
+	[retiredUploadState.key]: retiredUploadState,
 };

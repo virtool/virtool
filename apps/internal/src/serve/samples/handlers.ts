@@ -36,8 +36,8 @@ const FILE_NAMES = ["reads_1.fq.gz", "reads_2.fq.gz"] as const;
  * takes the key to the bucket itself.
  *
  * `uploads` arrives separately and is passed through in the order
- * `getSampleUploads` resolved it — `sample_uploads.index`, which is what pairs
- * an upload with the reads file it becomes.
+ * `getSampleUploads` resolved it, which is what pairs an upload with the reads
+ * file it becomes.
  */
 function toWorkflowSample(
 	sample: Sample,

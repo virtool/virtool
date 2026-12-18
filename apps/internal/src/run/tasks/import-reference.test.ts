@@ -117,8 +117,6 @@ async function seedUpload(nameOnDisk: string): Promise<void> {
 		name: "reference.json.gz",
 		nameOnDisk,
 		ready: true,
-		removed: false,
-		reserved: false,
 		storageKey: STORAGE_KEY,
 		type: "reference",
 		userId,

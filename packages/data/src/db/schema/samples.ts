@@ -210,32 +210,5 @@ export const sampleReads = pgTable(
 	],
 );
 
-// Join table linking a sample to its input uploads, ordered by `index`.
-export const sampleUploads = pgTable(
-	"sample_uploads",
-	{
-		id: bigint("id", { mode: "number" })
-			.primaryKey()
-			.generatedAlwaysAsIdentity(),
-		sample: text("sample").notNull(),
-		sample_id: bigint("sample_id", { mode: "number" }),
-		upload_id: integer("upload_id").notNull(),
-		index: integer("index").notNull(),
-	},
-	(table) => [
-		foreignKey({
-			columns: [table.sample_id],
-			foreignColumns: [legacySamples.id],
-			name: "sample_uploads_sample_id_fkey",
-		}),
-		foreignKey({
-			columns: [table.upload_id],
-			foreignColumns: [uploads.id],
-			name: "sample_uploads_upload_id_fkey",
-		}),
-		unique("sample_uploads_upload_id_key").on(table.upload_id),
-	],
-);
-
 /** A row from the `legacy_samples` table. */
 export type LegacySampleRow = typeof legacySamples.$inferSelect;

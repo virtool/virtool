@@ -35,9 +35,6 @@ export type Upload = {
 	createdAt: Date | null;
 	name: string;
 	ready: boolean;
-	removed: boolean;
-	removedAt: Date | null;
-	reserved: boolean;
 	size: number;
 	type: string;
 	uploadedAt: Date | null;
