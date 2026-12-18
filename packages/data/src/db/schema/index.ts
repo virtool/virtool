@@ -32,5 +32,6 @@ export * from "./setup";
 export * from "./subtractions";
 export * from "./tasks";
 export * from "./uploads";
+export * from "./uploadUsageSnapshots";
 export * from "./users";
 export * from "./views";

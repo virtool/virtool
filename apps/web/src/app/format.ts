@@ -49,7 +49,7 @@ export function byteSize(
 	spaceSeparated: boolean = false,
 ): string {
 	if (!bytes) {
-		return "0.0B";
+		return spaceSeparated ? "0.0 B" : "0.0B";
 	}
 
 	const exponent = Math.min(

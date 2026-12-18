@@ -29,6 +29,10 @@ describe("byteSize()", () => {
 		expect(result).toEqual("0.0B");
 	});
 
+	it("should separate the unit of 0 when asked", () => {
+		expect(byteSize(0, true)).toEqual("0.0 B");
+	});
+
 	it("should convert NaN to 0.0B", () => {
 		const result = byteSize(NaN);
 		expect(result).toEqual("0.0B");

@@ -175,6 +175,7 @@ beforeEach(() => {
 		analysisServerFnMocks.listAnalysisUsersFn,
 		settingsServerFnMocks.getSettingsFn,
 		settingsServerFnMocks.getCacheUsageFn,
+		settingsServerFnMocks.getUploadUsageFn,
 		emailServerFnMocks.getEmailSettingsFn,
 		...Object.values(indexServerFnMocks),
 		otuServerFnMocks.findOtusFn,

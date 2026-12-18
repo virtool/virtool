@@ -11,8 +11,13 @@ export const Route = createFileRoute("/_authenticated/administration/uploads")({
 		}
 	},
 	loader: async ({ context: { queryClient } }) => {
-		const { settingsQueryOptions } = await import("@administration/queries");
-		await queryClient.ensureQueryData(settingsQueryOptions());
+		const { settingsQueryOptions, uploadUsageQueryOptions } = await import(
+			"@administration/queries"
+		);
+		await Promise.all([
+			queryClient.ensureQueryData(settingsQueryOptions()),
+			queryClient.ensureQueryData(uploadUsageQueryOptions()),
+		]);
 	},
 	component: Uploads,
 });

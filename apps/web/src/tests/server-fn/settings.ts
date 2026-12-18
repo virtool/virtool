@@ -2,6 +2,7 @@ import {
 	type CacheUsageSnapshot,
 	DEFAULT_MINIMUM_PASSWORD_LENGTH,
 	type Settings,
+	type UploadUsageSnapshot,
 } from "@virtool/contracts";
 import { type Mock, vi } from "vitest";
 
@@ -15,6 +16,7 @@ export const settingsServerFnMocks = {
 	getCacheUsageFn: vi.fn(),
 	getPasswordPolicyFn: vi.fn(),
 	getSettingsFn: vi.fn(),
+	getUploadUsageFn: vi.fn(),
 	setMfaPolicyFn: vi.fn(),
 	setNcbiApiKeyFn: vi.fn(),
 	updateSettingsFn: vi.fn(),
@@ -40,6 +42,12 @@ export function mockGetSettings(settings: Settings): Mock {
 export function mockGetCacheUsage(snapshots: CacheUsageSnapshot[]): Mock {
 	settingsServerFnMocks.getCacheUsageFn.mockResolvedValue(snapshots);
 	return settingsServerFnMocks.getCacheUsageFn;
+}
+
+/** Resolve the upload-usage query with the given retained snapshots. */
+export function mockGetUploadUsage(snapshots: UploadUsageSnapshot[]): Mock {
+	settingsServerFnMocks.getUploadUsageFn.mockResolvedValue(snapshots);
+	return settingsServerFnMocks.getUploadUsageFn;
 }
 
 /** Resolve the settings update, echoing the given settings back to the caller. */
@@ -69,6 +77,7 @@ export function mockSettingsStore(initial: Settings): {
 } {
 	let current = initial;
 	settingsServerFnMocks.getCacheUsageFn.mockResolvedValue([]);
+	settingsServerFnMocks.getUploadUsageFn.mockResolvedValue([]);
 
 	settingsServerFnMocks.getSettingsFn.mockImplementation(async () => current);
 	settingsServerFnMocks.updateSettingsFn.mockImplementation(

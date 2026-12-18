@@ -62,6 +62,7 @@ import { emit } from "../events/emit";
 import { createJob, getJobs } from "../jobs/data";
 import { getSettings } from "../settings/data";
 import {
+	purgeDeletedUploads,
 	reserveUploads,
 	UploadReservedError,
 	whereUploadNotDeleted,
@@ -1471,9 +1472,11 @@ export async function updateSampleRights(
  * an upload, so no other row can name those bytes.
  *
  * The rows are marked inside the transaction and the objects deleted after it
- * commits, so a storage failure orphans bytes rather than failing a finalize
- * that has already happened. `reserved` is deliberately left alone, because
- * deletion gates every read path.
+ * commits, so a storage failure cannot fail a finalize that has already
+ * happened. The rows stay, without a `storage_key`, until the sample is
+ * deleted. A failed object deletion keeps its key for the upload sweep.
+ * `reserved` is deliberately left alone, because deletion gates every read
+ * path.
  */
 export async function finalizeSample(
 	db: Db,
@@ -1483,7 +1486,7 @@ export async function finalizeSample(
 	jobId: number,
 	values: FinalizeSampleValues,
 ): Promise<Sample> {
-	const uploadKeys = await db.transaction(async (tx) => {
+	const uploadIds = await db.transaction(async (tx) => {
 		const [updated] = await tx
 			.update(legacySamples)
 			.set({ quality: values.quality, ready: true })
@@ -1586,31 +1589,30 @@ export async function finalizeSample(
 			return [];
 		}
 
-		const removed = await tx
+		await tx
 			.update(uploads)
 			.set({ deletedAt: now, removed: true, removedAt: now })
-			.where(and(inArray(uploads.id, uploadIds), whereUploadNotDeleted()))
-			.returning({ storageKey: uploads.storageKey });
+			.where(and(inArray(uploads.id, uploadIds), whereUploadNotDeleted()));
 
-		return removed
-			.map(({ storageKey }) => storageKey)
-			.filter((key) => key !== null);
+		return uploadIds;
 	});
 
-	// Committed, so a storage failure only orphans bytes. A row without a key
-	// has no object to delete.
-	for (const failure of await deleteKeys(storage, uploadKeys)) {
-		logger.error(
-			{ sampleId, key: failure.key, err: failure.error },
-			"sample input cleanup failed; file orphaned",
-		);
-	}
+	// Committed, so a storage failure cannot fail the finalize. The sample still
+	// references the rows, so only the objects and the keys go.
+	await purgeDeletedUploads(db, storage, logger, uploadIds);
 
 	await emit("samples", sampleId, "update");
 
 	return getSample(db, sampleId);
 }
 
+/**
+ * Delete a sample with its analyses, reads, and stored objects.
+ *
+ * The uploads of a finalized sample are already marked as deleted, so their
+ * rows go when the sample's references to them go. The uploads of an
+ * unfinalized sample are not deleted, so they return to the user's list.
+ */
 export async function deleteSample(
 	db: Db,
 	storage: StorageBackend,
@@ -1632,16 +1634,35 @@ export async function deleteSample(
 
 	const storageId = sampleStorageId(sampleId, row.legacy_id);
 
-	const uploadRows = await db
-		.select({ uploadId: sampleUploads.upload_id })
-		.from(sampleUploads)
-		.where(
-			or(
-				eq(sampleUploads.sample_id, sampleId),
-				eq(sampleUploads.sample, storageId),
+	// A read can name an upload that no `sample_uploads` row does.
+	const [uploadRows, readRows] = await Promise.all([
+		db
+			.select({ uploadId: sampleUploads.upload_id })
+			.from(sampleUploads)
+			.where(
+				or(
+					eq(sampleUploads.sample_id, sampleId),
+					eq(sampleUploads.sample, storageId),
+				),
 			),
-		);
-	const uploadIds = [...new Set(uploadRows.map((r) => r.uploadId))];
+		db
+			.select({ uploadId: sampleReads.upload })
+			.from(sampleReads)
+			.where(
+				or(
+					eq(sampleReads.sample_id, sampleId),
+					eq(sampleReads.sample, storageId),
+				),
+			),
+	]);
+
+	const uploadIds = [
+		...new Set(
+			[...uploadRows, ...readRows]
+				.map((r) => r.uploadId)
+				.filter((id) => id !== null),
+		),
+	];
 
 	// The FK cascade only covers two of these relationships, so every table is
 	// deleted explicitly. Rows may be keyed by the integer id or the legacy
@@ -1718,6 +1739,8 @@ export async function deleteSample(
 			"storage cleanup failed; file orphaned",
 		);
 	}
+
+	await purgeDeletedUploads(db, storage, logger, uploadIds);
 
 	await emit("samples", sampleId, "delete");
 

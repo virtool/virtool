@@ -2,17 +2,23 @@ import {
 	useSuspenseSettings,
 	useUpdateSettings,
 } from "@administration/queries";
-import { BoxGroup, BoxGroupSection } from "@base/Box";
-import Field, { FieldError, FieldLabel } from "@base/Field";
+import Box, { BoxGroup, BoxGroupSection } from "@base/Box";
+import Field, {
+	FieldContent,
+	FieldDescription,
+	FieldError,
+	FieldLabel,
+	FieldTitle,
+} from "@base/Field";
 import Input from "@base/Input";
 import SaveButton from "@base/SaveButton";
 import SectionHeader from "@base/SectionHeader";
+import Switch from "@base/Switch";
 import {
 	UPLOAD_SWEEP_AGE_DAYS_CEILING,
 	UPLOAD_SWEEP_AGE_DAYS_FLOOR,
 } from "@virtool/contracts";
 import { useForm } from "react-hook-form";
-import SettingsCheckbox from "./SettingsCheckbox";
 
 type UploadSweepFormValues = {
 	ageDays: number;
@@ -20,7 +26,7 @@ type UploadSweepFormValues = {
 
 const RANGE_MESSAGE = `The age must be from ${UPLOAD_SWEEP_AGE_DAYS_FLOOR} to ${UPLOAD_SWEEP_AGE_DAYS_CEILING} days.`;
 
-/** The instance settings for the daily deletion of abandoned uploads. */
+/** The instance settings for the hourly deletion of uploads that are pending deletion. */
 export default function UploadSweep() {
 	const { data } = useSuspenseSettings();
 	const ageMutation = useUpdateSettings();
@@ -38,26 +44,37 @@ export default function UploadSweep() {
 		ageMutation.mutate({ uploadSweepAgeDays: ageDays });
 	}
 
-	function onToggle() {
-		enabledMutation.mutate({ uploadSweepEnabled: !data.uploadSweepEnabled });
+	function setEnabled(uploadSweepEnabled: boolean) {
+		enabledMutation.mutate({ uploadSweepEnabled });
 	}
 
 	return (
 		<section>
 			<SectionHeader level={3}>
-				<h3>Abandoned Uploads</h3>
+				<h3>Upload Cleanup</h3>
 				<p>
-					An upload is abandoned if its transfer did not finish, or if it was
-					reserved for a sample that was not created.
+					Virtool deletes unfinished uploads that are older than the age limit,
+					and the remaining records and files of deleted uploads.
 				</p>
 			</SectionHeader>
-			<SettingsCheckbox
-				description="Each day, Virtool permanently deletes abandoned uploads that are older than the age limit."
-				disabled={enabledMutation.isPending}
-				enabled={data.uploadSweepEnabled}
-				onToggle={onToggle}
-				title="Delete abandoned uploads"
-			/>
+			<Box className="px-5 py-4">
+				<FieldLabel variant="row">
+					<Field className="flex-1 gap-5" orientation="horizontal">
+						<FieldContent>
+							<FieldTitle>Clean up uploads</FieldTitle>
+							<FieldDescription>
+								Each hour, Virtool permanently deletes the uploads that are
+								pending deletion.
+							</FieldDescription>
+						</FieldContent>
+						<Switch
+							checked={data.uploadSweepEnabled}
+							disabled={enabledMutation.isPending}
+							onCheckedChange={setEnabled}
+						/>
+					</Field>
+				</FieldLabel>
+			</Box>
 			{data.uploadSweepEnabled && (
 				<BoxGroup>
 					<BoxGroupSection>
