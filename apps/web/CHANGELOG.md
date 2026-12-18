@@ -1,3 +1,38 @@
+## 42.71.0 (2026-12-18)
+
+### Features
+
+#### Configure or turn off the deletion of abandoned uploads ([#4306](https://github.com/virtool/virtool/pull/4306))
+
+Each day, Virtool deletes unfinished uploads and uploads reserved for a sample
+that was not created. Before, the age limit was always 30 days. Now an
+administrator can set an age limit from 7 to 365 days, or turn off the deletion,
+on the **Uploads** page in **Administration**. The default is still 30 days.
+
+### Fixes
+
+#### Refuse to remove the last full administrator ([#4303](https://github.com/virtool/virtool/pull/4303))
+
+Before, an administrator could demote, deactivate, or revoke the access of the
+last full administrator. Then nobody could manage the instance. Now Virtool
+refuses these changes when no other active full administrator who completed
+account setup remains. A full administrator whose access was revoked does not
+count until they complete recovery.
+
+#### Validate and protect uploads for subtractions and reference imports ([#4307](https://github.com/virtool/virtool/pull/4307))
+
+Before, you could create a subtraction or import a reference from an upload
+that was unfinished, deleted, or of the wrong type. You could also delete an
+upload while a job still needed it, and then the job failed. Now Virtool
+refuses these uploads, and refuses to delete an upload until the subtraction
+or import that uses it has ended.
+
+### Maintenance
+
+- Limit authentication to human and service principals ([#4305](https://github.com/virtool/virtool/pull/4305))
+- Seed the unknown and virtool principals ([#4301](https://github.com/virtool/virtool/pull/4301))
+- Skip uploads that a sample uses in the stale upload sweep ([#4300](https://github.com/virtool/virtool/pull/4300))
+
 ## 42.70.4 (2026-12-15)
 
 ### Maintenance
