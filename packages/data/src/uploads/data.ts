@@ -894,6 +894,27 @@ export type ReapResult = {
 };
 
 /**
+ * Matches unfinished uploads that {@link reapStaleUploads} deletes: not
+ * deleted, created more than `olderThanSeconds` ago, and named by nothing.
+ *
+ * The result is NULL, not false, for a row with a NULL `created_at`.
+ */
+export function whereUploadStale(db: DbOrTx, olderThanSeconds: number): SQL {
+	/* The cutoff is Postgres's clock, not a bound `Date`, so the sweep selects
+	   against the same instant it stamps `removed_at` with.
+
+	   `reserveUploads` never claims an unfinished upload, but the reference check
+	   stays: `ready` is not enforced against the referring rows in the
+	   database. */
+	return and(
+		eq(uploadsTable.ready, false),
+		whereUploadNotDeleted(),
+		lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
+		not(whereUploadReferenced(db)),
+	) as SQL;
+}
+
+/**
  * Delete unfinished (`ready = false`) chunked uploads whose client never
  * committed its block list or never called finalize.
  *
@@ -912,24 +933,10 @@ export async function reapStaleUploads(
 	olderThanSeconds: number,
 	signal?: AbortSignal,
 ): Promise<ReapResult> {
-	/* The cutoff is Postgres's clock, not a bound `Date`, so the sweep selects
-	   against the same instant it stamps `removed_at` with. A NULL `created_at`
-	   is never selected.
-
-	   `reserveUploads` never claims an unfinished upload, but the reference check
-	   stays: `ready` is not enforced against the referring rows in the
-	   database. */
 	const candidates = await db
 		.select({ id: uploadsTable.id })
 		.from(uploadsTable)
-		.where(
-			and(
-				eq(uploadsTable.ready, false),
-				whereUploadNotDeleted(),
-				lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
-				not(whereUploadReferenced(db)),
-			),
-		)
+		.where(whereUploadStale(db, olderThanSeconds))
 		.orderBy(asc(uploadsTable.id));
 
 	let deleted = 0;
@@ -967,7 +974,7 @@ export async function reapStaleUploads(
  * Matches deleted uploads that {@link sweepDeletedUploads} has work for: the
  * object deletion is not confirmed, or nothing references the row.
  */
-function whereUploadSweepable(db: DbOrTx): SQL {
+export function whereUploadSweepable(db: DbOrTx): SQL {
 	return and(
 		whereUploadDeleted(),
 		or(isNotNull(uploadsTable.storageKey), not(whereUploadReferenced(db))),

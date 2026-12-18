@@ -10,6 +10,7 @@ import {
 	sampleGroups,
 	UPLOAD_SWEEP_AGE_DAYS_CEILING,
 	UPLOAD_SWEEP_AGE_DAYS_FLOOR,
+	type UploadUsageSnapshot,
 } from "@virtool/contracts";
 import { hasPasskey } from "@virtool/data/auth/passkeys";
 import { listCacheUsage } from "@virtool/data/caches/usage";
@@ -24,6 +25,7 @@ import {
 	resolveNcbiApiKey,
 	setNcbiApiKey,
 } from "@virtool/data/settings/ncbi";
+import { listUploadUsage } from "@virtool/data/uploads/usage";
 import { getUser } from "@virtool/data/users/data";
 import { z } from "zod";
 import { PROTECTED_OPERATIONS } from "../auth/freshness";
@@ -139,6 +141,10 @@ export const getSettingsFn = createServerFn({ method: "POST" })
 export const getCacheUsageFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])
 	.handler(async (): Promise<CacheUsageSnapshot[]> => listCacheUsage(db));
+
+export const getUploadUsageFn = createServerFn({ method: "POST" })
+	.middleware([adminRole("settings")])
+	.handler(async (): Promise<UploadUsageSnapshot[]> => listUploadUsage(db));
 
 export const updateSettingsFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])

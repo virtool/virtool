@@ -48,22 +48,22 @@ describe("<UploadSweep>", () => {
 
 		renderWithProviders(<UploadSweep />);
 
-		const checkbox = await screen.findByRole("checkbox", {
-			name: /Delete abandoned uploads/,
+		const toggle = await screen.findByRole("switch", {
+			name: /Clean up uploads/,
 		});
-		expect(checkbox).toBeChecked();
+		expect(toggle).toBeChecked();
 
-		await userEvent.click(checkbox);
+		await userEvent.click(toggle);
 
-		await waitFor(() => expect(checkbox).not.toBeChecked());
+		await waitFor(() => expect(toggle).not.toBeChecked());
 		expect(updateSettings).toHaveBeenLastCalledWith({
 			data: { uploadSweepEnabled: false },
 		});
 		expect(screen.queryByLabelText("Age limit (days)")).not.toBeInTheDocument();
 
-		await userEvent.click(checkbox);
+		await userEvent.click(toggle);
 
-		await waitFor(() => expect(checkbox).toBeChecked());
+		await waitFor(() => expect(toggle).toBeChecked());
 		expect(updateSettings).toHaveBeenLastCalledWith({
 			data: { uploadSweepEnabled: true },
 		});

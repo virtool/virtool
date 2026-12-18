@@ -39,7 +39,7 @@ database.
 
 ## `upload-sweep`: dry run of the upload sweep
 
-Each day, `run` spawns a `reap_orphaned_uploads` task. The task deletes
+Each hour, `run` spawns a `reap_orphaned_uploads` task. The task deletes
 unfinished uploads that are older than the age limit. It then finishes the
 removal of uploads that are marked as deleted: it deletes each object, clears the
 `storage_key`, and deletes each row that no sample, subtraction, or reference
@@ -47,8 +47,9 @@ names. If an object deletion fails, the key and the row stay, and the next task
 tries again. A deletion of an object that is already gone is not a failure.
 
 The task works in batches of 100 rows. If it is interrupted, the next task
-continues with the rows that remain. Administrators turn the task off with
-**Delete abandoned uploads** on the **Uploads** page in **Administration**.
+continues with the rows that remain. Administrators stop the deletion with
+**Clean up uploads** on the **Uploads** page in **Administration**. The task still
+runs each hour and records the usage for the charts.
 
 A deleted row can't be recovered. Run
 `node dist/index.mjs upload-sweep report` against the production database
@@ -66,7 +67,7 @@ number of upload rows it would delete. Almost every finalized sample that
 predates this sweep has an upload with a storage key, so the first sweep tries
 to delete those objects again.
 
-To review the report before any row is deleted, turn the task off before the
+To review the report before any row is deleted, turn **Clean up uploads** off before the
 deploy, and turn it on after the review.
 
 ## `serve`: the jobs API

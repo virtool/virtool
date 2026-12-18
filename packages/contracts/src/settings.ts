@@ -45,6 +45,19 @@ export type CacheUsageSnapshot = {
 	totalSize: number;
 };
 
+/** A recorded aggregate of upload rows, split by whether the upload sweep would delete them. */
+export type UploadUsageSnapshot = {
+	recordedAt: Date;
+	/** Upload rows that the sweep would delete or finish the removal of. */
+	pendingCount: number;
+	/** All other upload rows. */
+	keptCount: number;
+	/** Recorded bytes of the pending rows that have a storage key. */
+	pendingSize: number;
+	/** Recorded bytes of the kept rows that have a storage key. */
+	keptSize: number;
+};
+
 /**
  * The instance settings singleton, as an administration client reads it.
  *
@@ -76,8 +89,8 @@ export type Settings = {
 	sampleGroup: SampleGroup;
 	sampleGroupRead: boolean;
 	sampleGroupWrite: boolean;
-	/** How old an abandoned upload must be, in days, before the sweep deletes it. */
+	/** How old an unfinished upload must be, in days, before the sweep deletes it. */
 	uploadSweepAgeDays: number;
-	/** Whether the daily upload sweep runs. */
+	/** Whether the hourly upload sweep deletes uploads. */
 	uploadSweepEnabled: boolean;
 };

@@ -4,6 +4,7 @@ import { sampleReads, sampleUploads } from "@virtool/data/db/schema/samples";
 import { settings } from "@virtool/data/db/schema/settings";
 import { tasks } from "@virtool/data/db/schema/tasks";
 import { uploads } from "@virtool/data/db/schema/uploads";
+import { uploadUsageSnapshots } from "@virtool/data/db/schema/uploadUsageSnapshots";
 import { users } from "@virtool/data/db/schema/users";
 import {
 	createTestDatabase,
@@ -45,6 +46,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+	await db.delete(uploadUsageSnapshots);
 	await db.delete(sampleReads);
 	await db.delete(sampleUploads);
 	await db.delete(uploads);
@@ -189,6 +191,47 @@ describe("reapOrphanedUploadsTask", () => {
 
 		expect(await findUpload(old.id)).toBeUndefined();
 		expect(await findUpload(young.id)).toMatchObject({ removed: false });
+	});
+
+	it("records the upload usage after the sweep", async () => {
+		await seedUpload(0);
+		await seedDeleted(1);
+		await seedUpload(2, 0, { ready: true, size: 25 });
+
+		const { task } = await run();
+
+		expect(await db.select().from(uploadUsageSnapshots)).toMatchObject([
+			{
+				task_id: task.id,
+				pending_count: 0,
+				kept_count: 1,
+				pending_size: 0,
+				kept_size: 25,
+			},
+		]);
+	});
+
+	it("records the upload usage and deletes nothing when the sweep is disabled", async () => {
+		await seedSettings(db, { uploadSweepEnabled: false });
+
+		const unfinished = await seedUpload(0);
+		const deleted = await seedDeleted(1);
+
+		const { task } = await run();
+
+		expect(await db.select().from(uploadUsageSnapshots)).toMatchObject([
+			{
+				task_id: task.id,
+				pending_count: 2,
+				kept_count: 0,
+				pending_size: 10,
+				kept_size: 0,
+			},
+		]);
+
+		for (const { id, key } of [unfinished, deleted]) {
+			expect(await findUpload(id)).toMatchObject({ storageKey: key });
+		}
 	});
 
 	it("deletes nothing and completes when the sweep is disabled", async () => {

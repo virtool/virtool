@@ -4,6 +4,7 @@ import {
 	passwordPolicyQueryKeys,
 	roleQueryKeys,
 	settingsQueryKeys,
+	uploadUsageQueryKeys,
 } from "@administration/keys";
 import { useRecentlyAuthenticatedMutation } from "@app/recentAuthentication";
 import {
@@ -17,6 +18,7 @@ import {
 	clearNcbiApiKeyFn,
 	getCacheUsageFn,
 	getSettingsFn,
+	getUploadUsageFn,
 	setMfaPolicyFn,
 	setNcbiApiKeyFn,
 	updateSettingsFn,
@@ -36,6 +38,7 @@ import type {
 	EmailTestResult,
 	MfaPolicy,
 	Settings,
+	UploadUsageSnapshot,
 } from "@virtool/contracts";
 
 /** Fields that can be changed when updating the server settings */
@@ -52,7 +55,7 @@ export type SettingsUpdate = {
 	sampleGroup?: string;
 	sampleGroupRead?: boolean;
 	sampleGroupWrite?: boolean;
-	/** A new age, in days, at which the sweep deletes an abandoned upload. */
+	/** A new age, in days, at which the sweep deletes an unfinished upload. */
 	uploadSweepAgeDays?: number;
 	uploadSweepEnabled?: boolean;
 };
@@ -89,6 +92,19 @@ export function cacheUsageQueryOptions() {
 /** Fetch the workflow-cache usage history prefetched by the caching route. */
 export function useSuspenseCacheUsage() {
 	return useSuspenseQuery(cacheUsageQueryOptions());
+}
+
+/** Query options for the retained upload usage history. */
+export function uploadUsageQueryOptions() {
+	return queryOptions<UploadUsageSnapshot[]>({
+		queryKey: uploadUsageQueryKeys.all(),
+		queryFn: () => getUploadUsageFn(),
+	});
+}
+
+/** Fetch the upload usage history prefetched by the uploads route. */
+export function useSuspenseUploadUsage() {
+	return useSuspenseQuery(uploadUsageQueryOptions());
 }
 
 /**

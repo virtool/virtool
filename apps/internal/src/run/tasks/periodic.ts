@@ -83,5 +83,9 @@ export const PERIODIC_TASKS: PeriodicTaskRegistration[] = [
 	 * so cleanup only bounds the challenges left by ceremonies nobody finished.
 	 */
 	{ type: "cleanup_auth_verifications", intervalSeconds: 3600 },
-	{ type: "reap_orphaned_uploads", intervalSeconds: 86_400 },
+	/*
+	 * Hourly. Each run adds one point to the upload usage chart, and a run with
+	 * nothing to delete costs only a few queries.
+	 */
+	{ type: "reap_orphaned_uploads", intervalSeconds: 3600 },
 ];
