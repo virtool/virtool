@@ -81,7 +81,7 @@ beforeEach(async () => {
 /** Authenticate the next call as a user with the given administrator role. */
 
 async function seedSampleRow(
-	overrides: Partial<typeof legacySamples.$inferInsert> = {},
+	overrides: Partial<typeof legacySamples.$inferInsert> & { user_id: number },
 ): Promise<number> {
 	return takeFirstOrThrow(
 		await db

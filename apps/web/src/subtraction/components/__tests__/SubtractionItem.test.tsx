@@ -78,10 +78,21 @@ describe("<SubtractionItem />", () => {
 			await renderWithRouter(<SubtractionItem {...props} {...overrides} />);
 
 			expect(screen.getByText("Arabidopsis thaliana")).toBeInTheDocument();
-			expect(screen.getByText(`${props.user?.username}`)).toBeInTheDocument();
+			expect(screen.getByText(`${props.user.username}`)).toBeInTheDocument();
 			expect(screen.getByText("created")).toBeInTheDocument();
 			expect(screen.getByText("1 year ago")).toBeInTheDocument();
 			expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
 		},
 	);
+
+	it("should show an unknown user when the creator was lost", async () => {
+		await renderWithRouter(
+			<SubtractionItem
+				{...props}
+				user={{ id: 9, username: "unknown", kind: "unknown" }}
+			/>,
+		);
+
+		expect(screen.getByText("Unknown user")).toBeInTheDocument();
+	});
 });

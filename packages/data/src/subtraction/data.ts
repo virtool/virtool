@@ -29,6 +29,7 @@ import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { lockUploadForUse, whereUploadNotDeleted } from "../uploads/data";
+import { selectSetUpUsername } from "../users/username";
 
 /** Fields accepted when creating a subtraction. */
 export type CreateSubtractionValues = {
@@ -122,9 +123,11 @@ function selectSubtractionsWithResources(db: DbOrTx) {
 			)`,
 			uploadId: uploads.id,
 			uploadName: uploads.name,
-			userId: users.id,
-			username: users.username,
-			userKind: users.kind,
+			user: {
+				id: users.id,
+				username: selectSetUpUsername(users.username),
+				kind: users.kind,
+			},
 			jobId: jobs.id,
 			jobCreatedAt: jobs.created_at,
 			jobState: jobs.state,
@@ -136,7 +139,7 @@ function selectSubtractionsWithResources(db: DbOrTx) {
 		})
 		.from(subtractions)
 		.leftJoin(uploads, eq(subtractions.upload_id, uploads.id))
-		.leftJoin(users, eq(subtractions.user_id, users.id))
+		.innerJoin(users, eq(subtractions.user_id, users.id))
 		.leftJoin(jobs, eq(subtractions.job_id, jobs.id))
 		.leftJoin(jobUser, eq(jobs.user_id, jobUser.id));
 }
@@ -182,14 +185,7 @@ function toMinimal(row: SubtractionResourceRow): SubtractionMinimal {
 		nickname: row.nickname,
 		ready: row.ready,
 		sampleCount: row.sampleCount,
-		user:
-			row.userId == null
-				? null
-				: {
-						id: row.userId,
-						username: row.username ?? "",
-						kind: row.userKind ?? "unknown",
-					},
+		user: row.user,
 	};
 }
 

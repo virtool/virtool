@@ -133,7 +133,7 @@ async function seedSubtraction(
 	return takeFirstOrThrow(
 		await db
 			.insert(subtractions)
-			.values({ name, ...overrides })
+			.values({ name, user_id: ownerId, ...overrides })
 			.returning({ id: subtractions.id }),
 	).id;
 }

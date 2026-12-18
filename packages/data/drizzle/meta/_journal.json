@@ -428,6 +428,13 @@
       "when": 1797612467956,
       "tag": "0060_add_settings_upload_sweep",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797616314243,
+      "tag": "0061_require_owners",
+      "breakpoints": true
     }
   ]
 }
