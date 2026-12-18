@@ -464,12 +464,16 @@ export function createAuth({
 	return auth;
 }
 
-// Enrollment is Better Auth's own `enable` then `verify-totp`. The first
-// successful verification sets `twoFactorEnabled`, which lifts the
-// restriction on the next request.
+// Enrollment is Better Auth's own `enable` then `verify-totp`, or a passkey
+// registration. Confirmed TOTP or a stored passkey lifts the restriction on the
+// next request. Registration needs a fresh session, so the challenge that
+// renews a stale one is reachable too.
 const MFA_ENROLLMENT_ALLOWED_PATHS = new Set([
 	`${AUTH_BASE_PATH}/two-factor/enable`,
 	`${AUTH_BASE_PATH}/two-factor/verify-totp`,
+	`${AUTH_BASE_PATH}/passkey/generate-register-options`,
+	`${AUTH_BASE_PATH}/passkey/verify-registration`,
+	`${AUTH_BASE_PATH}${RECENT_AUTHENTICATION_PATH}`,
 ]);
 
 /**
@@ -532,7 +536,7 @@ export function createAuthRequestHandler(
 				return Response.json(
 					{
 						code: "MFA_ENROLLMENT_REQUIRED",
-						message: "TOTP enrollment required",
+						message: "MFA enrollment required",
 					},
 					{ status: 403 },
 				);
