@@ -21,9 +21,12 @@ import {
 	desc,
 	eq,
 	exists,
+	gt,
 	inArray,
+	isNotNull,
 	isNull,
 	lt,
+	not,
 	notExists,
 	or,
 	type SQL,
@@ -169,6 +172,133 @@ function whereUploadUsable(type: UploadType): SQL {
 /** The column values that soft-delete an upload, in both forms. */
 function deletedValues(now: Date | SQL) {
 	return { deletedAt: now, removed: true, removedAt: now };
+}
+
+/** Matches upload rows that are deleted, by either `removed` or `deleted_at`. */
+function whereUploadDeleted(): SQL {
+	return or(
+		eq(uploadsTable.removed, true),
+		isNotNull(uploadsTable.deletedAt),
+	) as SQL;
+}
+
+/**
+ * Matches upload rows that a sample, subtraction, or reference names.
+ *
+ * Unlike the claims, this has no condition on the state of the referrer: a
+ * finished job, a soft-deleted subtraction, and an archived reference all keep
+ * the row, because each one holds a foreign key to it.
+ */
+function whereUploadReferenced(db: DbOrTx): SQL {
+	return or(
+		exists(
+			db
+				.select({ id: sampleReads.id })
+				.from(sampleReads)
+				.where(eq(sampleReads.upload, uploadsTable.id)),
+		),
+		exists(selectClaim(db)),
+		exists(
+			db
+				.select({ id: subtractions.id })
+				.from(subtractions)
+				.where(eq(subtractions.upload_id, uploadsTable.id)),
+		),
+		exists(
+			db
+				.select({ id: legacyReferences.id })
+				.from(legacyReferences)
+				.where(eq(legacyReferences.upload_id, uploadsTable.id)),
+		),
+	) as SQL;
+}
+
+/** What {@link purgeDeletedUploads} removed. */
+export type PurgeResult = {
+	/** Objects deleted from storage. */
+	objects: number;
+	/** Upload rows deleted. */
+	rows: number;
+};
+
+/**
+ * Finish the removal of uploads that are already marked as deleted.
+ *
+ * Each object is deleted first, and its row's `storage_key` is then set to
+ * null. A row that nothing references is then deleted. If an object deletion
+ * fails, the key and the row stay, so that {@link sweepDeletedUploads} can try
+ * again. Ids of rows that are not marked as deleted are ignored, so a caller
+ * can pass every upload of a sample without a check of its state.
+ *
+ * Call this after the transaction that marks the rows commits. Nothing can add
+ * a reference to a deleted upload, so the row deletion cannot race a new claim.
+ */
+export async function purgeDeletedUploads(
+	db: DbOrTx,
+	storage: StorageBackend,
+	logger: Logger,
+	uploadIds: number[],
+): Promise<PurgeResult> {
+	if (uploadIds.length === 0) {
+		return { objects: 0, rows: 0 };
+	}
+
+	const withKeys = await db
+		.select({ id: uploadsTable.id, storageKey: uploadsTable.storageKey })
+		.from(uploadsTable)
+		.where(
+			and(
+				inArray(uploadsTable.id, uploadIds),
+				whereUploadDeleted(),
+				isNotNull(uploadsTable.storageKey),
+			),
+		);
+
+	const keys = withKeys
+		.map(({ storageKey }) => storageKey)
+		.filter((key) => key !== null);
+
+	const failedKeys = new Set<string>();
+
+	for (const failure of await deleteKeys(storage, keys)) {
+		failedKeys.add(failure.key);
+		logger.error(
+			{
+				uploadId: withKeys.find((row) => row.storageKey === failure.key)?.id,
+				key: failure.key,
+				err: failure.error,
+			},
+			"deleted upload cleanup failed; the sweep will retry",
+		);
+	}
+
+	const deletedKeys = keys.filter((key) => !failedKeys.has(key));
+
+	if (deletedKeys.length > 0) {
+		await db
+			.update(uploadsTable)
+			.set({ storageKey: null })
+			.where(
+				and(
+					inArray(uploadsTable.storageKey, deletedKeys),
+					whereUploadDeleted(),
+				),
+			);
+	}
+
+	const rows = await db
+		.delete(uploadsTable)
+		.where(
+			and(
+				inArray(uploadsTable.id, uploadIds),
+				whereUploadDeleted(),
+				isNull(uploadsTable.storageKey),
+				not(whereUploadReferenced(db)),
+			),
+		)
+		.returning({ id: uploadsTable.id });
+
+	return { objects: deletedKeys.length, rows: rows.length };
 }
 
 function toUpload(row: UploadRow, user: UserNested | null): Upload {
@@ -508,9 +638,10 @@ export async function finalizePendingUpload(
  *
  * Only the owner's own unfinished reservation is cancellable; anything else —
  * another user's row, a finalized upload, an already-removed one — reads as
- * {@link UploadNotFoundError}. The row is soft-deleted and its object dropped;
- * the soft delete is committed first, so a failed object delete is logged
- * rather than thrown. No frame is emitted, since an unfinished upload was never in any list.
+ * {@link UploadNotFoundError}. The row is marked as deleted first, and
+ * {@link purgeDeletedUploads} then removes the object and the row, so a failed
+ * object delete is logged rather than thrown. No frame is emitted, since an
+ * unfinished upload was never in any list.
  */
 export async function cancelPendingUpload(
 	db: DbOrTx,
@@ -539,22 +670,13 @@ export async function cancelPendingUpload(
 				whereUploadNotDeleted(),
 			),
 		)
-		.returning({ storageKey: uploadsTable.storageKey });
+		.returning({ id: uploadsTable.id });
 
 	if (cancelled === undefined) {
 		throw new UploadNotFoundError();
 	}
 
-	if (cancelled.storageKey) {
-		for (const failure of await deleteKeys(storage, [cancelled.storageKey])) {
-			logger.error(
-				{ uploadId, key: failure.key, err: failure.error },
-				"cancelled upload cleanup failed; file orphaned",
-			);
-		}
-	} else {
-		logger.warn({ uploadId }, "cancelled upload has no storage_key to delete");
-	}
+	await purgeDeletedUploads(db, storage, logger, [cancelled.id]);
 }
 
 /** The storage key of an upload's bytes, with the name to download them as. */
@@ -706,7 +828,10 @@ export async function reserveUploads(
 }
 
 /**
- * Soft-delete an upload and drop its object.
+ * Delete an upload: its object, then its row if nothing references it.
+ *
+ * A row that a subtraction or a reference still names stays, marked as deleted
+ * and with no `storage_key`.
  *
  * Throws {@link UploadReservedError} while a sample, an unfinished subtraction
  * job, or an unfinished reference import claims the upload.
@@ -717,9 +842,9 @@ export async function deleteUpload(
 	logger: Logger,
 	uploadId: number,
 ): Promise<void> {
-	const row = await db.transaction(async (tx) => {
+	await db.transaction(async (tx) => {
 		const [locked] = await tx
-			.select({ storageKey: uploadsTable.storageKey })
+			.select({ id: uploadsTable.id })
 			.from(uploadsTable)
 			.where(and(eq(uploadsTable.id, uploadId), whereUploadNotDeleted()))
 			.for("no key update");
@@ -753,161 +878,182 @@ export async function deleteUpload(
 			.update(uploadsTable)
 			.set(deletedValues(new Date()))
 			.where(eq(uploadsTable.id, uploadId));
-
-		return locked;
 	});
 
-	// Committed, so a storage failure only orphans bytes. A row without a
-	// `storage_key` has no object to delete.
-	if (row.storageKey) {
-		for (const failure of await deleteKeys(storage, [row.storageKey])) {
-			logger.error(
-				{ uploadId, key: failure.key, err: failure.error },
-				"removed upload cleanup failed; file orphaned",
-			);
-		}
-	} else {
-		logger.warn({ uploadId }, "removed upload has no storage_key to delete");
-	}
+	await purgeDeletedUploads(db, storage, logger, [uploadId]);
 
 	await emit("uploads", uploadId, "delete");
 }
 
-/** What one sweep of {@link reapUploads} selected and what it removed. */
+/** What {@link reapStaleUploads} selected and what it removed. */
 export type ReapResult = {
 	/** Rows the predicate selected. */
 	found: number;
-	/** Rows this run flipped to `removed`. */
+	/** Rows this run marked as deleted. */
 	deleted: number;
 };
 
 /**
- * Which abandoned uploads a {@link reapUploads} sweep targets.
+ * Delete unfinished (`ready = false`) chunked uploads whose client never
+ * committed its block list or never called finalize.
  *
- * - `orphaned`: a `reserved` upload no live sample claims — a sample creation
- *   that never finished.
- * - `stale`: an unfinished (`ready = false`) chunked reservation whose client
- *   never committed its block list or never called finalize.
+ * Each row is marked as deleted, and {@link purgeDeletedUploads} then removes
+ * its object and the row. It emits no frame, where `deleteUpload` does: no
+ * list shows an unfinished upload.
+ *
+ * The caller must pass a cutoff far longer than any real upload takes, so that
+ * an in-flight one is never swept. Azure expires uncommitted blocks on its own
+ * after a week; this clears the row and any object a stalled commit did land.
  */
-export type ReapKind = "orphaned" | "stale";
-
-/**
- * Delete abandoned uploads of one {@link ReapKind}, dropping their objects.
- *
- * The row goes before the object, unlike cache eviction: this is a soft delete,
- * so a refused delete leaves a row that still names the bytes. It emits no
- * frame, where `deleteUpload` does — every row it touches is either `reserved`
- * or `ready = false`, both of which `findUploads` filters out, so no client
- * list held one.
- *
- * The caller must pass a cutoff far longer than any real upload or sample
- * creation takes, so that an in-flight one is never swept. Azure expires
- * uncommitted blocks on its own after a week; this clears the row and any object
- * a stalled commit did land.
- */
-export async function reapUploads(
+export async function reapStaleUploads(
 	db: Db,
 	storage: StorageBackend,
 	logger: Logger,
-	kind: ReapKind,
 	olderThanSeconds: number,
-	onProgress?: (percent: number) => Promise<void>,
 	signal?: AbortSignal,
 ): Promise<ReapResult> {
 	/* The cutoff is Postgres's clock, not a bound `Date`, so the sweep selects
 	   against the same instant it stamps `removed_at` with. A NULL `created_at`
-	   is never selected. */
-	/* A sample uses an upload once either row names it. `sample_reads` rows are
-	   written at finalize, so a sample that is still running has only its
-	   `sample_uploads` row: `createSample` writes it in the transaction that
-	   reserves, and `deleteSample` clears it in the transaction that releases.
-	   The cutoff cannot protect a used upload, because it measures the age of
-	   the upload and not of the claim.
+	   is never selected.
 
-	   `reserveUploads` never claims an unfinished upload, but `stale` checks too:
-	   `ready` is not enforced against these rows in the database. */
-	const notUsedBySample = and(
-		notExists(
-			db
-				.select({ id: sampleReads.id })
-				.from(sampleReads)
-				.where(eq(sampleReads.upload, uploadsTable.id)),
-		),
-		notExists(
-			db
-				.select({ id: sampleUploads.id })
-				.from(sampleUploads)
-				.where(eq(sampleUploads.upload_id, uploadsTable.id)),
-		),
-	);
-
-	const predicate = and(
-		kind === "stale"
-			? eq(uploadsTable.ready, false)
-			: eq(uploadsTable.reserved, true),
-		whereUploadNotDeleted(),
-		lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
-		notUsedBySample,
-	);
-
+	   `reserveUploads` never claims an unfinished upload, but the reference check
+	   stays: `ready` is not enforced against the referring rows in the
+	   database. */
 	const candidates = await db
 		.select({ id: uploadsTable.id })
 		.from(uploadsTable)
-		.where(predicate)
+		.where(
+			and(
+				eq(uploadsTable.ready, false),
+				whereUploadNotDeleted(),
+				lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
+				not(whereUploadReferenced(db)),
+			),
+		)
 		.orderBy(asc(uploadsTable.id));
-
-	const found = candidates.length;
-
-	if (found === 0) {
-		return { found, deleted: 0 };
-	}
 
 	let deleted = 0;
 
-	for (const [index, candidate] of candidates.entries()) {
+	for (const candidate of candidates) {
 		signal?.throwIfAborted();
 
-		/* Release and soft-delete in one statement. Never split these: releasing
-		   the batch and then looping an ordinary delete means anything
-		   interrupting that loop leaves the rest `reserved = false, removed =
-		   false` — which the `orphaned` predicate no longer matches and which no
-		   list shows. The guard is also what makes a reclaimed run a no-op against
-		   a sweep that committed. `reserved` is already false on a `stale` row, so
-		   clearing it there is a harmless no-op. */
+		// The guard makes a second run a no-op against a row that another writer
+		// deleted or finalized since the select.
 		const [reaped] = await db
 			.update(uploadsTable)
-			.set({ reserved: false, ...deletedValues(nowUtc()) })
-			.where(and(eq(uploadsTable.id, candidate.id), whereUploadNotDeleted()))
-			.returning({ storageKey: uploadsTable.storageKey });
+			.set(deletedValues(nowUtc()))
+			.where(
+				and(
+					eq(uploadsTable.id, candidate.id),
+					eq(uploadsTable.ready, false),
+					whereUploadNotDeleted(),
+				),
+			)
+			.returning({ id: uploadsTable.id });
 
-		// Removed by another writer since the select, so its object is that
-		// writer's to delete.
 		if (reaped === undefined) {
-			await onProgress?.(((index + 1) / found) * 100);
 			continue;
 		}
 
 		deleted += 1;
 
-		if (reaped.storageKey) {
-			try {
-				await storage.delete(reaped.storageKey);
-			} catch (err) {
-				logger.warn(
-					{ err, uploadId: candidate.id, storageKey: reaped.storageKey },
-					"failed to delete reaped upload object; object orphaned",
-				);
-			}
-		} else {
-			// No object exists to delete.
-			logger.warn(
-				{ uploadId: candidate.id },
-				"reaped upload has no storage_key to delete",
-			);
-		}
-
-		await onProgress?.(((index + 1) / found) * 100);
+		await purgeDeletedUploads(db, storage, logger, [reaped.id]);
 	}
 
-	return { found, deleted };
+	return { found: candidates.length, deleted };
+}
+
+/**
+ * Matches deleted uploads that {@link sweepDeletedUploads} has work for: the
+ * object deletion is not confirmed, or nothing references the row.
+ */
+function whereUploadSweepable(db: DbOrTx): SQL {
+	return and(
+		whereUploadDeleted(),
+		or(isNotNull(uploadsTable.storageKey), not(whereUploadReferenced(db))),
+	) as SQL;
+}
+
+/**
+ * How many objects and rows a complete {@link sweepDeletedUploads} run would
+ * delete if no object deletion failed.
+ */
+export async function getDeletedUploadSweepReport(
+	db: DbOrTx,
+): Promise<PurgeResult> {
+	const [[objects], [rows]] = await Promise.all([
+		db
+			.select({ value: count() })
+			.from(uploadsTable)
+			.where(and(whereUploadDeleted(), isNotNull(uploadsTable.storageKey))),
+		db
+			.select({ value: count() })
+			.from(uploadsTable)
+			.where(and(whereUploadDeleted(), not(whereUploadReferenced(db)))),
+	]);
+
+	return { objects: objects?.value ?? 0, rows: rows?.value ?? 0 };
+}
+
+const SWEEP_BATCH_SIZE = 100;
+
+/**
+ * Finish the removal of every deleted upload, with
+ * {@link purgeDeletedUploads}, in batches.
+ *
+ * This retries object deletions that failed, and deletes rows that lost their
+ * last reference without a purge. Each batch commits on its own, and a finished
+ * row no longer matches, so an interrupted run loses no work and the next run
+ * continues. A row whose object deletion fails again stays for the next run;
+ * the id cursor keeps this run from selecting it a second time.
+ */
+export async function sweepDeletedUploads(
+	db: Db,
+	storage: StorageBackend,
+	logger: Logger,
+	onProgress?: (percent: number) => Promise<void>,
+	signal?: AbortSignal,
+): Promise<PurgeResult> {
+	const [total] = await db
+		.select({ value: count() })
+		.from(uploadsTable)
+		.where(whereUploadSweepable(db));
+
+	const found = total?.value ?? 0;
+	const result: PurgeResult = { objects: 0, rows: 0 };
+
+	let cursor = 0;
+	let processed = 0;
+
+	while (true) {
+		signal?.throwIfAborted();
+
+		const batch = await db
+			.select({ id: uploadsTable.id })
+			.from(uploadsTable)
+			.where(and(gt(uploadsTable.id, cursor), whereUploadSweepable(db)))
+			.orderBy(asc(uploadsTable.id))
+			.limit(SWEEP_BATCH_SIZE);
+
+		const last = batch.at(-1);
+
+		if (last === undefined) {
+			return result;
+		}
+
+		const purged = await purgeDeletedUploads(
+			db,
+			storage,
+			logger,
+			batch.map(({ id }) => id),
+		);
+
+		result.objects += purged.objects;
+		result.rows += purged.rows;
+		cursor = last.id;
+		processed += batch.length;
+
+		// Rows deleted elsewhere since the count can put `processed` past `found`.
+		await onProgress?.(Math.min(100, (processed / Math.max(found, 1)) * 100));
+	}
 }

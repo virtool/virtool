@@ -8,8 +8,11 @@ shapes, because migrated objects keep the keys they already had. Don't rename or
 move objects in storage.
 
 Virtool deletes an object when it deletes the row that records the key. If that
-delete fails, Virtool logs the failure and the object stays in storage. Virtool
-doesn't sweep storage for objects that no row records.
+delete fails, Virtool logs the failure and the object stays in storage. Uploads
+are the exception: a deleted upload keeps its key until its object is gone, and
+[the upload sweep](../apps/internal/README.md#upload-sweep-dry-run-of-the-upload-sweep)
+tries the deletion again. Virtool doesn't sweep storage for objects that no row
+records.
 
 ## Configuration
 

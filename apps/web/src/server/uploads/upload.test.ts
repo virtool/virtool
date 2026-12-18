@@ -186,7 +186,6 @@ describe("public upload lifecycle", () => {
 		expect(
 			(await handleUploadCancel(request, String(init.uploadId))).status,
 		).toBe(204);
-		const [row] = await db.select().from(uploads);
-		expect(row?.removed).toBe(true);
+		expect(await db.select().from(uploads)).toHaveLength(0);
 	});
 });

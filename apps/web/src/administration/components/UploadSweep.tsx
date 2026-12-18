@@ -46,13 +46,10 @@ export default function UploadSweep() {
 		<section>
 			<SectionHeader level={3}>
 				<h3>Abandoned Uploads</h3>
-				<p>
-					An upload is abandoned if its transfer did not finish, or if it was
-					reserved for a sample that was not created.
-				</p>
+				<p>An upload is abandoned if its transfer did not finish.</p>
 			</SectionHeader>
 			<SettingsCheckbox
-				description="Each day, Virtool permanently deletes abandoned uploads that are older than the age limit."
+				description="Each day, Virtool permanently deletes abandoned uploads that are older than the age limit. It also removes the remaining records and files of deleted uploads."
 				disabled={enabledMutation.isPending}
 				enabled={data.uploadSweepEnabled}
 				onToggle={onToggle}

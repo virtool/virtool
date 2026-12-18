@@ -1,6 +1,6 @@
 # @virtool/internal
 
-Virtool's internal service. One image, `ghcr.io/virtool/internal`, carries five
+Virtool's internal service. One image, `ghcr.io/virtool/internal`, carries six
 processes. The first argument selects the process
 (`node dist/index.mjs <command>`). See [Images](../../README.md#images) for the
 shared image pipeline.
@@ -12,13 +12,14 @@ shared image pipeline.
 | `migrate`          | Applies pending Drizzle migrations, then exits. Run as an init Job.               |
 | `data-migrations`  | Inspects recorded audits and backfills. Run as a Job.                             |
 | `auth-remediation` | Reports how many accounts have not completed email remediation.                   |
+| `upload-sweep`     | Reports how many objects and rows the upload sweep would delete.                  |
 
 Run `serve` and `run` as separate containers.
 
 `serve`, `run`, `migrate`, and `data-migrations` report errors to Sentry,
 tagged `service: jobs-api`, `service: tasks`, `service: migrate`, and
-`service: data-migrations`. `auth-remediation` logs failures and exits non-zero
-without sending them to Sentry.
+`service: data-migrations`. `auth-remediation` and `upload-sweep` log failures
+and exit non-zero without sending them to Sentry.
 
 When `migrate` runs a data migration, an attempt that errors is reported as an
 exception. An attempt that fails with findings is reported as one issue per key
@@ -35,6 +36,38 @@ Unmigrated users do not block the cutover, because they can still complete
 email remediation after it. Unmigrated users do not change the exit code. The
 command exits non-zero only when it fails, for example when it can't read the
 database.
+
+## `upload-sweep`: dry run of the upload sweep
+
+Each day, `run` spawns a `reap_orphaned_uploads` task. The task deletes
+unfinished uploads that are older than the age limit. It then finishes the
+removal of uploads that are marked as deleted: it deletes each object, clears the
+`storage_key`, and deletes each row that no sample, subtraction, or reference
+names. If an object deletion fails, the key and the row stay, and the next task
+tries again. A deletion of an object that is already gone is not a failure.
+
+The task works in batches of 100 rows. If it is interrupted, the next task
+continues with the rows that remain. Administrators turn the task off with
+**Delete abandoned uploads** on the **Uploads** page in **Administration**.
+
+A deleted row can't be recovered. Run
+`node dist/index.mjs upload-sweep report` against the production database
+before the first sweep. It writes one JSON document and changes nothing:
+
+```json
+{
+	"objects": 1200,
+	"rows": 35
+}
+```
+
+`objects` is the number of object deletions the sweep would try. `rows` is the
+number of upload rows it would delete. Almost every finalized sample that
+predates this sweep has an upload with a storage key, so the first sweep tries
+to delete those objects again.
+
+To review the report before any row is deleted, turn the task off before the
+deploy, and turn it on after the review.
 
 ## `serve`: the jobs API
 
@@ -159,7 +192,7 @@ the `handle` column.
 
 `upload_claims@1` soft-deletes each reserved upload that no sample upload
 row names. These uploads are already hidden from users. Their files stay in
-object storage. Before deploy, list them with their storage keys:
+object storage until the upload sweep deletes them. Before deploy, list them with their storage keys:
 
 ```sql
 SELECT id, storage_key FROM public.uploads u
@@ -197,7 +230,7 @@ for file-backed values and key rotation. `serve` and `run` also need
 
 `migrate` reads only `VT_POSTGRES_URL`, `VT_MIGRATIONS_PATH`, and
 `VT_SENTRY_DSN`. `data-migrations` reads only `VT_POSTGRES_URL` and
-`VT_SENTRY_DSN`. `auth-remediation` reads only `VT_POSTGRES_URL`.
+`VT_SENTRY_DSN`. `auth-remediation` and `upload-sweep` read only `VT_POSTGRES_URL`.
 
 | Variable                       | Type                       | Default            | Use                                                                                                                                                                                                  |
 | ------------------------------ | -------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

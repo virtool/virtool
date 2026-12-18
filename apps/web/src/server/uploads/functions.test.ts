@@ -250,15 +250,14 @@ describe("deleteUpload", () => {
 		).rejects.toBeInstanceOf(ForbiddenError);
 	});
 
-	it("soft-deletes an upload for a permitted user", async () => {
+	it("deletes an upload for a permitted user", async () => {
 		silenceLogs();
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId);
 
 		await call("deleteUploadFn", { id: upload.id });
 
-		const [row] = await db.select().from(uploadsTable);
-		expect(row?.removed).toBe(true);
+		expect(await db.select().from(uploadsTable)).toHaveLength(0);
 	});
 
 	it("maps a missing upload to a 404", async () => {
@@ -412,9 +411,7 @@ describe("initUpload", () => {
 			call("initUploadFn", { name: "reads.fq.gz", type: "reads", size: 4096 }),
 		).rejects.toThrow("presign failed");
 
-		const rows = await db.select().from(uploadsTable);
-		expect(rows).toHaveLength(1);
-		expect(rows[0]?.removed).toBe(true);
+		expect(await db.select().from(uploadsTable)).toHaveLength(0);
 	});
 });
 
@@ -470,7 +467,7 @@ describe("finalizeChunkedUpload", () => {
 });
 
 describe("cancelChunkedUpload", () => {
-	it("soft-deletes the caller's unfinished upload", async () => {
+	it("deletes the caller's unfinished upload", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId, {
 			ready: false,
@@ -483,6 +480,6 @@ describe("cancelChunkedUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
-		expect(row?.removed).toBe(true);
+		expect(row).toBeUndefined();
 	});
 });

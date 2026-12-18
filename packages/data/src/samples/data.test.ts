@@ -1,5 +1,5 @@
 import type { UserKind } from "@virtool/contracts";
-import { MemoryStorage } from "@virtool/storage";
+import { MemoryStorage, type StorageBackend } from "@virtool/storage";
 import { eq } from "drizzle-orm";
 import {
 	afterAll,
@@ -1137,6 +1137,108 @@ describe("finalizeSample", () => {
 
 		expect(rows).toEqual([{ storageKey: "samples/r1", upload: uploadId }]);
 	});
+
+	/** Seed a running sample that claims one upload with an object behind it. */
+	async function seedClaimed(storage: MemoryStorage) {
+		const jobId = await seedJob();
+		const sampleId = await seedSample({ job_id: jobId });
+		const uploadId = await seedUpload(true);
+
+		await db
+			.update(uploads)
+			.set({ storageKey: "uploads/input" })
+			.where(eq(uploads.id, uploadId));
+		await storage.write(
+			"uploads/input",
+			(async function* () {
+				yield new TextEncoder().encode("x");
+			})(),
+		);
+		await db.insert(sampleUploads).values({
+			sample: String(sampleId),
+			sample_id: sampleId,
+			upload_id: uploadId,
+			index: 0,
+		});
+
+		return { jobId, sampleId, uploadId };
+	}
+
+	const files = [{ name: "reads_1.fq.gz", size: 10, storageKey: "samples/r1" }];
+
+	it("deletes the input object and keeps the upload row without its key", async () => {
+		const storage = new MemoryStorage();
+		const { jobId, sampleId, uploadId } = await seedClaimed(storage);
+
+		await finalizeSample(db, storage, testLogger, sampleId, jobId, {
+			quality,
+			files,
+		});
+
+		const [upload] = await db
+			.select()
+			.from(uploads)
+			.where(eq(uploads.id, uploadId));
+
+		expect(upload).toMatchObject({
+			name: "reads.fq.gz",
+			removed: true,
+			storageKey: null,
+		});
+		expect(upload?.deletedAt).not.toBeNull();
+		await expect(storage.size("uploads/input")).rejects.toThrow();
+	});
+
+	it("keeps the upload key when storage refuses the delete", async () => {
+		const storage = new MemoryStorage();
+		const { jobId, sampleId, uploadId } = await seedClaimed(storage);
+
+		const refusing: StorageBackend = {
+			read: (key) => storage.read(key),
+			write: (key, data) => storage.write(key, data),
+			list: (prefix) => storage.list(prefix),
+			size: (key) => storage.size(key),
+			delete: async () => {
+				throw new Error("bucket refused the delete");
+			},
+		};
+
+		const sample = await finalizeSample(
+			db,
+			refusing,
+			testLogger,
+			sampleId,
+			jobId,
+			{ quality, files },
+		);
+
+		expect(sample.ready).toBe(true);
+
+		const [upload] = await db
+			.select()
+			.from(uploads)
+			.where(eq(uploads.id, uploadId));
+
+		expect(upload).toMatchObject({
+			removed: true,
+			storageKey: "uploads/input",
+		});
+	});
+
+	it("loses its upload rows when the finalized sample is deleted", async () => {
+		const storage = new MemoryStorage();
+		const { jobId, sampleId, uploadId } = await seedClaimed(storage);
+
+		await finalizeSample(db, storage, testLogger, sampleId, jobId, {
+			quality,
+			files,
+		});
+		await deleteSample(db, storage, testLogger, sampleId);
+
+		expect(
+			await db.select().from(uploads).where(eq(uploads.id, uploadId)),
+		).toHaveLength(0);
+	});
 });
 
 describe("deleteSample", () => {
@@ -1190,10 +1292,10 @@ describe("deleteSample", () => {
 		).toHaveLength(0);
 
 		const [upload] = await db
-			.select({ reserved: uploads.reserved })
+			.select({ removed: uploads.removed, reserved: uploads.reserved })
 			.from(uploads)
 			.where(eq(uploads.id, uploadId));
-		expect(upload?.reserved).toBe(false);
+		expect(upload).toEqual({ removed: false, reserved: false });
 	});
 
 	// Analysis files are reached through the sample's analyses, whose rows go in
