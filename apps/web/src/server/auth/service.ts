@@ -1,3 +1,4 @@
+import { PasswordPolicyError } from "@virtool/contracts";
 import { checkNewPassword } from "@virtool/contracts/passwordCheck";
 import type { Db } from "@virtool/data/db/pg";
 import { getSettings } from "@virtool/data/settings/data";
@@ -17,4 +18,20 @@ export async function checkConfiguredPassword(
 ): Promise<void> {
 	const { minimumPasswordLength } = await getSettings(db);
 	checkNewPassword(password, minimumPasswordLength);
+}
+
+/** Whether a password obeys the instance's current password policy. */
+export async function isPasswordAllowed(
+	db: Db,
+	password: string,
+): Promise<boolean> {
+	try {
+		await checkConfiguredPassword(db, password);
+		return true;
+	} catch (err) {
+		if (err instanceof PasswordPolicyError) {
+			return false;
+		}
+		throw err;
+	}
 }

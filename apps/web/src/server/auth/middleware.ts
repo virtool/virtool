@@ -7,13 +7,16 @@ import {
 	type BrowserPrincipal,
 	FORBIDDEN_ERROR_NAME,
 	isMfaEnrollmentPrincipal,
+	isPasswordChangePrincipal,
 	isSetupPrincipal,
+	type PasswordChangePrincipal,
 	type SetupPrincipal,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
 import { db } from "../composition";
 import {
 	MfaEnrollmentRequiredError,
+	PasswordChangeRequiredError,
 	resolveRestrictedSetup,
 	SetupRequiredError,
 } from "./restricted";
@@ -58,6 +61,9 @@ export const requireBrowserPrincipal = createServerOnlyFn(
 		const principal = await verifyBrowserPrincipal(db, getRequest());
 		if (!principal) {
 			throw new UnauthorizedError();
+		}
+		if (isPasswordChangePrincipal(principal)) {
+			throw new PasswordChangeRequiredError();
 		}
 		if (isMfaEnrollmentPrincipal(principal)) {
 			throw new MfaEnrollmentRequiredError();
@@ -165,7 +171,7 @@ const loadAuthenticationExceptions = createServerOnlyFn(
  * without having to know which branch produced the context.
  */
 export type AuthContext = {
-	principal: BrowserPrincipal | SetupPrincipal | null;
+	principal: BrowserPrincipal | PasswordChangePrincipal | SetupPrincipal | null;
 };
 
 /** Resolves the server functions a restricted setup principal may call. */
@@ -179,6 +185,13 @@ const loadSetupEndpoints = createServerOnlyFn(
 	async (): Promise<ReadonlyArray<{ fn: { url: string } }>> => {
 		const { setupEndpoints } = await import("./setupExceptions");
 		return setupEndpoints;
+	},
+);
+
+const loadPasswordChangeEndpoints = createServerOnlyFn(
+	async (): Promise<ReadonlyArray<{ url: string }>> => {
+		const { passwordChangeEndpoints } = await import("./setupExceptions");
+		return passwordChangeEndpoints;
 	},
 );
 
@@ -211,6 +224,7 @@ export function createAuthenticationMiddleware(
 	// Resolved on the first call and cached: the ids never change.
 	let exceptionIds: Set<string> | null = null;
 	let setupIds: Set<string> | null = null;
+	let passwordChangeIds: Set<string> | null = null;
 
 	return createMiddleware({ type: "function" }).server(
 		async ({ next, serverFnMeta }) => {
@@ -221,10 +235,15 @@ export function createAuthenticationMiddleware(
 			setupIds ??= new Set(
 				(await loadSetup()).map(({ fn }) => serverFnIdFromUrl(fn.url)),
 			);
+			passwordChangeIds ??= new Set(
+				(await loadPasswordChangeEndpoints()).map((fn) =>
+					serverFnIdFromUrl(fn.url),
+				),
+			);
 
 			const context: AuthContext = exceptionIds.has(serverFnMeta.id)
 				? { principal: null }
-				: await resolvePrincipal(setupIds, serverFnMeta.id);
+				: await resolvePrincipal(setupIds, passwordChangeIds, serverFnMeta.id);
 
 			return next({ context });
 		},
@@ -248,11 +267,21 @@ export function createAuthenticationMiddleware(
  * tokens, sessions or what the holder may do.
  */
 const resolvePrincipal = createServerOnlyFn(
-	async (setupIds: Set<string>, serverFnId: string): Promise<AuthContext> => {
+	async (
+		setupIds: Set<string>,
+		passwordChangeIds: Set<string>,
+		serverFnId: string,
+	): Promise<AuthContext> => {
 		const browser = await resolveBrowserOrNull();
 
 		if (browser) {
 			attributePrincipal(browser);
+			if (isPasswordChangePrincipal(browser)) {
+				if (!passwordChangeIds.has(serverFnId)) {
+					throw new PasswordChangeRequiredError();
+				}
+				return { principal: browser };
+			}
 			// Enrollment runs through Better Auth's own endpoints, so no server
 			// function is reachable while it is outstanding.
 			if (isMfaEnrollmentPrincipal(browser)) {

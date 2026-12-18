@@ -74,6 +74,12 @@ export const users = pgTable(
 		// as it yet. Every reader treats null as "no credential" and answers the
 		// same way it answers a wrong password.
 		password: bytea("password"),
+		// Set at sign-in, the only time the server has the plaintext, when the
+		// password breaks the password policy. It restricts every browser session
+		// of the user until the password changes.
+		passwordChangeRequired: boolean("password_change_required")
+			.notNull()
+			.default(false),
 		settings: jsonb("settings").$type<Record<string, unknown>>().notNull(),
 		twoFactorEnabled: boolean("two_factor_enabled"),
 		updatedAt: timestamp("updated_at")

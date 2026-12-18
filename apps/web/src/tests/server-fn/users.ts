@@ -31,6 +31,7 @@ export const userServerFnMocks = {
 	updateAccountUsernameFn: vi.fn(),
 	updateAccountSettingsFn: vi.fn(),
 	changePasswordFn: vi.fn(),
+	changeRequiredPasswordFn: vi.fn(),
 	setAdministratorRoleFn: vi.fn(),
 	listAdministratorRolesFn: vi.fn(),
 };
@@ -105,6 +106,19 @@ export function mockGetAccountUnauthorized(): Mock {
 export function mockGetAccountMfaEnrollmentRequired(): Mock {
 	const error = new Error("Two-factor enrollment required");
 	error.name = "MfaEnrollmentRequiredError";
+
+	userServerFnMocks.getAccountFn.mockRejectedValue(error);
+
+	return userServerFnMocks.getAccountFn;
+}
+
+/**
+ * Sets up getAccount to reject the way it does for a user who must replace
+ * their password before using Virtool.
+ */
+export function mockGetAccountPasswordChangeRequired(): Mock {
+	const error = new Error("Password change required");
+	error.name = "PasswordChangeRequiredError";
 
 	userServerFnMocks.getAccountFn.mockRejectedValue(error);
 

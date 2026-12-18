@@ -1,6 +1,7 @@
 import {
 	emptyPermissions,
 	MFA_ENROLLMENT_REQUIRED_ERROR_NAME,
+	PASSWORD_CHANGE_REQUIRED_ERROR_NAME,
 	SETUP_REQUIRED_ERROR_NAME,
 } from "@virtool/contracts";
 import {
@@ -85,6 +86,7 @@ const { getRootFn } = await import("../root/functions");
 const { createSampleFn, findSamplesFn, recordSampleViewFn } = await import(
 	"../samples/functions"
 );
+const { changeRequiredPasswordFn } = await import("../users/functions");
 const { basicAuthHeader, sessionCookie, setupSessionCookie } = await import(
 	"./test/fixtures"
 );
@@ -271,6 +273,50 @@ describe("required MFA boundary", () => {
 		);
 
 		expect(result).toBeInstanceOf(Response);
+		expect((result as Response).status).toBe(401);
+	});
+});
+
+describe("required password change boundary", () => {
+	async function seedRestrictedSession() {
+		// The password change comes before MFA enrollment.
+		await seedSettings(db, { mfaPolicy: "required" });
+		const userId = await seedUser(db);
+		await db
+			.update(users)
+			.set({ passwordChangeRequired: true })
+			.where(eq(users.id, userId));
+		return seedSession(db, userId);
+	}
+
+	it("refuses every server function but the password change", async () => {
+		const session = await seedRestrictedSession();
+		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
+		const next = vi.fn();
+
+		await expect(
+			serverHandler()({ next, serverFnMeta: metaFor(createSampleFn) }),
+		).rejects.toMatchObject({ name: PASSWORD_CHANGE_REQUIRED_ERROR_NAME });
+		expect(next).not.toHaveBeenCalled();
+
+		await serverHandler()({
+			next,
+			serverFnMeta: metaFor(changeRequiredPasswordFn),
+		});
+		expect(next).toHaveBeenCalledWith({
+			context: {
+				principal: expect.objectContaining({ kind: "password_change" }),
+			},
+		});
+	});
+
+	it("refuses raw routes", async () => {
+		const session = await seedRestrictedSession();
+
+		const result = await requireAuthenticatedRequest(
+			requestFor(sessionCookie(session)),
+		);
+
 		expect((result as Response).status).toBe(401);
 	});
 });

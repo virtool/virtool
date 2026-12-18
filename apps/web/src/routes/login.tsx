@@ -54,7 +54,8 @@ export const Route = createFileRoute("/login")({
 			const step = getAuthNextStep(error);
 			if (
 				step?.type === "email_remediation" ||
-				step?.type === "mfa_enrollment"
+				step?.type === "mfa_enrollment" ||
+				step?.type === "password_change"
 			) {
 				throw redirect(getAuthNextStepRoute(step, search.redirect));
 			}

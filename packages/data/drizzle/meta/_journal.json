@@ -449,6 +449,13 @@
       "when": 1797628705261,
       "tag": "0063_enforce_sample_read_upload_uniqueness",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797634738488,
+      "tag": "0064_add_password_change_required",
+      "breakpoints": true
     }
   ]
 }

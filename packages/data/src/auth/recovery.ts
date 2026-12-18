@@ -402,6 +402,7 @@ export async function completePasswordRecovery(
 			.set({
 				accessRevokedAt: null,
 				password: hashed,
+				passwordChangeRequired: false,
 				lastPasswordChange: new Date(),
 			})
 			.where(eq(users.id, consumed.userId));

@@ -4,6 +4,7 @@ import { getPagePath, loadPage } from "./navigation";
 const WALL_PATHS = {
 	email_remediation: "/email-remediation",
 	mfa_enrollment: "/mfa-enrollment",
+	password_change: "/password-change",
 };
 
 let armed = false;
@@ -135,7 +136,11 @@ function leaveFor(step: AuthNextStep): boolean {
 	const { pathname, search } = getPagePath();
 	const returnPath = `${pathname}${search}`;
 
-	if (step.type === "mfa_enrollment" || step.type === "email_remediation") {
+	if (
+		step.type === "mfa_enrollment" ||
+		step.type === "password_change" ||
+		step.type === "email_remediation"
+	) {
 		const path = WALL_PATHS[step.type];
 
 		if (pathname === path) {
@@ -144,7 +149,8 @@ function leaveFor(step: AuthNextStep): boolean {
 
 		ended = true;
 
-		// The session outlives MFA enrollment, so a draft is still its owner's.
+		// The same user continues after MFA enrollment or a password change, so a
+		// draft is still its owner's.
 		if (step.type === "email_remediation") {
 			sessionStorage.clear();
 		}

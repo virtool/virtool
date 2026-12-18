@@ -1,5 +1,5 @@
 import { normalizeUsername } from "@virtool/contracts";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { Db } from "../db/pg";
 import { authAccounts } from "../db/schema/auth";
 import { users } from "../db/schema/users";
@@ -69,4 +69,49 @@ export async function upgradePasswordHash(
 
 		return true;
 	});
+}
+
+/** A user's stored password hash, as read before a sign-in verifies it. */
+export type StoredPassword = {
+	userId: number;
+	hash: Buffer;
+};
+
+/** Read the stored password hash for a username, or `null` if there is none. */
+export async function getStoredPassword(
+	db: Db,
+	username: string,
+): Promise<StoredPassword | null> {
+	const [user] = await db
+		.select({ userId: users.id, hash: users.password })
+		.from(users)
+		.where(eq(users.username, normalizeUsername(username)))
+		.limit(1);
+
+	return user?.hash ? { userId: user.userId, hash: user.hash } : null;
+}
+
+/**
+ * Record whether a user must replace their password before they can continue.
+ *
+ * Call this only after the password is verified, and before
+ * {@link upgradePasswordHash} replaces the hash. The flag changes only while
+ * the user still has the stored hash, so a password set during the sign-in is
+ * never marked for the password that it replaced.
+ */
+export async function setPasswordChangeRequired(
+	db: Db,
+	{ userId, hash }: StoredPassword,
+	required: boolean,
+): Promise<void> {
+	await db
+		.update(users)
+		.set({ passwordChangeRequired: required })
+		.where(
+			and(
+				eq(users.id, userId),
+				eq(users.password, hash),
+				ne(users.passwordChangeRequired, required),
+			),
+		);
 }
