@@ -1,11 +1,9 @@
+import WorkflowVersionLabel from "@analyses/components/WorkflowVersionLabel";
 import {
 	useSuspenseRecentAnalyses,
 	useSuspenseRecentlyViewedAnalyses,
 } from "@analyses/queries";
-import {
-	checkSupportedWorkflow,
-	getWorkflowVersionLabel,
-} from "@analyses/utils";
+import { checkSupportedWorkflow } from "@analyses/utils";
 import { getWorkflowDisplayName } from "@app/utils";
 import Link from "@base/Link";
 import type { AnalysisMinimal } from "@virtool/contracts";
@@ -142,7 +140,7 @@ function AnalysesTable({ analyses, remaining }: AnalysesTableProps) {
 					</DashboardTableCell>
 					<DashboardTableCell>
 						<span className="text-gray-600 text-sm truncate">
-							{getWorkflowVersionLabel(analysis)}
+							<WorkflowVersionLabel analysis={analysis} />
 						</span>
 					</DashboardTableCell>
 					<DashboardTableCell>

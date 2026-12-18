@@ -26,8 +26,8 @@ import type {
 	FormattedNuvsAnalysis,
 	FormattedPathoscopeAnalysis,
 } from "../types";
-import { getWorkflowVersionLabel } from "../utils";
 import { PathoscopeViewer } from "./Pathoscope/PathoscopeViewer";
+import WorkflowVersionLabel from "./WorkflowVersionLabel";
 
 const unsuccessfulMessages: Partial<Record<JobState, string>> = {
 	cancelled: "Analysis cancelled",
@@ -193,19 +193,18 @@ type WorkflowVersionProps = {
  * The finalizing workflow version, clickable to copy the raw value.
  *
  * Only a real version is worth copying, so the absences — an unrecorded `null`
- * and a captured `"UNKNOWN"` — stay plain text.
+ * and a captured `"UNKNOWN"` — have nothing to copy.
  */
 function WorkflowVersion({ analysis }: WorkflowVersionProps) {
 	const version = analysis.workflowVersion;
-	const label = getWorkflowVersionLabel(analysis);
 
 	if (version === null || version === "UNKNOWN") {
-		return <>{label}</>;
+		return <WorkflowVersionLabel analysis={analysis} />;
 	}
 
 	return (
 		<CopyText tag="workflow-version" value={version}>
-			{label}
+			{version}
 		</CopyText>
 	);
 }
