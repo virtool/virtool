@@ -2,19 +2,15 @@ import * as Sentry from "@sentry/tanstackstart-react";
 import { createMiddleware, createServerOnlyFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import {
-	type AdministratorRoleName,
 	type AuthenticatedPrincipal,
 	type AuthenticationPrincipal,
 	type BrowserPrincipal,
 	FORBIDDEN_ERROR_NAME,
-	hasSufficientAdminRole,
 	isMfaEnrollmentPrincipal,
 	isSetupPrincipal,
 	type SetupPrincipal,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
-import { users } from "@virtool/data/db/schema/users";
-import { eq } from "drizzle-orm";
 import { db } from "../composition";
 import {
 	MfaEnrollmentRequiredError,
@@ -42,39 +38,6 @@ export class ForbiddenError extends Error {
 		this.name = FORBIDDEN_ERROR_NAME;
 	}
 }
-
-/**
- * Throw `ForbiddenError` (and 403) if the session user lacks the required
- * administrator role. Reads the user's `administrator_role` from the upstream
- * users table; users with a null role are always rejected.
- *
- * A policy states the floor a call has to clear before the handler runs. This is
- * for the rule that cannot be stated at the door because it depends on the row
- * being touched — an administrator editing another administrator needs the
- * `full` role, and that is only knowable after the target user is read.
- * `updateUserFn` is the worked example. A role check never belongs in `data.ts`,
- * which is in `@virtool/data` and has no notion of a session at all.
- */
-export const requireAdminRole = createServerOnlyFn(
-	async (
-		principal: BrowserPrincipal,
-		requiredRole: AdministratorRoleName,
-	): Promise<void> => {
-		const [row] = await db
-			.select({ administratorRole: users.administratorRole })
-			.from(users)
-			.where(eq(users.id, principal.userId))
-			.limit(1);
-
-		if (
-			!row ||
-			row.administratorRole === null ||
-			!hasSufficientAdminRole(requiredRole, row.administratorRole)
-		) {
-			throw new ForbiddenError();
-		}
-	},
-);
 
 /**
  * Resolve the session for the active server-function request or reject with

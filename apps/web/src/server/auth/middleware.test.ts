@@ -60,8 +60,6 @@ vi.mock("../composition", () => ({
 const { authenticationExceptions } = await import("./exceptions");
 const {
 	createAuthenticationMiddleware,
-	ForbiddenError,
-	requireAdminRole,
 	requireAuthenticatedRequest,
 	requireBrowserPrincipal,
 	UnauthorizedError,
@@ -139,16 +137,6 @@ function requestFor(cookie?: string, authorization?: string): Request {
 			...(authorization ? { authorization } : {}),
 		},
 	});
-}
-
-function browserPrincipal(userId: number) {
-	return {
-		kind: "browser" as const,
-		sessionId: 1,
-		createdAt: new Date(),
-		username: "alice",
-		userId,
-	};
 }
 
 describe("authentication exceptions", () => {
@@ -387,22 +375,5 @@ describe("policy helpers", () => {
 			sessionId: session.sessionId,
 			userId,
 		});
-	});
-
-	it("checks administrator roles against the principal user", async () => {
-		const userId = await seedUser(db, { administratorRole: "full" });
-		await expect(
-			requireAdminRole(browserPrincipal(userId), "settings"),
-		).resolves.toBeUndefined();
-		await expect(
-			requireAdminRole(browserPrincipal(userId), "full"),
-		).resolves.toBeUndefined();
-	});
-
-	it("rejects a non-administrator", async () => {
-		const userId = await seedUser(db);
-		await expect(
-			requireAdminRole(browserPrincipal(userId), "base"),
-		).rejects.toBeInstanceOf(ForbiddenError);
 	});
 });

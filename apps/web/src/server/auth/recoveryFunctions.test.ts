@@ -101,3 +101,19 @@ it("returns a link it couldn't email", async () => {
 	});
 	expect(await db.select().from(emailOutbox)).toHaveLength(0);
 });
+
+it.each(["issueAdministratorRecoveryFn", "revokeAdministratorRecoveryFn"])(
+	"%s refuses an administrator target without the full role",
+	async (name) => {
+		const callerId = await seedUser(db, {
+			administratorRole: "users",
+			username: "carol",
+		});
+		cookie = sessionCookie(await seedSession(db, callerId));
+		const userId = await seedUser(db, { administratorRole: "base" });
+
+		await expect(callServerFn(handlers, name, { userId })).rejects.toThrow(
+			"Forbidden",
+		);
+	},
+);

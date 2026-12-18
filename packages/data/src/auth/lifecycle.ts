@@ -4,6 +4,7 @@ import {
 	EMAIL_REMEDIATION_RESEND_DELAY_SECONDS,
 	EMAIL_REMEDIATION_TOKEN_LIFETIME_HOURS,
 	type EmailRemediationState,
+	getUserOperationRefusal,
 	isReservedUsername,
 	isValidEmail,
 	isValidUsername,
@@ -979,7 +980,7 @@ export async function resetUserTotp(db: Db, userId: number): Promise<User> {
  * until an administrator removes them. Throws {@link UserNotFoundError} for an
  * unknown user, {@link PendingAccountError} for an account that has not
  * completed setup, {@link AccessRevocationForbiddenError} for an issuer
- * without the required role, and {@link LastFullAdministratorError} for the
+ * who targets themselves or lacks the required role, and {@link LastFullAdministratorError} for the
  * last full administrator.
  */
 export async function revokeUserAccess(
@@ -1010,15 +1011,22 @@ export async function revokeUserAccess(
 		if (user.lifecycleState === "pending") {
 			throw new PendingAccountError();
 		}
-		if (user.administratorRole !== null) {
-			const [issuer] = await tx
-				.select({ administratorRole: users.administratorRole })
-				.from(users)
-				.where(eq(users.id, issuerUserId))
-				.limit(1);
-			if (issuer?.administratorRole !== "full") {
-				throw new AccessRevocationForbiddenError();
-			}
+
+		const [issuer] = await tx
+			.select({ administratorRole: users.administratorRole })
+			.from(users)
+			.where(eq(users.id, issuerUserId))
+			.limit(1);
+		const refusal = getUserOperationRefusal(
+			{
+				id: issuerUserId,
+				administratorRole: issuer?.administratorRole ?? null,
+			},
+			{ id: userId, administratorRole: user.administratorRole },
+			"access_revoke",
+		);
+		if (refusal) {
+			throw new AccessRevocationForbiddenError();
 		}
 
 		await Promise.all([

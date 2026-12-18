@@ -29,7 +29,6 @@ import {
 	findUsers,
 	GroupMembershipError,
 	getAccount,
-	getAdministratorRole,
 	getUser,
 	InvalidPasswordError,
 	listAdministratorRoles,
@@ -52,7 +51,6 @@ import {
 import { z } from "zod";
 import { recordAccountLifecycle } from "../accountLifecycleTelemetry";
 import { PROTECTED_OPERATIONS } from "../auth/freshness";
-import { requireAdminRole } from "../auth/middleware";
 import {
 	adminRole,
 	authenticated,
@@ -73,6 +71,7 @@ import {
 	rowIdSchema,
 	searchTermSchema,
 } from "../validation";
+import { assertUserOperationAllowed } from "./operations";
 
 const administratorRoleSchema = z.enum(ADMINISTRATOR_ROLE_NAMES);
 
@@ -208,16 +207,6 @@ function getSetupUrl(token: string): string {
 	return `${config.publicOrigin}/account-setup#token=${token}`;
 }
 
-async function requireInvitationAuthority(
-	principal: Parameters<typeof requireAdminRole>[0],
-	administratorRole:
-		| (typeof ADMINISTRATOR_ROLE_NAMES)[number]
-		| null
-		| undefined,
-): Promise<void> {
-	await requireAdminRole(principal, administratorRole ? "full" : "users");
-}
-
 export const listAdministratorRolesFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("base")])
 	.handler(async () => listAdministratorRoles());
@@ -284,7 +273,11 @@ export const createUserFn = createServerFn({ method: "POST" })
 	])
 	.validator(createUserSchema)
 	.handler(async ({ context, data }) => {
-		await requireInvitationAuthority(context.principal, data.administratorRole);
+		await assertUserOperationAllowed(
+			context.principal,
+			{ administratorRole: data.administratorRole ?? null },
+			"invitation_manage",
+		);
 		const email = normalizeEmail(data.email);
 		if (!isValidEmail(email)) {
 			throw new ClientError(INVALID_EMAIL_MESSAGE, 400);
@@ -327,8 +320,11 @@ export const getInvitationFn = createServerFn({ method: "POST" })
 	.validator(userIdSchema)
 	.handler(async ({ context, data }) => {
 		try {
-			const role = await getAdministratorRole(db, data.userId);
-			await requireInvitationAuthority(context.principal, role);
+			await assertUserOperationAllowed(
+				context.principal,
+				{ userId: data.userId },
+				"invitation_manage",
+			);
 			return await getInvitation(db, data.userId);
 		} catch (err) {
 			throw rethrowAsHttp(err);
@@ -347,8 +343,11 @@ export const regenerateInvitationFn = createServerFn({ method: "POST" })
 	.validator(invitationMutationSchema)
 	.handler(async ({ context, data }) => {
 		try {
-			const role = await getAdministratorRole(db, data.userId);
-			await requireInvitationAuthority(context.principal, role);
+			await assertUserOperationAllowed(
+				context.principal,
+				{ userId: data.userId },
+				"invitation_manage",
+			);
 			const result = await regenerateInvitation(db, data.userId, {
 				issuerUserId: context.principal.userId,
 				deliveryIntent: data.deliveryIntent ?? "copy_only",
@@ -384,8 +383,11 @@ export const deletePendingUserFn = createServerFn({ method: "POST" })
 	.validator(userIdSchema)
 	.handler(async ({ context, data }) => {
 		try {
-			const role = await getAdministratorRole(db, data.userId);
-			await requireInvitationAuthority(context.principal, role);
+			await assertUserOperationAllowed(
+				context.principal,
+				{ userId: data.userId },
+				"invitation_manage",
+			);
 			await deletePendingUser(db, data.userId);
 			recordAccountLifecycle({
 				operation: "invitation_delete",
@@ -413,13 +415,11 @@ export const updateUserFn = createServerFn({ method: "POST" })
 	])
 	.validator(updateUserSchema)
 	.handler(async ({ context, data }) => {
-		// A policy states the floor. This one depends on the target row, so it can
-		// only be checked here: editing a user who is themselves an administrator
-		// requires the full role.
-		const targetRole = await getAdministratorRole(db, data.userId);
-		if (targetRole !== null) {
-			await requireAdminRole(context.principal, "full");
-		}
+		await assertUserOperationAllowed(
+			context.principal,
+			{ userId: data.userId },
+			data.active === false ? "deactivate" : "update",
+		);
 
 		const { userId, ...values } = data;
 		if (values.username !== undefined) {
@@ -500,9 +500,11 @@ export const setAdministratorRoleFn = createServerFn({ method: "POST" })
 	])
 	.validator(setAdministratorRoleSchema)
 	.handler(async ({ context, data }) => {
-		if (context.principal.userId === data.userId) {
-			throw new ClientError("Cannot change own role", 400);
-		}
+		await assertUserOperationAllowed(
+			context.principal,
+			{ userId: data.userId },
+			"role_set",
+		);
 
 		try {
 			return await setAdministratorRole(db, data.userId, data.role);
@@ -529,9 +531,11 @@ export const resetUserTotpFn = createServerFn({ method: "POST" })
 	])
 	.validator(userIdSchema)
 	.handler(async ({ context, data }) => {
-		if (context.principal.userId === data.userId) {
-			throw new ClientError("Cannot reset own two-factor authentication", 400);
-		}
+		await assertUserOperationAllowed(
+			context.principal,
+			{ userId: data.userId },
+			"totp_reset",
+		);
 
 		try {
 			const user = await resetUserTotp(db, data.userId);
@@ -567,13 +571,11 @@ export const revokeUserAccessFn = createServerFn({ method: "POST" })
 	])
 	.validator(userIdSchema)
 	.handler(async ({ context, data }) => {
-		if (context.principal.userId === data.userId) {
-			throw new ClientError("Cannot revoke own access", 400);
-		}
-
-		if (await getAdministratorRole(db, data.userId)) {
-			await requireAdminRole(context.principal, "full");
-		}
+		await assertUserOperationAllowed(
+			context.principal,
+			{ userId: data.userId },
+			"access_revoke",
+		);
 
 		try {
 			const user = await revokeUserAccess(

@@ -1,7 +1,10 @@
 import {
 	type Account,
 	type AdministeredUser,
+	getUserOperationRefusal,
 	hasSufficientAdminRole,
+	type User,
+	type UserOperation,
 	type UserRoleFilter,
 	type UserStatus,
 } from "@virtool/contracts";
@@ -39,27 +42,47 @@ export function getAccountSetupUrl(token: string): string {
 }
 
 /**
+ * Whether the account can perform an operation on a user, by the same rules
+ * the server applies to the target. The lowest role the operation needs is a
+ * separate check.
+ */
+export function canManageUser(
+	account: Pick<Account, "administratorRole" | "id"> | undefined,
+	user: Pick<User, "administratorRole" | "id">,
+	operation: UserOperation,
+): boolean {
+	return (
+		account !== undefined &&
+		getUserOperationRefusal(account, user, operation) === null
+	);
+}
+
+/** Whether the account can open and edit a user in user administration. */
+export function canEditUser(
+	account: Pick<Account, "administratorRole" | "id"> | undefined,
+	user: Pick<User, "administratorRole" | "id">,
+): boolean {
+	return (
+		account !== undefined &&
+		hasSufficientAdminRole("users", account.administratorRole) &&
+		canManageUser(account, user, "update")
+	);
+}
+
+/**
  * Whether the account can reset a user's TOTP: only a full administrator, only
  * for another user, and only once that user has enrolled.
  */
-export function checkCanResetTotp(
+export function canResetTotp(
 	account: Pick<Account, "administratorRole" | "id"> | undefined,
-	user: { id: number; twoFactorEnabled: boolean },
+	user: Pick<User, "administratorRole" | "id"> & { twoFactorEnabled: boolean },
 ): boolean {
 	return (
 		user.twoFactorEnabled &&
 		account !== undefined &&
-		account.id !== user.id &&
-		hasSufficientAdminRole("full", account.administratorRole)
+		hasSufficientAdminRole("full", account.administratorRole) &&
+		canManageUser(account, user, "totp_reset")
 	);
-}
-
-/** Whether the account can revoke a user's access, which it cannot do to itself. */
-export function checkCanRevokeAccess(
-	account: Pick<Account, "id"> | undefined,
-	userId: number,
-): boolean {
-	return account !== undefined && account.id !== userId;
 }
 
 /**

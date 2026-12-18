@@ -152,6 +152,9 @@ new link always replaces older links, and a copyable link appears only once.
 The first user at `/setup` becomes the first full administrator. Bootstrap
 doesn't need email delivery.
 
+An administrator can't deactivate their own account or change their own role.
+Only a full administrator can act on another administrator.
+
 An email change keeps the current address until the new mailbox proves control.
 Links are single use and rate limited. A change supersedes outstanding recovery
 links, and the existing browser session stays active.

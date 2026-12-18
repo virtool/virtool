@@ -501,3 +501,100 @@ describe("revokeUserAccessFn", () => {
 		});
 	});
 });
+
+describe("updateUserFn", () => {
+	it("refuses to deactivate the caller's own account", async () => {
+		silenceLogs();
+		const { session, userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "full" })
+			.where(eq(users.id, userId));
+		// With a second full administrator, only the own-account rule can refuse.
+		await seedUser(db, { administratorRole: "full", username: "bob" });
+
+		await expect(
+			call("updateUserFn", { userId, active: false }),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: "Cannot deactivate own account",
+			status: 400,
+		});
+
+		expect((await readUser(userId))?.active).toBe(true);
+		const sessions = await db.select().from(authSessions);
+		expect(sessions.map((row) => row.id)).toEqual([session.sessionId]);
+	});
+
+	it("lets an administrator change their own username", async () => {
+		const { userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "full" })
+			.where(eq(users.id, userId));
+
+		await call("updateUserFn", { userId, username: "renamed" });
+
+		expect((await readUser(userId))?.username).toBe("renamed");
+	});
+});
+
+describe("setAdministratorRoleFn", () => {
+	it("refuses the caller's own account", async () => {
+		silenceLogs();
+		const { userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "full" })
+			.where(eq(users.id, userId));
+
+		await expect(
+			call("setAdministratorRoleFn", { userId, role: null }),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: "Cannot change own role",
+			status: 400,
+		});
+	});
+});
+
+describe("user operations on an administrator", () => {
+	it.each([
+		["updateUserFn", { active: false }],
+		["getInvitationFn", {}],
+		["regenerateInvitationFn", {}],
+		["deletePendingUserFn", {}],
+	])("%s refuses a caller without the full role", async (name, values) => {
+		silenceLogs();
+		const { userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "users" })
+			.where(eq(users.id, userId));
+		const targetId = await seedUser(db, {
+			administratorRole: "base",
+			username: "bob",
+		});
+
+		await expect(call(name, { userId: targetId, ...values })).rejects.toThrow(
+			"Forbidden",
+		);
+	});
+
+	it("createUserFn refuses a caller without the full role", async () => {
+		silenceLogs();
+		const { userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "users" })
+			.where(eq(users.id, userId));
+
+		await expect(
+			call("createUserFn", {
+				administratorRole: "base",
+				deliveryIntent: "copy_only",
+				email: "bob@virtool.test",
+			}),
+		).rejects.toThrow("Forbidden");
+	});
+});
