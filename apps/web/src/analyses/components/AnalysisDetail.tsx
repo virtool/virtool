@@ -13,6 +13,7 @@ import {
 	SubviewHeaderTitle,
 } from "@base/Subview";
 import { useTimeText } from "@base/Time";
+import UserLabel from "@base/UserLabel";
 import { useFetchJob } from "@jobs/queries";
 import { useFetchSample } from "@samples/queries";
 import { useQueryClient } from "@tanstack/react-query";
@@ -135,7 +136,7 @@ export default function AnalysisDetail() {
 					{getWorkflowDisplayName(analysis.workflow)} for {sample.name}
 				</SubviewHeaderTitle>
 				<SubviewHeaderAttribution>
-					{analysis.user.username} started{" "}
+					<UserLabel user={analysis.user} /> started{" "}
 					<CreatedAt time={analysis.createdAt} /> · Workflow Version{" "}
 					<WorkflowVersion analysis={analysis} />
 				</SubviewHeaderAttribution>

@@ -12,14 +12,13 @@
  */
 
 import type {
-	Job,
 	JobClaim,
 	JobClaimed,
 	JobStep,
 	Quality,
-	UserNested,
 	WorkflowAnalysis,
 	WorkflowIndex,
+	WorkflowJob,
 	WorkflowSample,
 	WorkflowSampleRead,
 	WorkflowSampleUpload,
@@ -116,9 +115,9 @@ function seededRootStorageKey(random: SeededRandom, domain: string): string {
 
 /** A user embedded in another resource. */
 export function createFakeUser(
-	overrides: Partial<UserNested> = {},
+	overrides: Partial<WorkflowJob["user"]> = {},
 	seed: number = DEFAULT_SEED,
-): UserNested {
+): WorkflowJob["user"] {
 	const random = createSeededRandom(seed);
 
 	return {
@@ -170,9 +169,9 @@ export function createFakeJobSteps(): JobStep[] {
 
 /** A job as the lifecycle endpoints return it. */
 export function createFakeJob(
-	overrides: Partial<Job> = {},
+	overrides: Partial<WorkflowJob> = {},
 	seed: number = DEFAULT_SEED,
-): Job {
+): WorkflowJob {
 	const random = createSeededRandom(seed);
 
 	return {

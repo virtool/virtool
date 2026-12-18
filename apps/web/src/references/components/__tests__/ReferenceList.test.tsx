@@ -53,8 +53,9 @@ describe("<ReferenceList />", () => {
 		expect(await screen.findByText("References")).toBeInTheDocument();
 		expect(screen.getByText(references.name)).toBeInTheDocument();
 		expect(
-			screen.getByText(`${references.user?.username} created`),
+			screen.getByText(`${references.user?.username}`),
 		).toBeInTheDocument();
+		expect(screen.getByText("created")).toBeInTheDocument();
 
 		expect(
 			await screen.findByRole("button", { name: "clone" }),

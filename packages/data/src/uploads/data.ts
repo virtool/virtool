@@ -150,6 +150,7 @@ async function fetchUser(
 		.select({
 			id: usersTable.id,
 			username: selectSetUpUsername(usersTable.username),
+			kind: usersTable.kind,
 		})
 		.from(usersTable)
 		.where(eq(usersTable.id, userId));
@@ -222,6 +223,7 @@ export async function findUploads(
 				user: {
 					id: usersTable.id,
 					username: selectSetUpUsername(usersTable.username),
+					kind: usersTable.kind,
 				},
 			})
 			.from(uploadsTable)

@@ -25,7 +25,7 @@ async function renderHeader({
 			createdAt={reference.createdAt}
 			detail={reference}
 			name={reference.name}
-			username={reference.user?.username ?? ""}
+			user={reference.user}
 		/>,
 		`/refs/${reference.id}/manage`,
 	);
@@ -38,9 +38,8 @@ describe("<ReferenceDetailHeader />", () => {
 		const reference = await renderHeader({ archived: false, canModify: true });
 
 		expect(screen.getByText(reference.name)).toBeInTheDocument();
-		expect(
-			screen.getByText(`${reference.user?.username} created`),
-		).toBeInTheDocument();
+		expect(screen.getByText(`${reference.user?.username}`)).toBeInTheDocument();
+		expect(screen.getByText("created")).toBeInTheDocument();
 		expect(
 			await screen.findByRole("button", { name: "modify" }),
 		).toBeInTheDocument();
@@ -52,9 +51,8 @@ describe("<ReferenceDetailHeader />", () => {
 		const reference = await renderHeader({ archived: true, canModify: true });
 
 		expect(screen.getByText(reference.name)).toBeInTheDocument();
-		expect(
-			screen.getByText(`${reference.user?.username} created`),
-		).toBeInTheDocument();
+		expect(screen.getByText(`${reference.user?.username}`)).toBeInTheDocument();
+		expect(screen.getByText("created")).toBeInTheDocument();
 		expect(screen.getByText("Archived")).toBeInTheDocument();
 		expect(
 			await screen.findByRole("button", { name: "unarchive" }),

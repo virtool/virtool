@@ -273,8 +273,8 @@ export type JobMinimal = {
 };
 
 /**
- * The shared job shape used by the job API, web app, and workflow runtime.
- * The API and runtime parse it; the web app uses its inferred type.
+ * A job as the web app reads it. The jobs API and workflow runtime parse
+ * `WorkflowJob`, which derives from it.
  */
 export const Job = z.object({
 	/**

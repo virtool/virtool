@@ -1,9 +1,10 @@
-import { UserAvatar } from "@base/Icon";
+import UserLabel from "@base/UserLabel";
+import type { UserNested } from "@virtool/contracts";
 import { capitalize } from "es-toolkit";
 
 type AttributionWithNameProps = {
 	className?: string;
-	user: string;
+	user: UserNested;
 	verb?: string;
 };
 
@@ -13,12 +14,8 @@ export default function AttributionWithName({
 	verb = "created",
 }: AttributionWithNameProps) {
 	return (
-		<span className={`inline-flex items-center ${className}`}>
-			{capitalize(verb)} by{" "}
-			{user ? (
-				<UserAvatar size="md" username={user} className="mr-0.5 ml-1.5" />
-			) : null}{" "}
-			{user}
+		<span className={`inline-flex items-center gap-1.5 ${className}`}>
+			{capitalize(verb)} by <UserLabel user={user} />
 		</span>
 	);
 }

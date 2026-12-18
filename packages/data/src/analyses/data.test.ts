@@ -246,8 +246,8 @@ describe("listAnalysisUsers", () => {
 				adminActor,
 			),
 		).toEqual([
-			{ id: abe, username: "abe" },
-			{ id: zoe, username: "zoe" },
+			{ id: abe, username: "abe", kind: "human" },
+			{ id: zoe, username: "zoe", kind: "human" },
 		]);
 	});
 
@@ -268,7 +268,7 @@ describe("listAnalysisUsers", () => {
 		const actor = await resolveSampleActor(db, caller);
 
 		expect(await listAnalysisUsers(db, {}, actor)).toEqual([
-			{ id: visible, username: "visible" },
+			{ id: visible, username: "visible", kind: "human" },
 		]);
 	});
 });
@@ -565,7 +565,7 @@ describe("findAnalyses", () => {
 			id: jobId,
 			progress: 0,
 			state: "running",
-			user: { id: ownerId, username: "owner" },
+			user: { id: ownerId, username: "owner", kind: "human" },
 			workflow: "nuvs",
 		});
 	});
@@ -581,6 +581,42 @@ describe("findAnalyses", () => {
 });
 
 describe("getAnalysis", () => {
+	it("gives the kind of the analysis owner and of the job's starter", async () => {
+		const systemId = await seedUser(db, {
+			kind: "system",
+			username: "system-owner",
+		});
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "service-starter",
+		});
+		const sampleId = await seedSample({ name: "Parent sample" });
+		const analysisId = await seedAnalysis({
+			sample_id: sampleId,
+			job_id: await seedJob({ user_id: serviceId }),
+			user_id: systemId,
+		});
+
+		const system = { id: systemId, username: "system-owner", kind: "system" };
+		const service = {
+			id: serviceId,
+			username: "service-starter",
+			kind: "service",
+		};
+
+		const analysis = await getAnalysis(db, analysisId);
+		expect(analysis.user).toEqual(system);
+		expect(analysis.job?.user).toEqual(service);
+
+		const [item] = (await findAnalyses(db, page, adminActor)).items;
+		expect(item?.user).toEqual(system);
+		expect(item?.job?.user).toEqual(service);
+
+		expect(await listAnalysisUsers(db, { sampleId }, adminActor)).toEqual([
+			system,
+		]);
+	});
+
 	it("returns the full shape, including files and subtractions", async () => {
 		const sampleId = await seedSample({ name: "Parent sample" });
 		const jobId = await seedJob();
@@ -619,7 +655,11 @@ describe("getAnalysis", () => {
 		expect(analysis.sample).toEqual({ id: sampleId, name: "Parent sample" });
 		expect(analysis.reference).toEqual({ id: referenceId, name: "Reference" });
 		expect(analysis.index).toEqual({ id: indexId, version: 1 });
-		expect(analysis.user).toEqual({ id: ownerId, username: "owner" });
+		expect(analysis.user).toEqual({
+			id: ownerId,
+			username: "owner",
+			kind: "human",
+		});
 		expect(analysis.job?.id).toBe(jobId);
 		// `ready` is read off the row, not defaulted: this subtraction was seeded
 		// built, and the two above were not.

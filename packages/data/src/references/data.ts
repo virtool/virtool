@@ -108,6 +108,7 @@ function selectReferences(db: DbOrTx) {
 			source_types: legacyReferences.source_types,
 			ownerId: ownerUser.id,
 			ownerUsername: ownerUser.username,
+			ownerKind: ownerUser.kind,
 			clonedFromId: legacyReferences.cloned_from_id,
 			clonedFromName: clonedRef.name,
 			taskId: tasks.id,
@@ -123,6 +124,7 @@ function selectReferences(db: DbOrTx) {
 			uploadSize: uploads.size,
 			uploadUserId: uploadUser.id,
 			uploadUsername: uploadUser.username,
+			uploadUserKind: uploadUser.kind,
 		})
 		.from(legacyReferences)
 		.leftJoin(ownerUser, eq(legacyReferences.user_id, ownerUser.id))
@@ -165,7 +167,11 @@ function mapMinimal(
 					user:
 						row.uploadUserId == null
 							? null
-							: { id: row.uploadUserId, username: row.uploadUsername ?? "" },
+							: {
+									id: row.uploadUserId,
+									username: row.uploadUsername ?? "",
+									kind: row.uploadUserKind ?? "unknown",
+								},
 				};
 
 	return {
@@ -186,7 +192,11 @@ function mapMinimal(
 		user:
 			row.ownerId == null
 				? null
-				: { id: row.ownerId, username: row.ownerUsername ?? "" },
+				: {
+						id: row.ownerId,
+						username: row.ownerUsername ?? "",
+						kind: row.ownerKind ?? "unknown",
+					},
 	};
 }
 
@@ -225,6 +235,7 @@ async function getLatestBuilds(
 			createdAt: indexes.created_at,
 			userId: users.id,
 			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 		})
 		.from(indexes)
 		.innerJoin(users, eq(indexes.user_id, users.id))
@@ -245,7 +256,7 @@ async function getLatestBuilds(
 				id: row.id,
 				version: row.version ?? 0,
 				createdAt: row.createdAt ?? new Date(),
-				user: { id: row.userId, username: row.username },
+				user: { id: row.userId, username: row.username, kind: row.userKind },
 			});
 		}
 	}
@@ -261,6 +272,7 @@ async function getContributors(
 		.select({
 			id: users.id,
 			username: selectSetUpUsername(users.username),
+			kind: users.kind,
 			value: count(),
 		})
 		.from(legacyHistory)
@@ -272,6 +284,7 @@ async function getContributors(
 	return rows.map((row) => ({
 		id: row.id,
 		username: row.username,
+		kind: row.kind,
 		count: row.value,
 	}));
 }

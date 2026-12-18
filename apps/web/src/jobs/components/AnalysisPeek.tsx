@@ -53,7 +53,7 @@ export default function AnalysisPeek({ analysisId }: AnalysisPeekProps) {
 				</div>
 				<Attribution
 					className="col-span-2 font-normal"
-					user={user.username}
+					user={user}
 					time={createdAt}
 				/>
 			</div>

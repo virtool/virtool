@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createFakeUserNested } from "@tests/fake/user";
 import { uploadServerFnMocks } from "@tests/server-fn/uploads";
 import { renderWithProviders } from "@tests/setup";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,12 +29,12 @@ describe("<UploadItem />", () => {
 			id: 1,
 			name: "foo.fa",
 			size: 10,
-			user: { id: 1, username: "bill" },
+			user: { id: 1, username: "bill", kind: "human" },
 		};
 	});
 
 	it("should render the file with a download link named after it", () => {
-		const user = { id: 1, username: "bill" };
+		const user = createFakeUserNested({ id: 1, username: "bill" });
 		renderItem({ ...props, user });
 
 		expect(

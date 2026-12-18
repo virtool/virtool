@@ -39,10 +39,7 @@ export function SubtractionItem({
 				{name}
 			</Link>
 			<div className="col-span-2 flex justify-start">
-				<SubtractionAttribution
-					username={user?.username ?? ""}
-					time={createdAt}
-				/>
+				<SubtractionAttribution user={user} time={createdAt} />
 			</div>
 			{!ready && status && (
 				<span className="flex items-center justify-end gap-1 font-medium">

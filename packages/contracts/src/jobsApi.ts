@@ -31,10 +31,10 @@
 // with the web app's `/jobs/{jobId}` route.
 //
 //   POST   /jobs/claim                         CreateJobClaimRequest -> JobClaimed     (200 | 404 no job available | 422 unclaimable workflow)
-//   GET    /jobs/{jobId}                       -                     -> Job            (200 | 401 | 403 | 404)
+//   GET    /jobs/{jobId}                       -                     -> WorkflowJob    (200 | 401 | 403 | 404)
 //   POST   /jobs/{jobId}/steps/{stepId}/start  StartJobStepRequest   -> JobStepStarted (200 | 401 | 403 | 404 | 409)
 //   PUT    /jobs/{jobId}/ping                  -                     -> JobPing        (200 | 401 terminal | 403 | 404)
-//   POST   /jobs/{jobId}/finish                -                     -> Job            (200 | 401 | 403 | 404 | 409)
+//   POST   /jobs/{jobId}/finish                -                     -> WorkflowJob    (200 | 401 | 403 | 404 | 409)
 //   PATCH  /samples/{id}                       FinalizeSampleRequest      -> Sample
 //   PATCH  /subtractions/{id}                  FinalizeSubtractionRequest -> Subtraction
 //   PATCH  /analyses/{id}                      FinalizeAnalysisRequest    -> Analysis
@@ -72,7 +72,7 @@
 
 import { z } from "zod";
 import { AnalysisFormat, AnalysisWorkflow } from "./analyses";
-import { JobClaim, JobState, JobStep, JobWorkflow } from "./jobs";
+import { Job, JobClaim, JobState, JobStep, JobWorkflow } from "./jobs";
 import { JsonObject } from "./json";
 import { LibraryType, Quality } from "./samples";
 import { NucleotideComposition } from "./subtractions";
@@ -115,6 +115,19 @@ export const CreateJobClaimRequest = JobClaim.extend({
 
 export type CreateJobClaimRequest = z.infer<typeof CreateJobClaimRequest>;
 
+/**
+ * The user that started a job, as a runner reads them.
+ *
+ * Omits `kind`. Workflow images and the jobs API deploy in any order, and a
+ * runner refuses a response that lacks a required field.
+ */
+const JobUser = UserNested.omit({ kind: true });
+
+/** A job as the jobs API serves it to its runner. */
+export const WorkflowJob = Job.extend({ user: JobUser });
+
+export type WorkflowJob = z.infer<typeof WorkflowJob>;
+
 /** Response to `POST /jobs/claim` — the claimed job and its one-time runner key. */
 export const JobClaimed = z.object({
 	id: z.number().int(),
@@ -135,7 +148,7 @@ export const JobClaimed = z.object({
 
 	state: JobState,
 	steps: z.array(JobStep),
-	user: UserNested,
+	user: JobUser,
 	workflow: JobWorkflow,
 });
 

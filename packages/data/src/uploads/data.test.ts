@@ -120,7 +120,7 @@ describe("createUpload", () => {
 			removed: false,
 			reserved: false,
 			size: 5,
-			user: { id: userId, username: "bob" },
+			user: { id: userId, username: "bob", kind: "human" },
 		});
 
 		const [row] = await db
@@ -192,6 +192,22 @@ describe("getUploadFile", () => {
 });
 
 describe("findUploads", () => {
+	it("gives the kind of the uploader", async () => {
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "service-uploader",
+		});
+		await seedUpload(serviceId);
+
+		const result = await findUploads(db, undefined, 1, 25);
+
+		expect(result.items[0]?.user).toEqual({
+			id: serviceId,
+			username: "service-uploader",
+			kind: "service",
+		});
+	});
+
 	it("returns only ready, un-removed, unclaimed uploads, newest first", async () => {
 		const userId = await seedUser(db, { username: "bob" });
 
@@ -219,7 +235,11 @@ describe("findUploads", () => {
 		]);
 		expect(result.foundCount).toBe(2);
 		expect(result.totalCount).toBe(2);
-		expect(result.items[0]?.user).toEqual({ id: userId, username: "bob" });
+		expect(result.items[0]?.user).toEqual({
+			id: userId,
+			username: "bob",
+			kind: "human",
+		});
 	});
 
 	// A ready row migrated from before these columns existed carries null. The
@@ -259,7 +279,11 @@ describe("findUploads", () => {
 		const result = await findUploads(db, undefined, 1, 25, alice);
 
 		expect(result.items).toHaveLength(1);
-		expect(result.items[0]?.user).toEqual({ id: alice, username: "alice" });
+		expect(result.items[0]?.user).toEqual({
+			id: alice,
+			username: "alice",
+			kind: "human",
+		});
 	});
 
 	describe("sorting", () => {
@@ -755,7 +779,7 @@ describe("createPendingUpload", () => {
 			ready: false,
 			removed: false,
 			reserved: false,
-			user: { id: userId, username: "bob" },
+			user: { id: userId, username: "bob", kind: "human" },
 		});
 		expect(storageKey).toMatch(/^uploads\/[0-9a-f]{32}$/);
 

@@ -18,8 +18,8 @@ describe("<IndexDetail />", () => {
 		const index = createFakeIndex({
 			version: 2,
 			contributors: [
-				{ id: 1, username: "alice", count: 5 },
-				{ id: 2, username: "bob", count: 1 },
+				{ id: 1, username: "alice", kind: "human", count: 5 },
+				{ id: 2, username: "bob", kind: "human", count: 1 },
 			],
 			files: [
 				createFakeIndexFile({
@@ -35,8 +35,12 @@ describe("<IndexDetail />", () => {
 		await renderRoute(`/refs/${reference.id}/indexes/${index.id}`);
 
 		expect(await screen.findByText("Index 2")).toBeInTheDocument();
-		expect(screen.getByText("alice")).toMatchTextContent("5 changes");
-		expect(screen.getByText("bob")).toMatchTextContent(/1 change$/);
+		expect(screen.getByText("alice").parentElement).toMatchTextContent(
+			"5 changes",
+		);
+		expect(screen.getByText("bob").parentElement).toMatchTextContent(
+			/1 change$/,
+		);
 		expect(
 			screen.getByText("Tobacco mosaic virus").parentElement,
 		).toMatchTextContent("3 changes");

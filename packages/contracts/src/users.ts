@@ -12,7 +12,10 @@ import type { SearchResult } from "./search";
  * acts for Virtool itself, and the `unknown` principal holds attribution that
  * was lost.
  */
-export type UserKind = "human" | "service" | "system" | "unknown";
+export const USER_KINDS = ["human", "service", "system", "unknown"] as const;
+
+/** A kind of principal; see {@link USER_KINDS}. */
+export type UserKind = (typeof USER_KINDS)[number];
 
 /**
  * A user reduced to the fields shown alongside another resource.
@@ -26,6 +29,9 @@ export const UserNested = z.object({
 
 	/** The lowercase name the user signs in with */
 	username: z.string(),
+
+	/** Whether a person, a service, Virtool, or an unknown principal acted */
+	kind: z.enum(USER_KINDS),
 });
 
 export type UserNested = z.infer<typeof UserNested>;
@@ -38,7 +44,7 @@ export type UserNested = z.infer<typeof UserNested>;
  * its lifecycle state.
  */
 export type UserIdentity =
-	| (UserNested & { lifecycleState: "normal" })
+	| { id: number; lifecycleState: "normal"; username: string }
 	| { id: number; lifecycleState: "pending"; username: null };
 
 /** A Virtool user, as the administration views read them. */

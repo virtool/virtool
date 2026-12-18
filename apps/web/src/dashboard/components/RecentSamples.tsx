@@ -155,7 +155,7 @@ function SamplesTable({ children, samples }: SamplesTableProps) {
 					<DashboardTableCell>
 						<WorkflowTags id={sample.id} workflows={sample.workflows} />
 					</DashboardTableCell>
-					<DashboardTableUserCell username={sample.user.username} />
+					<DashboardTableUserCell user={sample.user} />
 					<DashboardTableCreatedCell time={sample.createdAt} />
 				</DashboardTableRow>
 			))}

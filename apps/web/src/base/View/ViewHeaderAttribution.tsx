@@ -1,10 +1,11 @@
 import { cn } from "@app/cn";
 import Attribution from "@base/Attribution";
+import type { UserNested } from "@virtool/contracts";
 
 type ViewHeaderAttributionProps = {
 	className?: string;
 	time: Date | null;
-	user?: string;
+	user?: UserNested | null;
 	verb?: string;
 };
 

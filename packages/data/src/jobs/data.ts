@@ -6,6 +6,7 @@ import {
 	type SearchResult,
 	type StoredJobClaim,
 	type StoredJobStep,
+	type UserNested,
 } from "@virtool/contracts";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { hashToken, newJobKey } from "../auth/tokens";
@@ -29,7 +30,7 @@ export type JobMinimal = {
 	createdAt: Date;
 	progress: number;
 	state: JobState;
-	user: { id: number; username: string };
+	user: UserNested;
 	/**
 	 * Deliberately open. `jobs.workflow` carries no CHECK constraint, so a row
 	 * can name a workflow this build has never heard of.
@@ -49,7 +50,7 @@ export type Job = {
 	progress: number;
 	state: JobState;
 	steps: StoredJobStep[] | null;
-	user: { id: number; username: string };
+	user: UserNested;
 	/** Open for the same reason as {@link JobMinimal.workflow}. */
 	workflow: string;
 };
@@ -159,6 +160,7 @@ export async function findJobs(
 				workflow: jobs.workflow,
 				userId: users.id,
 				username: selectSetUpUsername(users.username),
+				userKind: users.kind,
 			})
 			.from(jobs)
 			.innerJoin(users, eq(jobs.user_id, users.id))
@@ -178,7 +180,7 @@ export async function findJobs(
 		createdAt: row.createdAt,
 		progress: computeJobProgress(row.state, row.steps),
 		state: row.state,
-		user: { id: row.userId, username: row.username },
+		user: { id: row.userId, username: row.username, kind: row.userKind },
 		workflow: row.workflow,
 	}));
 
@@ -228,7 +230,7 @@ function toJob(row: JobRowWithResources): Job {
 		progress: computeJobProgress(row.state, row.steps),
 		state: row.state,
 		steps: row.steps,
-		user: { id: row.userId, username: row.username },
+		user: { id: row.userId, username: row.username, kind: row.userKind },
 		workflow: row.workflow,
 	};
 }
@@ -247,6 +249,7 @@ function selectJobsWithResources(db: Db) {
 			workflow: jobs.workflow,
 			userId: users.id,
 			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 			sample_id: legacySamples.id,
 			index_id: indexes.id,
 			subtraction_id: subtractions.id,
