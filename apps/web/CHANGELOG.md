@@ -1,3 +1,33 @@
+## 42.72.0 (2026-12-18)
+
+### Features
+
+#### Delete upload records that nothing uses ([#4311](https://github.com/virtool/virtool/pull/4311))
+
+Before, Virtool kept the record of each deleted upload permanently, which
+included the original file name. Now Virtool deletes the record when you delete
+an upload, or when you delete a sample that was made from it. The record of an
+upload that a subtraction or a reference used stays, without its file.
+
+The upload task now runs each hour. It also removes the records and files that
+earlier deletions left. The **Uploads** page in **Administration** shows two
+charts of uploads over 30 days, by count and by size, split into kept uploads
+and uploads that are pending deletion. The setting that turns the deletion on
+is now a switch named **Clean up uploads**.
+
+Operators can run `upload-sweep report` in `@virtool/internal` first, to see
+how many files and records the task would delete.
+
+### Fixes
+
+#### Show "Unknown user" for old items that have no owner ([#4312](https://github.com/virtool/virtool/pull/4312))
+
+Some old samples, subtractions, and banners did not record who created them.
+Virtool could not open these samples, and it did not show these banners. Now
+you can open these samples, administrators can see and manage these banners, and
+each item shows "Unknown user" as its owner. If one of these banners is active,
+all users see it after the upgrade.
+
 ## 42.71.1 (2026-12-18)
 
 ### Fixes
