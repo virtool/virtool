@@ -57,6 +57,21 @@ export const MAX_UPLOAD_SIZE = 120_000_000_000;
 /** The default maximum upload size, in bytes (5 GB). */
 export const DEFAULT_MAX_UPLOAD_SIZE = 5_000_000_000;
 
+/**
+ * The lowest upload sweep age, in days.
+ *
+ * The sweep measures the age from when the upload was created, not from its
+ * last activity. A lower floor could delete a large upload that is still in
+ * transfer on a slow connection.
+ */
+export const UPLOAD_SWEEP_AGE_DAYS_FLOOR = 7;
+
+/** The highest upload sweep age, in days. */
+export const UPLOAD_SWEEP_AGE_DAYS_CEILING = 365;
+
+/** The default upload sweep age, in days. */
+export const DEFAULT_UPLOAD_SWEEP_AGE_DAYS = 30;
+
 const byteFormatter = new Intl.NumberFormat("en-US");
 
 /** Build the message shown when a file exceeds the configured maximum. */

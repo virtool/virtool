@@ -52,6 +52,9 @@ export type SettingsUpdate = {
 	sampleGroup?: string;
 	sampleGroupRead?: boolean;
 	sampleGroupWrite?: boolean;
+	/** A new age, in days, at which the sweep deletes an abandoned upload. */
+	uploadSweepAgeDays?: number;
+	uploadSweepEnabled?: boolean;
 };
 
 /**

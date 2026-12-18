@@ -1,4 +1,4 @@
-import MaxUploadSize from "@administration/components/MaxUploadSize";
+import Uploads from "@administration/components/Uploads";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { hasSufficientAdminRole } from "@virtool/contracts";
 
@@ -14,5 +14,5 @@ export const Route = createFileRoute("/_authenticated/administration/uploads")({
 		const { settingsQueryOptions } = await import("@administration/queries");
 		await queryClient.ensureQueryData(settingsQueryOptions());
 	},
-	component: MaxUploadSize,
+	component: Uploads,
 });

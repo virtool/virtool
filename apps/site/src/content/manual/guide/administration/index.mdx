@@ -168,6 +168,23 @@ uploaded.
 Virtool refuses a file that is larger than the maximum before the transfer starts. The
 **Files** page shows the maximum size and the names of the files that it refused.
 
+### Abandoned uploads
+
+An upload is abandoned if its transfer did not finish, or if it was reserved for a
+sample that was not created. Each day, Virtool permanently deletes abandoned uploads
+that are older than the age limit. It does not delete an upload that a sample uses.
+
+The default age limit is 30 days. The minimum is 7 days, and the maximum is 365 days.
+
+To change the age limit:
+
+1. In the sidebar, click **Uploads**.
+2. Type the number of days under **Age limit (days)**.
+3. Click **Save**.
+
+To keep all abandoned uploads, clear **Delete abandoned uploads**. The change saves
+immediately.
+
 ## Email delivery
 
 Virtool sends email through [Resend](https://resend.com). You must be a full

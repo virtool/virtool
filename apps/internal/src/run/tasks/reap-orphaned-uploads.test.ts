@@ -1,6 +1,7 @@
 import { seedUser } from "@virtool/data/auth/test/fixtures";
 import type { Db } from "@virtool/data/db/pg";
 import { sampleReads, sampleUploads } from "@virtool/data/db/schema/samples";
+import { settings } from "@virtool/data/db/schema/settings";
 import { tasks } from "@virtool/data/db/schema/tasks";
 import { uploads } from "@virtool/data/db/schema/uploads";
 import { users } from "@virtool/data/db/schema/users";
@@ -8,7 +9,7 @@ import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
-import { ORPHAN_AGE_SECONDS } from "@virtool/data/uploads/data";
+import { seedSettings } from "@virtool/data/settings/test/fixtures";
 import { createLogger, type Logger } from "@virtool/logger";
 import type { StorageBackend } from "@virtool/storage";
 import { MemoryStorage } from "@virtool/storage";
@@ -23,6 +24,8 @@ import {
 } from "../testing/tasks";
 import { reapOrphanedUploadsTask } from "./reap-orphaned-uploads";
 import type { TaskContext } from "./registry";
+
+const DEFAULT_AGE_DAYS = 30;
 
 const logger: Logger = createLogger({ name: "test", level: "silent" });
 
@@ -47,6 +50,7 @@ beforeEach(async () => {
 	await db.delete(uploads);
 	await db.delete(users);
 	await db.delete(tasks);
+	await db.delete(settings);
 
 	storage = new MemoryStorage();
 	ctx = createTaskTestContext({ db, storage });
@@ -54,11 +58,14 @@ beforeEach(async () => {
 });
 
 /**
- * Seed a reserved upload with an object behind it, aged past the body's own
- * {@link ORPHAN_AGE_SECONDS}. The window is only an argument at the data layer,
- * which `data.test.ts` drives directly.
+ * Seed a reserved upload with an object behind it, aged one hour past
+ * `ageDays`.
  */
-async function seedOrphan(index: number): Promise<{ id: number; key: string }> {
+async function seedOrphan(
+	index: number,
+	ageDays: number = DEFAULT_AGE_DAYS,
+	overrides: Partial<typeof uploads.$inferInsert> = {},
+): Promise<{ id: number; key: string }> {
 	const key = `uploads/orphan-${index}`;
 
 	await storage.write(key, streamOf(key));
@@ -66,7 +73,7 @@ async function seedOrphan(index: number): Promise<{ id: number; key: string }> {
 	const [row] = await db
 		.insert(uploads)
 		.values({
-			createdAt: new Date(Date.now() - (ORPHAN_AGE_SECONDS + 3600) * 1000),
+			createdAt: new Date(Date.now() - (ageDays * 24 + 1) * 60 * 60 * 1000),
 			name: `reads-${index}.fq.gz`,
 			nameOnDisk: `disk-${index}`,
 			ready: true,
@@ -77,6 +84,7 @@ async function seedOrphan(index: number): Promise<{ id: number; key: string }> {
 			type: "reads",
 			uploadedAt: new Date(),
 			userId,
+			...overrides,
 		})
 		.returning({ id: uploads.id });
 
@@ -128,6 +136,71 @@ describe("reapOrphanedUploadsTask", () => {
 				reserved: false,
 			});
 			await expect(storage.size(orphan.key)).rejects.toThrow();
+		}
+	});
+
+	it("keeps uploads younger than the default age", async () => {
+		const young = await seedOrphan(0, DEFAULT_AGE_DAYS - 1);
+
+		await runTask({
+			db,
+			def: reapOrphanedUploadsTask,
+			task: await claimTask(db, reapOrphanedUploadsTask),
+			ctx,
+			logger,
+			signal: new AbortController().signal,
+		});
+
+		expect(await readUpload(young.id)).toMatchObject({ removed: false });
+	});
+
+	it("applies the configured age to orphaned and unfinished uploads", async () => {
+		await seedSettings(db, { uploadSweepAgeDays: 10 });
+
+		const unfinished = { ready: false, reserved: false };
+		const old = [await seedOrphan(0, 10), await seedOrphan(1, 10, unfinished)];
+		const young = [await seedOrphan(2, 9), await seedOrphan(3, 9, unfinished)];
+
+		await runTask({
+			db,
+			def: reapOrphanedUploadsTask,
+			task: await claimTask(db, reapOrphanedUploadsTask),
+			ctx,
+			logger,
+			signal: new AbortController().signal,
+		});
+
+		for (const { id } of old) {
+			expect(await readUpload(id)).toMatchObject({ removed: true });
+		}
+
+		for (const { id } of young) {
+			expect(await readUpload(id)).toMatchObject({ removed: false });
+		}
+	});
+
+	it("deletes nothing and completes when the sweep is disabled", async () => {
+		await seedSettings(db, { uploadSweepEnabled: false });
+
+		const kept = [
+			await seedOrphan(0),
+			await seedOrphan(1, DEFAULT_AGE_DAYS, { ready: false, reserved: false }),
+		];
+
+		const outcome = await runTask({
+			db,
+			def: reapOrphanedUploadsTask,
+			task: await claimTask(db, reapOrphanedUploadsTask),
+			ctx,
+			logger,
+			signal: new AbortController().signal,
+		});
+
+		expect(outcome).toEqual({ status: "completed" });
+
+		for (const { id, key } of kept) {
+			expect(await readUpload(id)).toMatchObject({ removed: false });
+			await expect(storage.size(key)).resolves.toBeGreaterThan(0);
 		}
 	});
 
