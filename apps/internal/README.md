@@ -211,6 +211,26 @@ all users after the deploy. Before deploy, find it:
 SELECT id, message FROM public.banners WHERE active AND user_id IS NULL;
 ```
 
+`sample_read_uploads@1` links each read to its sample and to the upload it came
+from. It makes only the repairs that the sample upload rows support. It fails on
+each row that it can't repair, but keeps the repairs that it made. Read and
+remediate the findings by code:
+
+| Code                      | Subject              | Problem                                                                                 |
+| ------------------------- | -------------------- | --------------------------------------------------------------------------------------- |
+| `unknown_read_sample`     | `sample-read:<id>`   | The read has no sample ID, and its text key doesn't identify one sample.                |
+| `duplicate_read_name`     | `sample-read:<id>`   | The read has no sample ID, and its sample already has a read with the same name.        |
+| `shared_upload`           | `upload:<id>`        | More than one read names the upload, and no sample upload row shows which one is wrong. |
+| `unmatched_sample_upload` | `sample-upload:<id>` | A finished sample names the upload, but none of its reads do.                           |
+
+Before deploy, list the uploads that more than one read names. The data
+migration can repair some of them:
+
+```sql
+SELECT upload, array_agg(id ORDER BY id) AS read_ids FROM public.sample_reads
+WHERE upload IS NOT NULL GROUP BY upload HAVING count(*) > 1 ORDER BY upload;
+```
+
 ## Metrics
 
 `serve` exposes `GET /metrics` on port 9950 and `run` on port 9900. Set
