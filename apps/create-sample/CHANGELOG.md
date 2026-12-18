@@ -1,3 +1,9 @@
+## 42.62.12 (2026-12-18)
+
+### Maintenance
+
+- Record the reads of a sample when the sample is created ([#4320](https://github.com/virtool/virtool/pull/4320))
+
 ## 42.62.11 (2026-12-18)
 
 ### Maintenance

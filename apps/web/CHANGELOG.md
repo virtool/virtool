@@ -1,3 +1,25 @@
+## 42.73.2 (2026-12-18)
+
+### Fixes
+
+#### Explain why an analysis has no workflow version ([#4321](https://github.com/virtool/virtool/pull/4321))
+
+A help icon now replaces the words "not recorded" for an analysis that has no
+workflow version. Select the icon to see why the version is missing.
+
+#### Use the full row width for reference and subtraction badges in the analysis list ([#4321](https://github.com/virtool/virtool/pull/4321))
+
+On narrow screens, the reference and subtraction badges no longer wrap inside
+the workflow column. Virtool now shows them below the analysis, across the full
+width of the list.
+
+On wide screens, a long reference name and its index now wrap as one line of
+text in the Reference column.
+
+### Maintenance
+
+- Record the reads of a sample when the sample is created ([#4320](https://github.com/virtool/virtool/pull/4320))
+
 ## 42.73.1 (2026-12-18)
 
 ### Fixes
