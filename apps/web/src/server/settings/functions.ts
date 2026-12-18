@@ -8,6 +8,8 @@ import {
 	type SampleGroup,
 	type Settings,
 	sampleGroups,
+	UPLOAD_SWEEP_AGE_DAYS_CEILING,
+	UPLOAD_SWEEP_AGE_DAYS_FLOOR,
 } from "@virtool/contracts";
 import { hasPasskey } from "@virtool/data/auth/passkeys";
 import { listCacheUsage } from "@virtool/data/caches/usage";
@@ -118,6 +120,13 @@ const updateSettingsSchema = z
 			.optional(),
 		sampleGroupRead: z.boolean().optional(),
 		sampleGroupWrite: z.boolean().optional(),
+		uploadSweepAgeDays: z
+			.number()
+			.int()
+			.min(UPLOAD_SWEEP_AGE_DAYS_FLOOR)
+			.max(UPLOAD_SWEEP_AGE_DAYS_CEILING)
+			.optional(),
+		uploadSweepEnabled: z.boolean().optional(),
 	})
 	.refine((data) => Object.keys(data).length > 0, {
 		message: "At least one setting must be provided.",

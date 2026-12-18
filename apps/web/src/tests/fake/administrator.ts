@@ -46,6 +46,8 @@ export function createFakeSettings(overrides?: Partial<Settings>): Settings {
 		sampleGroup: "none",
 		sampleGroupRead: faker.datatype.boolean(),
 		sampleGroupWrite: faker.datatype.boolean(),
+		uploadSweepAgeDays: 30,
+		uploadSweepEnabled: true,
 	};
 
 	return { ...defaultSettings, ...overrides };

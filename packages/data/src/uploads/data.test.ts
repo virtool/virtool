@@ -27,7 +27,6 @@ import {
 	finalizePendingUpload,
 	findUploads,
 	getUploadFile,
-	ORPHAN_AGE_SECONDS,
 	reapUploads,
 	UploadIncompleteError,
 	UploadNotFoundError,
@@ -440,7 +439,7 @@ describe("deleteUpload", () => {
 });
 
 describe("reapUploads (orphaned)", () => {
-	// A minute-wide window rather than production's thirty days, which is what
+	// A minute-wide window rather than production's window of days, which is what
 	// the age being an argument buys.
 	const WINDOW_SECONDS = 60;
 
@@ -511,12 +510,6 @@ describe("reapUploads (orphaned)", () => {
 
 		return row;
 	}
-
-	// The sweep's age threshold, pinned: shortening it reaps uploads a user is
-	// still expecting to find in their list.
-	it("reaps uploads older than thirty days", () => {
-		expect(ORPHAN_AGE_SECONDS).toBe(30 * 24 * 60 * 60);
-	});
 
 	it("releases, soft-deletes and removes the object of a genuine orphan", async () => {
 		const userId = await seedUser(db);
