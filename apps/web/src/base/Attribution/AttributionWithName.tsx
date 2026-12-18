@@ -1,3 +1,4 @@
+import { cn } from "@app/cn";
 import UserLabel from "@base/UserLabel";
 import type { UserNested } from "@virtool/contracts";
 import { capitalize } from "es-toolkit";
@@ -14,7 +15,9 @@ export default function AttributionWithName({
 	verb = "created",
 }: AttributionWithNameProps) {
 	return (
-		<span className={`inline-flex items-center gap-1.5 ${className}`}>
+		<span
+			className={cn("inline-flex items-center gap-2 align-middle", className)}
+		>
 			{capitalize(verb)} by <UserLabel user={user} />
 		</span>
 	);

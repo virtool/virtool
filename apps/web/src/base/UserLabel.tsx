@@ -1,7 +1,8 @@
 import { cn } from "@app/cn";
-import Badge from "@base/Badge";
-import { UserAvatar } from "@base/Icon";
-import type { UserKind, UserNested } from "@virtool/contracts";
+import { InitialIcon, UserAvatar } from "@base/Icon";
+import Logo from "@base/Logo";
+import type { UserNested } from "@virtool/contracts";
+import { Bot } from "lucide-react";
 
 type UserLabelProps = {
 	className?: string;
@@ -10,21 +11,34 @@ type UserLabelProps = {
 	user: UserNested;
 };
 
-const KIND_BADGES: Partial<Record<UserKind, string>> = {
-	service: "Service",
-	system: "System",
-};
+/** The icon that stands for a principal, by its kind. */
+function PrincipalIcon({ user }: { user: UserNested }) {
+	if (user.kind === "service") {
+		return <InitialIcon icon={Bot} label="Service" size="md" />;
+	}
+
+	return (
+		<span aria-hidden className="inline-flex shrink-0">
+			{user.kind === "system" ? (
+				<Logo className="m-0 text-virtool" height={20} />
+			) : (
+				<UserAvatar size="md" username={user.username} />
+			)}
+		</span>
+	);
+}
 
 /**
  * A principal's username beside their initial icon, for a list or table cell
  * that names an account, or for an attribution.
  *
- * A `system` or `service` principal also gets a badge that names its kind. The
- * `unknown` principal stands for lost attribution, so it shows as "Unknown
- * user" with no icon instead of its username.
+ * A `system` principal shows the Virtool logo and a `service` principal shows a
+ * bot. The `unknown` principal stands for lost attribution, so it shows as
+ * "Unknown user" with no icon instead of its username.
  *
- * The icon is decorative: the username it draws is already the text beside it,
- * and `UserAvatar` labels itself with it.
+ * The avatar and the logo are decorative, because the username beside them says
+ * the same. The bot is labelled, because only it tells that the principal is a
+ * service.
  */
 export default function UserLabel({ className, user }: UserLabelProps) {
 	if (user.kind === "unknown") {
@@ -35,19 +49,12 @@ export default function UserLabel({ className, user }: UserLabelProps) {
 		);
 	}
 
-	const badge = KIND_BADGES[user.kind];
-
 	return (
-		<span className={cn("inline-flex items-center gap-2", className)}>
-			<span aria-hidden>
-				<UserAvatar size="md" username={user.username} />
-			</span>
+		<span
+			className={cn("inline-flex items-center gap-2 align-middle", className)}
+		>
+			<PrincipalIcon user={user} />
 			{user.username}
-			{badge ? (
-				<Badge color="gray" variant="soft">
-					{badge}
-				</Badge>
-			) : null}
 		</span>
 	);
 }

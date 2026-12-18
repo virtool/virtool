@@ -50,7 +50,7 @@ type LogoProps = {
  */
 export default function Logo({ className, height = 30, color }: LogoProps) {
 	return (
-		<div
+		<span
 			className={cn(
 				"flex items-center justify-center max-w-52 mr-2 mt-2 text-current",
 				className,
@@ -84,6 +84,6 @@ export default function Logo({ className, height = 30, color }: LogoProps) {
 					}}
 				/>
 			</svg>
-		</div>
+		</span>
 	);
 }

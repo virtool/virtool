@@ -28,7 +28,9 @@ export default function Attribution({
 	verb = "created",
 }: AttributionProps) {
 	return (
-		<span className={cn(className, "inline-flex", "items-center gap-2")}>
+		<span
+			className={cn("inline-flex items-center gap-1 align-middle", className)}
+		>
 			{user ? <UserLabel user={user} /> : null}
 			<span>
 				{user ? verb : capitalize(verb)}
