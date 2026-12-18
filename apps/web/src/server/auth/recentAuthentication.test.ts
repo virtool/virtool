@@ -152,22 +152,32 @@ function call(name: string, data?: unknown) {
 }
 
 describe("getRecentAuthenticationMethodsFn", () => {
-	it("reports enrolled methods without returning credential data", async () => {
-		await signIn({ totp: true });
+	it("offers the password to an account without a second factor", async () => {
+		await signIn();
 
 		await expect(call("getRecentAuthenticationMethodsFn")).resolves.toEqual({
 			passkey: false,
 			password: true,
+			totp: false,
+		});
+	});
+
+	it("offers only TOTP to an account with TOTP", async () => {
+		await signIn({ totp: true });
+
+		await expect(call("getRecentAuthenticationMethodsFn")).resolves.toEqual({
+			passkey: false,
+			password: false,
 			totp: true,
 		});
 	});
 
-	it("reports a registered passkey", async () => {
+	it("offers only the passkey to an account with a passkey", async () => {
 		await signIn({ passkey: true });
 
 		await expect(call("getRecentAuthenticationMethodsFn")).resolves.toEqual({
 			passkey: true,
-			password: true,
+			password: false,
 			totp: false,
 		});
 	});

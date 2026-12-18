@@ -232,72 +232,34 @@ describe("recent authentication orchestration", () => {
 		expect(operation).toHaveBeenCalledTimes(1);
 	});
 
-	it("switches between password and authenticator code", async () => {
+	it("asks for a password when no other method is enrolled", async () => {
 		recentAuthenticationServerFnMocks.getRecentAuthenticationMethodsFn.mockResolvedValue(
-			{ passkey: false, password: true, totp: true },
+			{ passkey: false, password: true, totp: false },
 		);
-		const operation = vi
-			.fn<(value: string) => Promise<string>>()
-			.mockRejectedValueOnce(staleError())
-			.mockResolvedValueOnce("updated");
 		const { result } = renderHook(
-			() => useRecentlyAuthenticatedMutation(operation),
+			() =>
+				useRecentlyAuthenticatedMutation(
+					vi.fn().mockRejectedValue(staleError()),
+				),
 			{ wrapper },
 		);
 
-		let promise: Promise<string> | undefined;
 		act(() => {
-			promise = result.current("value");
+			void result.current("value").catch(() => {});
 		});
 		const continueButton = await screen.findByRole("button", {
 			name: "Continue",
 		});
-		expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+		expect(screen.getByText("Enter your password to continue.")).toBeVisible();
 		expect(
 			screen.queryByLabelText("Authenticator code"),
 		).not.toBeInTheDocument();
-		expect(screen.getByText("Enter your password to continue.")).toBeVisible();
+
 		await userEvent.click(continueButton);
 		expect(await screen.findByText("Enter your password.")).toBeVisible();
-
-		await userEvent.type(screen.getByLabelText("Password"), "secret");
-		await userEvent.click(
-			screen.getByRole("button", {
-				name: "Use an authenticator code instead",
-			}),
-		);
-		const code = screen.getByLabelText("Authenticator code");
-		expect(code).toHaveFocus();
-		expect(code).toHaveAttribute("maxLength", "6");
-		expect(code).toHaveAttribute("inputMode", "numeric");
-		expect(code).toHaveAttribute("autoComplete", "one-time-code");
-		expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
-		expect(screen.queryByText("Enter your password.")).not.toBeInTheDocument();
-		expect(
-			screen.getByText(
-				"Enter the code from your authenticator app to continue.",
-			),
-		).toBeVisible();
-
-		await userEvent.click(
-			screen.getByRole("button", { name: "Use your password instead" }),
-		);
-		const password = screen.getByLabelText("Password");
-		expect(password).toHaveFocus();
-		expect(password).toHaveValue("");
-
-		await userEvent.type(password, "secret");
-		await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-
-		await expect(promise).resolves.toBe("updated");
-		expect(
-			recentAuthenticationServerFnMocks.challengeRecentAuthenticationFn,
-		).toHaveBeenCalledWith({
-			data: { method: "password", password: "secret" },
-		});
 	});
 
-	it("verifies with a code and shows no switch link when only one method is enrolled", async () => {
+	it("asks only for a code when TOTP is enrolled", async () => {
 		recentAuthenticationServerFnMocks.getRecentAuthenticationMethodsFn.mockResolvedValue(
 			{ passkey: false, password: false, totp: true },
 		);
@@ -316,9 +278,15 @@ describe("recent authentication orchestration", () => {
 		});
 		const code = await screen.findByLabelText("Authenticator code");
 		expect(code).toHaveFocus();
+		expect(code).toHaveAttribute("maxLength", "6");
+		expect(code).toHaveAttribute("inputMode", "numeric");
+		expect(code).toHaveAttribute("autoComplete", "one-time-code");
 		expect(
-			screen.queryByRole("button", { name: "Use your password instead" }),
-		).not.toBeInTheDocument();
+			screen.getByText(
+				"Enter the code from your authenticator app to continue.",
+			),
+		).toBeVisible();
+		expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
 
 		await userEvent.type(code, "123456");
 		await userEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -391,22 +359,19 @@ describe("recent authentication with a passkey", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("offers a passkey above the password without starting the ceremony", async () => {
-		mockMethods({ passkey: true, password: true, totp: true });
+	it("offers a passkey above the code without starting the ceremony", async () => {
+		mockMethods({ passkey: true, password: false, totp: true });
 		const { promise } = startChallenge();
 
 		const passkey = await screen.findByRole("button", {
 			name: "Continue with a passkey",
 		});
-		const password = screen.getByLabelText("Password");
+		const code = screen.getByLabelText("Authenticator code");
 
 		expect(
-			passkey.compareDocumentPosition(password) &
-				Node.DOCUMENT_POSITION_FOLLOWING,
+			passkey.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBeTruthy();
-		expect(
-			screen.getByRole("button", { name: "Use an authenticator code instead" }),
-		).toBeVisible();
+		expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
 		expect(webauthn.fetch).not.toHaveBeenCalled();
 		expect(webauthn.startAuthentication).not.toHaveBeenCalled();
 
@@ -416,7 +381,7 @@ describe("recent authentication with a passkey", () => {
 	});
 
 	it("verifies with a passkey and retries the mutation", async () => {
-		mockMethods({ passkey: true, password: true, totp: false });
+		mockMethods({ passkey: true, password: false, totp: true });
 		const { operation, promise } = startChallenge();
 
 		await userEvent.click(
@@ -444,7 +409,7 @@ describe("recent authentication with a passkey", () => {
 	});
 
 	it("shows a pending state and cancels a running ceremony with the challenge", async () => {
-		mockMethods({ passkey: true, password: true, totp: false });
+		mockMethods({ passkey: true, password: false, totp: true });
 		webauthn.startAuthentication.mockReturnValue(new Promise(() => {}));
 		const { promise } = startChallenge();
 
@@ -464,7 +429,7 @@ describe("recent authentication with a passkey", () => {
 	});
 
 	it("explains a rate-limited passkey request", async () => {
-		mockMethods({ passkey: true, password: true, totp: false });
+		mockMethods({ passkey: true, password: false, totp: true });
 		webauthn.fetch.mockResolvedValue({
 			data: null,
 			error: { status: 429, statusText: "Too Many Requests" },
@@ -482,7 +447,7 @@ describe("recent authentication with a passkey", () => {
 	});
 
 	it("keeps the challenge open when the server refuses or rate-limits a passkey", async () => {
-		mockMethods({ passkey: true, password: true, totp: false });
+		mockMethods({ passkey: true, password: false, totp: true });
 		recentAuthenticationServerFnMocks.challengeRecentAuthenticationFn
 			.mockRejectedValueOnce(
 				Object.assign(new Error("Authentication challenge failed."), {
@@ -503,7 +468,7 @@ describe("recent authentication with a passkey", () => {
 		expect(
 			await screen.findByText("Your passkey could not be verified. Try again."),
 		).toHaveAttribute("role", "alert");
-		expect(screen.getByLabelText("Password")).toBeVisible();
+		expect(screen.getByLabelText("Authenticator code")).toBeVisible();
 
 		await userEvent.click(
 			screen.getByRole("button", { name: "Continue with a passkey" }),
@@ -511,12 +476,12 @@ describe("recent authentication with a passkey", () => {
 		expect(
 			await screen.findByText("Too many attempts. Wait and try again."),
 		).toHaveAttribute("role", "alert");
-		expect(screen.getByLabelText("Password")).toBeVisible();
+		expect(screen.getByLabelText("Authenticator code")).toBeVisible();
 		expect(operation).toHaveBeenCalledTimes(1);
 	});
 
 	it("shows a neutral notice when the passkey ceremony does not finish", async () => {
-		mockMethods({ passkey: true, password: true, totp: false });
+		mockMethods({ passkey: true, password: false, totp: true });
 		webauthn.startAuthentication.mockRejectedValue(
 			new webauthn.WebAuthnError("ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY"),
 		);
@@ -538,7 +503,7 @@ describe("recent authentication with a passkey", () => {
 		).toBeEnabled();
 	});
 
-	it("shows only the passkey for an account without a password or code", async () => {
+	it("shows only the passkey for an account without TOTP", async () => {
 		mockMethods({ passkey: true, password: false, totp: false });
 		const { promise } = startChallenge();
 
@@ -555,10 +520,10 @@ describe("recent authentication with a passkey", () => {
 
 	it("hides the passkey where the browser cannot use one", async () => {
 		vi.stubGlobal("PublicKeyCredential", undefined);
-		mockMethods({ passkey: true, password: true, totp: false });
+		mockMethods({ passkey: true, password: false, totp: true });
 		const { promise } = startChallenge();
 
-		expect(await screen.findByLabelText("Password")).toBeVisible();
+		expect(await screen.findByLabelText("Authenticator code")).toBeVisible();
 		expect(
 			screen.queryByRole("button", { name: "Continue with a passkey" }),
 		).not.toBeInTheDocument();
