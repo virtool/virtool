@@ -156,6 +156,15 @@ async function seedUpload(
 	return row as UploadRow;
 }
 
+async function seedPendingRead(uploadId: number): Promise<void> {
+	await db.insert(sampleReads).values({
+		sample: `sample-${uploadId}`,
+		name: "reads_1.fq.gz",
+		name_on_disk: "reads_1.fq.gz",
+		upload: uploadId,
+	});
+}
+
 describe("uploads table", () => {
 	// A later release inserts rows without the legacy flags.
 	it("defaults reserved and removed to false", async () => {
@@ -294,6 +303,8 @@ describe("findUploads", () => {
 		await db
 			.insert(sampleUploads)
 			.values({ sample: "sample-1", upload_id: held.id, index: 0 });
+		const reading = await seedUpload(userId, { name: "reading.fq.gz" });
+		await seedPendingRead(reading.id);
 
 		const result = await findUploads(db, undefined, 1, 25);
 
@@ -550,6 +561,16 @@ describe("deleteUpload", () => {
 		await db
 			.insert(sampleUploads)
 			.values({ sample: "sample-1", upload_id: claimed.id, index: 0 });
+
+		await expect(
+			deleteUpload(db, new MemoryStorage(), testLogger, claimed.id),
+		).rejects.toBeInstanceOf(UploadReservedError);
+	});
+
+	it("refuses to delete an upload that only a pending read names", async () => {
+		const userId = await seedUser(db);
+		const claimed = await seedUpload(userId);
+		await seedPendingRead(claimed.id);
 
 		await expect(
 			deleteUpload(db, new MemoryStorage(), testLogger, claimed.id),

@@ -27,7 +27,6 @@ import {
 	isNull,
 	lt,
 	not,
-	notExists,
 	or,
 	type SQL,
 } from "drizzle-orm";
@@ -62,16 +61,29 @@ export type UploadCreateValues = {
 };
 
 /**
- * A `sample_uploads` row names the upload, so a sample claims it.
+ * Matches upload rows that a sample claims, by a row in `sample_reads` or in
+ * `sample_uploads`.
  *
- * This is the claim, not `reserved`. The unique constraint on
- * `sample_uploads.upload_id` is what stops two samples from claiming one upload.
+ * Both tables count, because the previous version writes only `sample_uploads`.
+ * This is the claim, not `reserved`. The unique constraints on
+ * `sample_reads.upload` and `sample_uploads.upload_id` are what stop two samples
+ * from claiming one upload.
  */
-function selectClaim(db: DbOrTx) {
-	return db
-		.select({ id: sampleUploads.id })
-		.from(sampleUploads)
-		.where(eq(sampleUploads.upload_id, uploadsTable.id));
+function whereUploadClaimed(db: DbOrTx): SQL {
+	return or(
+		exists(
+			db
+				.select({ id: sampleReads.id })
+				.from(sampleReads)
+				.where(eq(sampleReads.upload, uploadsTable.id)),
+		),
+		exists(
+			db
+				.select({ id: sampleUploads.id })
+				.from(sampleUploads)
+				.where(eq(sampleUploads.upload_id, uploadsTable.id)),
+		),
+	) as SQL;
 }
 
 /**
@@ -191,13 +203,7 @@ function whereUploadDeleted(): SQL {
  */
 function whereUploadReferenced(db: DbOrTx): SQL {
 	return or(
-		exists(
-			db
-				.select({ id: sampleReads.id })
-				.from(sampleReads)
-				.where(eq(sampleReads.upload, uploadsTable.id)),
-		),
-		exists(selectClaim(db)),
+		whereUploadClaimed(db),
 		exists(
 			db
 				.select({ id: subtractions.id })
@@ -375,7 +381,7 @@ export async function findUploads(
 	const baseFilters = [
 		eq(uploadsTable.ready, true),
 		whereUploadNotDeleted(),
-		notExists(selectClaim(db)),
+		not(whereUploadClaimed(db)),
 	];
 
 	const filters = [...baseFilters];
@@ -783,12 +789,12 @@ export async function lockUploadForUse(
  * runs before any reservation, so a bad batch reserves none.
  *
  * If a sample already claims one, a {@link UploadReservedError} is thrown. This
- * check only gives the error early. The caller's `sample_uploads` insert, with
- * its unique constraint on `upload_id`, is what stops a request that loses a
- * race from claiming an upload twice.
+ * check only gives the error early. The caller's `sample_reads` and
+ * `sample_uploads` inserts, with their unique constraints on the upload, are what
+ * stop a request that loses a race from claiming an upload twice.
  *
  * The rows are locked in id order until the caller commits, so
- * {@link deleteUpload} cannot run between this check and that insert. The lock
+ * {@link deleteUpload} cannot run between this check and those inserts. The lock
  * is exclusive because the update below needs it: two callers that both held a
  * shared lock would deadlock.
  *
@@ -807,7 +813,7 @@ export async function reserveUploads(
 	}
 
 	const existing = await db
-		.select({ id: uploadsTable.id, claimed: exists(selectClaim(db)) })
+		.select({ id: uploadsTable.id, claimed: whereUploadClaimed(db) })
 		.from(uploadsTable)
 		.where(and(inArray(uploadsTable.id, ids), whereUploadUsable("reads")))
 		.orderBy(asc(uploadsTable.id))
@@ -863,7 +869,7 @@ export async function deleteUpload(
 				and(
 					eq(uploadsTable.id, uploadId),
 					or(
-						exists(selectClaim(tx)),
+						whereUploadClaimed(tx),
 						exists(selectSubtractionClaim(tx)),
 						exists(selectReferenceClaim(tx)),
 					),
