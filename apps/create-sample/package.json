@@ -1,6 +1,6 @@
 {
 	"name": "@virtool/create-sample",
-	"version": "42.62.11",
+	"version": "42.62.12",
 	"private": true,
 	"type": "module",
 	"files": [
