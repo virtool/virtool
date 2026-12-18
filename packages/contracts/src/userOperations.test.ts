@@ -10,6 +10,7 @@ describe("getUserOperationRefusal", () => {
 		["access_revoke", "Cannot revoke own access"],
 		["deactivate", "Cannot deactivate own account"],
 		["role_set", "Cannot change own role"],
+		["service_account_convert", "Cannot convert own account"],
 		["totp_reset", "Cannot reset own two-factor authentication"],
 	] as const)(
 		"refuses %s on the caller's own account",

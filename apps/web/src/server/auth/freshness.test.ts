@@ -30,6 +30,8 @@ it("keeps the protected-operation inventory explicit", () => {
 			"totp.disable",
 			"totp.reset",
 			"access.revoke",
+			"service_account.convert",
+			"service_account.create",
 			"user.update",
 		].sort(),
 	);

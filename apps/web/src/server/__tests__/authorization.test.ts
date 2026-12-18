@@ -214,6 +214,13 @@ const MODULES = [
 			"../users/functions.ts?tss-serverfn-split"
 		)) as SplitServerFnModule,
 	},
+	{
+		path: "../users/serviceAccountFunctions.ts",
+		fns: await import("../users/serviceAccountFunctions"),
+		handlers: (await import(
+			"../users/serviceAccountFunctions.ts?tss-serverfn-split"
+		)) as SplitServerFnModule,
+	},
 ];
 
 let database: TestDatabase;

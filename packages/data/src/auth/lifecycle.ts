@@ -960,6 +960,46 @@ export async function resetUserTotp(db: Db, userId: number): Promise<User> {
 }
 
 /**
+ * Delete everything that lets someone act as a user except their password:
+ * sessions, setup sessions and links, API keys, passkeys, TOTP, and trusted
+ * devices.
+ *
+ * Call it in a transaction that holds the lock from
+ * `lockUserSetupCredentials`. The caller decides what happens to the password.
+ */
+export async function deleteUserCredentials(
+	tx: DbOrTx,
+	userId: number,
+): Promise<void> {
+	await Promise.all([
+		tx.delete(authSessions).where(eq(authSessions.userId, userId)),
+		invalidateUserSetupSessions(tx, userId),
+		invalidateUserSetupTokens(tx, userId),
+		tx.delete(apiKeys).where(eq(apiKeys.userId, userId)),
+		tx.delete(authPasskeys).where(eq(authPasskeys.userId, userId)),
+		tx.delete(authTwoFactors).where(eq(authTwoFactors.userId, userId)),
+		// Better Auth holds trusted devices and pending two-factor sign-ins here
+		// with the user id as the value. Its attempt and OTP rows share the
+		// `2fa-` prefix but hold a count or a code, which can equal a user id.
+		tx
+			.delete(authVerifications)
+			.where(
+				and(
+					eq(authVerifications.value, String(userId)),
+					or(
+						like(authVerifications.identifier, "trust-device-%"),
+						and(
+							like(authVerifications.identifier, "2fa-%"),
+							notLike(authVerifications.identifier, "2fa-attempts-%"),
+							notLike(authVerifications.identifier, "2fa-otp-%"),
+						),
+					),
+				),
+			),
+	]);
+}
+
+/**
  * Remove every credential and session a user holds, in one transaction.
  *
  * The administrator response to a compromised account. Afterward only an
@@ -1030,30 +1070,7 @@ export async function revokeUserAccess(
 		}
 
 		await Promise.all([
-			tx.delete(authSessions).where(eq(authSessions.userId, userId)),
-			invalidateUserSetupSessions(tx, userId),
-			invalidateUserSetupTokens(tx, userId),
-			tx.delete(apiKeys).where(eq(apiKeys.userId, userId)),
-			tx.delete(authPasskeys).where(eq(authPasskeys.userId, userId)),
-			tx.delete(authTwoFactors).where(eq(authTwoFactors.userId, userId)),
-			// Better Auth holds trusted devices and pending two-factor sign-ins here
-			// with the user id as the value. Its attempt and OTP rows share the
-			// `2fa-` prefix but hold a count or a code, which can equal a user id.
-			tx
-				.delete(authVerifications)
-				.where(
-					and(
-						eq(authVerifications.value, String(userId)),
-						or(
-							like(authVerifications.identifier, "trust-device-%"),
-							and(
-								like(authVerifications.identifier, "2fa-%"),
-								notLike(authVerifications.identifier, "2fa-attempts-%"),
-								notLike(authVerifications.identifier, "2fa-otp-%"),
-							),
-						),
-					),
-				),
+			deleteUserCredentials(tx, userId),
 			tx
 				.update(authAccounts)
 				.set({ password: hashed.toString("utf8"), updatedAt: new Date() })

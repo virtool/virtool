@@ -155,6 +155,17 @@ doesn't need email delivery.
 An administrator can't deactivate their own account or change their own role.
 Only a full administrator can act on another administrator.
 
+A service account is for a remote service. It has no password, passkey, invitation,
+or administrator role, and it authenticates only with API keys. Administrators
+with the `users` role manage service accounts, their groups, and their keys on the
+**Administration › Services** page. A username that starts with `job` is
+refused, because API key authentication reserves that prefix for jobs.
+
+An administrator can convert a user to a service account, but not their own
+account. Conversion is permanent. It removes every credential, including API
+keys, and the email address and administrator role. The account keeps its id,
+groups, and attribution.
+
 An email change keeps the current address until the new mailbox proves control.
 Links are single use and rate limited. A change supersedes outstanding recovery
 links, and the existing browser session stays active.

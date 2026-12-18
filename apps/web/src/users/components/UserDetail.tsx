@@ -11,6 +11,7 @@ import {
 } from "@users/queries";
 import { canEditUser, canManageUser, canResetTotp } from "@users/utils";
 import { CircleAlert, MailClock, ShieldUserIcon } from "lucide-react";
+import { ConvertToServiceAccount } from "./ConvertToServiceAccount";
 import { DeletePendingUser } from "./DeletePendingUser";
 import { InvitationControls } from "./InvitationControls";
 import RecoveryLink from "./RecoveryLink";
@@ -45,10 +46,15 @@ export default function UserDetail({ userId }: UserDetailProps) {
 
 	const showResetTotp = canResetTotp(account, data);
 	const showRevokeAccess = canManageUser(account, data, "access_revoke");
+	const showConvert = canManageUser(account, data, "service_account_convert");
 	const showActivation =
 		!data.active || canManageUser(account, data, "deactivate");
 	const showDangerZone =
-		isInvited || showResetTotp || showRevokeAccess || showActivation;
+		isInvited ||
+		showResetTotp ||
+		showRevokeAccess ||
+		showConvert ||
+		showActivation;
 
 	if (!canEdit) {
 		return (
@@ -130,6 +136,9 @@ export default function UserDetail({ userId }: UserDetailProps) {
 							)}
 							{showRevokeAccess && (
 								<RevokeUserAccess userId={id} username={data.username} />
+							)}
+							{showConvert && (
+								<ConvertToServiceAccount userId={id} username={data.username} />
 							)}
 							{showActivation && (
 								<UserActivationBanner
