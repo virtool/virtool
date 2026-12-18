@@ -815,12 +815,14 @@ describe("listUsers", () => {
 		await seedUser(db, { username: "charlie" });
 		await seedUser(db, { username: "alice" });
 		await seedUser(db, { username: "bob", active: false });
+		await seedUser(db, { kind: "service", username: "dave" });
 
 		const result = await listUsers(db);
 
 		expect(result).toEqual([
-			{ id: expect.any(Number), username: "alice" },
-			{ id: expect.any(Number), username: "charlie" },
+			{ id: expect.any(Number), username: "alice", kind: "human" },
+			{ id: expect.any(Number), username: "charlie", kind: "human" },
+			{ id: expect.any(Number), username: "dave", kind: "service" },
 		]);
 	});
 

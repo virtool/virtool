@@ -29,9 +29,8 @@ describe("<JobItem />", () => {
 		await renderWithRouter(<JobItem {...props} />);
 
 		expect(screen.getByText("Build Index")).toBeInTheDocument();
-		expect(
-			screen.getByText(`${props.user.username} created`),
-		).toBeInTheDocument();
+		expect(screen.getByText(`${props.user.username}`)).toBeInTheDocument();
+		expect(screen.getByText("created")).toBeInTheDocument();
 		expect(screen.getByText(state)).toBeInTheDocument();
 
 		const progressbar = screen.queryByRole("progressbar");

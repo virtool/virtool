@@ -2,6 +2,7 @@ import { cn } from "@app/cn";
 import { BoxGroup } from "@base/Box";
 import Time from "@base/Time";
 import UserLabel from "@base/UserLabel";
+import type { UserNested } from "@virtool/contracts";
 import { createContext, type ReactNode, use } from "react";
 import { useDashboardCardHeadingId } from "./DashboardCard";
 
@@ -141,17 +142,15 @@ export function DashboardTableMore({ children }: DashboardTableMoreProps) {
 }
 
 type DashboardTableUserCellProps = {
-	/** The account's username. */
-	username: string;
+	/** The principal attached to the record. */
+	user: UserNested;
 };
 
 /** A column naming the account attached to the record. */
-export function DashboardTableUserCell({
-	username,
-}: DashboardTableUserCellProps) {
+export function DashboardTableUserCell({ user }: DashboardTableUserCellProps) {
 	return (
 		<DashboardTableCell>
-			<UserLabel username={username} />
+			<UserLabel user={user} />
 		</DashboardTableCell>
 	);
 }

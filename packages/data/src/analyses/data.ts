@@ -11,6 +11,7 @@ import type {
 	NuvsBlast,
 	SortDirection,
 	SubtractionNested,
+	UserKind,
 	UserNested,
 } from "@virtool/contracts";
 import { isJobStateTerminal } from "@virtool/contracts";
@@ -177,6 +178,7 @@ type MinimalRow = {
 	referenceName: string | null;
 	sampleName: string | null;
 	username: string | null;
+	userKind: UserKind | null;
 };
 
 async function getSubtractionsByAnalysis(
@@ -281,7 +283,11 @@ function mapMinimal(
 		throw new AnalysisIntegrityError(`Sample not found for analysis ${row.id}`);
 	}
 
-	const user: UserNested = { id: row.user_id, username: row.username ?? "" };
+	const user: UserNested = {
+		id: row.user_id,
+		username: row.username ?? "",
+		kind: row.userKind ?? "unknown",
+	};
 
 	return {
 		createdAt: row.created_at,
@@ -338,7 +344,11 @@ export async function listAnalysisUsers(
 		: undefined;
 
 	return db
-		.select({ id: users.id, username: selectSetUpUsername(users.username) })
+		.select({
+			id: users.id,
+			username: selectSetUpUsername(users.username),
+			kind: users.kind,
+		})
 		.from(users)
 		.innerJoin(analyses, eq(analyses.user_id, users.id))
 		.where(
@@ -419,6 +429,7 @@ export async function findAnalyses(
 				referenceName: legacyReferences.name,
 				sampleName: legacySamples.name,
 				username: users.username,
+				userKind: users.kind,
 			})
 			.from(analyses)
 			.leftJoin(indexes, eq(indexes.id, analyses.index_id))
@@ -523,6 +534,7 @@ export async function findRecentlyViewedAnalyses(
 				referenceName: legacyReferences.name,
 				sampleName: legacySamples.name,
 				username: users.username,
+				userKind: users.kind,
 			})
 			.from(analysisViews)
 			.innerJoin(analyses, eq(analyses.id, analysisViews.analysis_id))
@@ -584,6 +596,7 @@ export async function getAnalysis(
 			referenceName: legacyReferences.name,
 			sampleName: legacySamples.name,
 			username: users.username,
+			userKind: users.kind,
 		})
 		.from(analyses)
 		.leftJoin(indexes, eq(indexes.id, analyses.index_id))

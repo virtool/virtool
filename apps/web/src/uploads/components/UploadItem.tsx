@@ -60,9 +60,7 @@ export default function UploadItem({
 				</td>
 			)}
 			<td className="break-all font-medium">{name}</td>
-			<td>
-				{user === null ? "Retrieved" : <UserLabel username={user.username} />}
-			</td>
+			<td>{user === null ? "Retrieved" : <UserLabel user={user} />}</td>
 			<td className="whitespace-nowrap">
 				<Time time={createdAt} />
 			</td>

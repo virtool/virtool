@@ -67,6 +67,7 @@ beforeEach(async () => {
 async function seedJob(
 	state: JobState,
 	steps: { started: number; of: number },
+	user = userId,
 ) {
 	const [job] = await db
 		.insert(jobs)
@@ -79,7 +80,7 @@ async function seedJob(
 				name: `step-${index}`,
 				started_at: index < steps.started ? new Date().toISOString() : null,
 			})),
-			user_id: userId,
+			user_id: user,
 			workflow: "pathoscope",
 		})
 		.returning({ id: jobs.id });
@@ -186,9 +187,34 @@ describe("getJob", () => {
 			id: jobId,
 			progress: 100,
 			state: "succeeded",
-			user: { id: userId, username: "bob" },
+			user: { id: userId, username: "bob", kind: "human" },
 			workflow: "pathoscope",
 		});
+	});
+
+	it("gives the kind of the principal that started the job", async () => {
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "service-starter",
+		});
+		const jobId = await seedJob("running", { started: 0, of: 1 }, serviceId);
+
+		const expected = {
+			id: serviceId,
+			username: "service-starter",
+			kind: "service",
+		};
+
+		expect((await getJob(db, jobId)).user).toEqual(expected);
+
+		const found = await findJobs(db, {
+			page: 1,
+			perPage: 25,
+			states: [],
+			users: [serviceId],
+		});
+
+		expect(found.items.map((job) => job.user)).toEqual([expected]);
 	});
 
 	it("throws JobNotFoundError when the job is absent", async () => {

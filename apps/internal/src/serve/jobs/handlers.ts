@@ -4,11 +4,11 @@ import {
 	fromStoredJobClaim,
 	fromStoredJobStep,
 	getJobTerminalRefusal,
-	Job,
 	type JobClaimed,
 	type JobPing,
 	type JobStepStarted,
 	toStoredJobClaim,
+	WorkflowJob,
 } from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import {
@@ -63,8 +63,8 @@ export type JobHandlerDeps = {
  * response-validation layer would tax every response in the service for a
  * looseness that exists on this one column.
  */
-function toJob(record: JobRecord): Job {
-	const parsed = Job.safeParse({
+function toJob(record: JobRecord): WorkflowJob {
+	const parsed = WorkflowJob.safeParse({
 		id: record.id,
 		args: record.args,
 		claim: record.claim ? fromStoredJobClaim(record.claim) : null,

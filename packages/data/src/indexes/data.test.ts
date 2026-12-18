@@ -239,6 +239,47 @@ describe("getIndex", () => {
 		await expect(getIndex(db, 404)).rejects.toBeInstanceOf(IndexNotFoundError);
 	});
 
+	it("gives the kind of the builder and of each contributor", async () => {
+		const systemId = await seedUser(db, {
+			kind: "system",
+			username: "system-builder",
+		});
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "service-contributor",
+		});
+		const referenceId = await seedReference(db, systemId);
+		const indexId = await seedIndex(db, {
+			referenceId,
+			userId: systemId,
+			version: 0,
+		});
+
+		await seedChange(db, {
+			referenceId,
+			userId: serviceId,
+			otuId: await seedOtu(db, referenceId),
+			otuName: "Alpha virus",
+			indexId,
+		});
+
+		const index = await getIndex(db, indexId);
+
+		expect(index.user).toEqual({
+			id: systemId,
+			username: "system-builder",
+			kind: "system",
+		});
+		expect(index.contributors).toEqual([
+			{
+				id: serviceId,
+				username: "service-contributor",
+				kind: "service",
+				count: 1,
+			},
+		]);
+	});
+
 	it("returns the contributors, OTUs, files, and manifest", async () => {
 		const userId = await seedNextUser();
 		const otherId = await seedNextUser();
@@ -289,8 +330,8 @@ describe("getIndex", () => {
 		expect(index.manifest).toEqual({ abc: 3 });
 
 		expect(index.contributors).toEqual([
-			{ id: userId, username: expect.any(String), count: 2 },
-			{ id: otherId, username: expect.any(String), count: 1 },
+			{ id: userId, username: expect.any(String), kind: "human", count: 2 },
+			{ id: otherId, username: expect.any(String), kind: "human", count: 1 },
 		]);
 
 		// Sorted by name, so Alpha precedes Zebra despite being seeded second.

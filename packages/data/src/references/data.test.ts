@@ -4,6 +4,9 @@ import { seedUser } from "../auth/test/fixtures";
 import type { Db, PgClient } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
 import { groups, userGroups } from "../db/schema/groups";
+import { legacyHistory } from "../db/schema/history";
+import { indexes } from "../db/schema/indexes";
+import { legacyOtus } from "../db/schema/otus";
 import {
 	legacyReferenceGroups,
 	legacyReferences,
@@ -14,6 +17,7 @@ import { tasks } from "../db/schema/tasks";
 import { uploads } from "../db/schema/uploads";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
+import { seedChange, seedIndex, seedOtu } from "../indexes/test/fixtures";
 import { collectFrames } from "../test/frames";
 import {
 	addReferenceGroup,
@@ -48,6 +52,9 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+	await db.delete(legacyHistory);
+	await db.delete(indexes);
+	await db.delete(legacyOtus);
 	await db.delete(legacyReferenceUsers);
 	await db.delete(legacyReferenceGroups);
 	await db.delete(legacyReferences);
@@ -136,6 +143,52 @@ describe("createReference", () => {
 		});
 
 		expect(frames).toEqual([]);
+	});
+});
+
+describe("getReference", () => {
+	it("gives the kind of the owner, the latest builder, and each contributor", async () => {
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "service-owner",
+		});
+		const systemId = await seedUser(db, {
+			kind: "system",
+			username: "system-builder",
+		});
+		const reference = await createReference(db, {
+			name: "Reference",
+			description: "",
+			organism: "virus",
+			userId: serviceId,
+		});
+		const indexId = await seedIndex(db, {
+			referenceId: reference.id,
+			userId: systemId,
+			version: 0,
+		});
+		await seedChange(db, {
+			referenceId: reference.id,
+			userId: systemId,
+			otuId: await seedOtu(db, reference.id),
+			indexId,
+		});
+
+		const result = await getReference(db, reference.id);
+
+		const system = {
+			id: systemId,
+			username: "system-builder",
+			kind: "system",
+		};
+
+		expect(result.user).toEqual({
+			id: serviceId,
+			username: "service-owner",
+			kind: "service",
+		});
+		expect(result.latestBuild?.user).toEqual(system);
+		expect(result.contributors).toEqual([{ ...system, count: 1 }]);
 	});
 });
 

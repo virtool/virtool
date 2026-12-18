@@ -84,14 +84,14 @@ describe("<Dashboard />", () => {
 		mockFindRecentlyViewedSamples([
 			createFakeSampleMinimal({
 				name: "Foo sample",
-				user: { username: "sample-owner", id: 1 },
+				user: { username: "sample-owner", id: 1, kind: "human" },
 			}),
 		]);
 		mockFindRecentlyViewedAnalyses([
 			createFakeAnalysisMinimal({
 				id: 12,
 				sample: { id: sample.id, name: sample.name },
-				user: { username: "analysis-owner", id: 2 },
+				user: { username: "analysis-owner", id: 2, kind: "human" },
 				workflow: "pathoscope",
 			}),
 		]);

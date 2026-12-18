@@ -7,7 +7,7 @@ import {
 } from "@base/View";
 import { useCheckReferenceRight } from "@references/hooks";
 import { useLocation } from "@tanstack/react-router";
-import type { Reference } from "@virtool/contracts";
+import type { Reference, UserNested } from "@virtool/contracts";
 import ArchiveReference from "./ArchiveReference";
 import EditReference from "./EditReference";
 
@@ -16,7 +16,8 @@ type ReferenceDetailHeaderProps = {
 	/** The reference details */
 	detail: Reference;
 	name: string;
-	username: string;
+	/** The principal that created the reference */
+	user: UserNested | null;
 };
 
 /**
@@ -27,7 +28,7 @@ export default function ReferenceDetailHeader({
 	createdAt,
 	detail,
 	name,
-	username,
+	user,
 }: ReferenceDetailHeaderProps) {
 	const { pathname: location } = useLocation();
 	const { hasPermission: canModify } = useCheckReferenceRight(
@@ -60,7 +61,7 @@ export default function ReferenceDetailHeader({
 					</ViewHeaderIcons>
 				)}
 			</ViewHeaderTitle>
-			<ViewHeaderAttribution time={createdAt} user={username} />
+			<ViewHeaderAttribution time={createdAt} user={user} />
 		</ViewHeader>
 	);
 }

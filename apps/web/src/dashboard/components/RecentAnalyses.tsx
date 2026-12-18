@@ -154,7 +154,7 @@ function AnalysesTable({ analyses, remaining }: AnalysesTableProps) {
 							{analysis.sample.name}
 						</Link>
 					</DashboardTableCell>
-					<DashboardTableUserCell username={analysis.user.username} />
+					<DashboardTableUserCell user={analysis.user} />
 					<DashboardTableCreatedCell time={analysis.createdAt} />
 				</DashboardTableRow>
 			))}

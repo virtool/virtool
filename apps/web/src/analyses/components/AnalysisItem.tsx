@@ -131,7 +131,7 @@ export default function AnalysisItem({ analysis }: AnalysisItemProps) {
 				))}
 			</td>
 			<td>
-				<UserLabel username={user.username} />
+				<UserLabel user={user} />
 			</td>
 			<td className="whitespace-nowrap">
 				<Time time={createdAt} />

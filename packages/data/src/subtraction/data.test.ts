@@ -182,6 +182,51 @@ describe("findSubtractions", () => {
 		expect(result.items.map((item) => item.name)).toEqual(["Ready"]);
 	});
 
+	it("gives the kind of the owner and of the job's starter", async () => {
+		const systemId = await seedUser(db, {
+			kind: "system",
+			username: "system-owner",
+		});
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "service-starter",
+		});
+		const jobId = takeFirstOrThrow(
+			await db
+				.insert(jobs)
+				.values({
+					created_at: new Date(),
+					state: "running",
+					steps: [],
+					user_id: serviceId,
+					workflow: "create_subtraction",
+				})
+				.returning({ id: jobs.id }),
+		).id;
+
+		await seedSubtraction({ job_id: jobId, user_id: systemId });
+
+		const [item] = (
+			await findSubtractions(db, {
+				page: 1,
+				perPage: 25,
+				term: "",
+				ready: false,
+			})
+		).items;
+
+		expect(item?.user).toEqual({
+			id: systemId,
+			username: "system-owner",
+			kind: "system",
+		});
+		expect(item?.job?.user).toEqual({
+			id: serviceId,
+			username: "service-starter",
+			kind: "service",
+		});
+	});
+
 	it("attaches the owning user and create job", async () => {
 		const jobId = takeFirstOrThrow(
 			await db
@@ -214,7 +259,7 @@ describe("findSubtractions", () => {
 		});
 
 		const [item] = result.items;
-		expect(item?.user).toEqual({ id: userId, username: "bob" });
+		expect(item?.user).toEqual({ id: userId, username: "bob", kind: "human" });
 		expect(item?.job).toMatchObject({
 			id: jobId,
 			progress: 50,

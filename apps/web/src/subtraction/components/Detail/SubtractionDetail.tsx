@@ -72,10 +72,7 @@ export default function SubtractionDetail() {
 							)}
 						</ViewHeaderTitle>
 						{data.user ? (
-							<SubtractionAttribution
-								username={data.user.username}
-								time={data.createdAt}
-							/>
+							<SubtractionAttribution user={data.user} time={data.createdAt} />
 						) : null}
 					</ViewHeader>
 					<Alert color="red" icon={TriangleAlert} level>
@@ -119,10 +116,7 @@ export default function SubtractionDetail() {
 					)}
 				</ViewHeaderTitle>
 				{data.user ? (
-					<SubtractionAttribution
-						username={data.user.username}
-						time={data.createdAt}
-					/>
+					<SubtractionAttribution user={data.user} time={data.createdAt} />
 				) : null}
 			</ViewHeader>
 			<BoxGroup>

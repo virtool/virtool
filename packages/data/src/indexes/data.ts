@@ -13,6 +13,7 @@ import type {
 	IndexMinimal,
 	IndexOtu,
 	IndexSearchResult,
+	UserKind,
 } from "@virtool/contracts";
 import type { Logger } from "@virtool/logger";
 import {
@@ -123,6 +124,7 @@ function selectIndexes(db: DbOrTx) {
 			referenceName: legacyReferences.name,
 			userId: users.id,
 			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 		})
 		.from(indexes)
 		.innerJoin(legacyReferences, eq(indexes.reference_id, legacyReferences.id))
@@ -139,6 +141,7 @@ type IndexJoinRow = {
 	referenceName: string;
 	userId: number;
 	username: string;
+	userKind: UserKind;
 };
 
 /** The change and modified-OTU counts for one build. */
@@ -155,7 +158,7 @@ function mapMinimal(row: IndexJoinRow, counts: IndexCounts): IndexMinimal {
 		modifiedOtuCount: counts.modifiedOtuCount,
 		ready: row.ready,
 		reference: { id: row.referenceId, name: row.referenceName },
-		user: { id: row.userId, username: row.username },
+		user: { id: row.userId, username: row.username, kind: row.userKind },
 	};
 }
 
@@ -350,6 +353,7 @@ async function getContributors(
 		.select({
 			id: users.id,
 			username: selectSetUpUsername(users.username),
+			kind: users.kind,
 			count: count(),
 		})
 		.from(users)

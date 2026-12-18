@@ -1,9 +1,10 @@
 import Attribution, { AttributionWithName } from "@base/Attribution";
+import type { UserNested } from "@virtool/contracts";
 import type { ReactElement } from "react";
 
 type SubtractionAttributionProps = {
-	/* The user username */
-	username: string;
+	/* The principal that created the subtraction */
+	user: UserNested | null;
 	/* The time of the subtraction */
 	time?: Date | null;
 };
@@ -12,14 +13,14 @@ type SubtractionAttributionProps = {
  * Formatted attribution showing creating user's username and time of creation
  */
 export function SubtractionAttribution({
-	username,
+	user,
 	time,
 }: SubtractionAttributionProps): ReactElement {
-	if (username) {
+	if (user) {
 		if (time) {
-			return <Attribution user={username} time={time} />;
+			return <Attribution user={user} time={time} />;
 		}
-		return <AttributionWithName user={username} />;
+		return <AttributionWithName user={user} />;
 	}
 	return (
 		<div className="top-1/2 min-h-5 text-xs italic text-gray-500">

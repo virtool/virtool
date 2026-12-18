@@ -15,6 +15,7 @@ import type {
 	SampleWorkflows,
 	SortDirection,
 	SubtractionNested,
+	UserKind,
 	UserNested,
 	WorkflowState,
 } from "@virtool/contracts";
@@ -387,6 +388,7 @@ async function getReads(
 			uploadUser: {
 				id: users.id,
 				username: selectSetUpUsername(users.username),
+				kind: users.kind,
 			},
 		})
 		.from(sampleReads)
@@ -458,16 +460,21 @@ function mapMinimal(
 }
 
 // The sample's owner, resolved from the joined `users` row. `user_id` is nullable
-// in the schema; an ownerless sample maps to the sentinel owner.
+// in the schema; an ownerless sample maps to a sentinel owner of the `unknown`
+// kind.
 function resolveOwner(
 	userId: number | null,
-	username: string | null,
+	owner: { username: string | null; kind: UserKind | null },
 ): UserNested {
 	if (userId == null) {
-		return { id: 0, username: "" };
+		return { id: 0, username: "", kind: "unknown" };
 	}
 
-	return { id: userId, username: username ?? "" };
+	return {
+		id: userId,
+		username: owner.username ?? "",
+		kind: owner.kind ?? "unknown",
+	};
 }
 
 /** Resolve a user id to the identity used for per-sample authorization. */
@@ -719,7 +726,11 @@ export async function findSamples(
 		// The owner joins onto the sample row; the collection relationships fan
 		// out below, batched by the page's sample ids.
 		db
-			.select({ sample: legacySamples, ownerUsername: users.username })
+			.select({
+				sample: legacySamples,
+				ownerUsername: users.username,
+				ownerKind: users.kind,
+			})
 			.from(legacySamples)
 			.leftJoin(users, eq(users.id, legacySamples.user_id))
 			.where(where)
@@ -752,7 +763,7 @@ export async function findSamples(
 		page: options.page,
 		perPage: options.perPage,
 		pageCount: getPageCount(foundCount, options.perPage),
-		items: rows.map(({ sample, ownerUsername }) =>
+		items: rows.map(({ sample, ownerUsername, ownerKind }) =>
 			mapMinimal(
 				sample,
 				labelsBySample.get(sample.id) ?? [],
@@ -760,7 +771,10 @@ export async function findSamples(
 				sample.job_id != null
 					? (jobsById.get(sample.job_id) ?? undefined)
 					: undefined,
-				resolveOwner(sample.user_id, ownerUsername),
+				resolveOwner(sample.user_id, {
+					username: ownerUsername,
+					kind: ownerKind,
+				}),
 			),
 		),
 	};
@@ -810,7 +824,11 @@ export async function findRecentlyViewedSamples(
 			.innerJoin(legacySamples, eq(legacySamples.id, sampleViews.sample_id))
 			.where(scope),
 		db
-			.select({ sample: legacySamples, ownerUsername: users.username })
+			.select({
+				sample: legacySamples,
+				ownerUsername: users.username,
+				ownerKind: users.kind,
+			})
 			.from(sampleViews)
 			.innerJoin(legacySamples, eq(legacySamples.id, sampleViews.sample_id))
 			.leftJoin(users, eq(users.id, legacySamples.user_id))
@@ -842,7 +860,7 @@ export async function findRecentlyViewedSamples(
 		page: 1,
 		perPage,
 		pageCount: getPageCount(totalCount, perPage),
-		items: rows.map(({ sample, ownerUsername }) =>
+		items: rows.map(({ sample, ownerUsername, ownerKind }) =>
 			mapMinimal(
 				sample,
 				labelsBySample.get(sample.id) ?? [],
@@ -850,7 +868,10 @@ export async function findRecentlyViewedSamples(
 				sample.job_id != null
 					? (jobsById.get(sample.job_id) ?? undefined)
 					: undefined,
-				resolveOwner(sample.user_id, ownerUsername),
+				resolveOwner(sample.user_id, {
+					username: ownerUsername,
+					kind: ownerKind,
+				}),
 			),
 		),
 	};
@@ -886,6 +907,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		.select({
 			sample: legacySamples,
 			ownerUsername: users.username,
+			ownerKind: users.kind,
 			group: { id: groups.id, name: groups.name, legacyId: groups.legacyId },
 		})
 		.from(legacySamples)
@@ -898,7 +920,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		throw new SampleNotFoundError();
 	}
 
-	const { sample, ownerUsername, group: groupRow } = row;
+	const { sample, ownerUsername, ownerKind, group: groupRow } = row;
 
 	if (sample.user_id == null) {
 		throw new SampleOwnerlessError();
@@ -923,7 +945,10 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		sample.job_id != null
 			? (jobsById.get(sample.job_id) ?? undefined)
 			: undefined,
-		resolveOwner(sample.user_id, ownerUsername),
+		resolveOwner(sample.user_id, {
+			username: ownerUsername,
+			kind: ownerKind,
+		}),
 	);
 
 	return {

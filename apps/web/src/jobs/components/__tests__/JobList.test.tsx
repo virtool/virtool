@@ -93,8 +93,8 @@ describe("<JobsList />", () => {
 	it("should filter by the selected users", async () => {
 		const findJobs = mockFindJobs([]);
 		mockListUsers([
-			{ id: 3, username: "alice" },
-			{ id: 7, username: "bob" },
+			{ id: 3, username: "alice", kind: "human" },
+			{ id: 7, username: "bob", kind: "human" },
 		]);
 
 		await renderRoute("/jobs");

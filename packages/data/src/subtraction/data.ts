@@ -124,6 +124,7 @@ function selectSubtractionsWithResources(db: DbOrTx) {
 			uploadName: uploads.name,
 			userId: users.id,
 			username: users.username,
+			userKind: users.kind,
 			jobId: jobs.id,
 			jobCreatedAt: jobs.created_at,
 			jobState: jobs.state,
@@ -131,6 +132,7 @@ function selectSubtractionsWithResources(db: DbOrTx) {
 			jobWorkflow: jobs.workflow,
 			jobUserId: jobUser.id,
 			jobUsername: jobUser.username,
+			jobUserKind: jobUser.kind,
 		})
 		.from(subtractions)
 		.leftJoin(uploads, eq(subtractions.upload_id, uploads.id))
@@ -160,7 +162,11 @@ function toMinimal(row: SubtractionResourceRow): SubtractionMinimal {
 					user:
 						row.jobUserId == null
 							? null
-							: { id: row.jobUserId, username: row.jobUsername ?? "" },
+							: {
+									id: row.jobUserId,
+									username: row.jobUsername ?? "",
+									kind: row.jobUserKind ?? "unknown",
+								},
 					// `jobs.workflow` carries no constraint, so it arrives as free
 					// text; only the union members are ever written there.
 					workflow: (row.jobWorkflow ?? "create_subtraction") as JobWorkflow,
@@ -179,7 +185,11 @@ function toMinimal(row: SubtractionResourceRow): SubtractionMinimal {
 		user:
 			row.userId == null
 				? null
-				: { id: row.userId, username: row.username ?? "" },
+				: {
+						id: row.userId,
+						username: row.username ?? "",
+						kind: row.userKind ?? "unknown",
+					},
 	};
 }
 

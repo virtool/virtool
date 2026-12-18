@@ -1,3 +1,4 @@
+import type { UserKind } from "@virtool/contracts";
 import { MemoryStorage } from "@virtool/storage";
 import { eq } from "drizzle-orm";
 import {
@@ -319,6 +320,34 @@ describe("findSamples", () => {
 		const result = await findSamples(db, options, adminActor);
 
 		expect(result.items).toHaveLength(2);
+	});
+
+	it.each<UserKind>(["human", "service", "system", "unknown"])(
+		"gives a %s owner its kind",
+		async (kind) => {
+			const userId = await seedUser(db, { kind, username: `${kind}-owner` });
+			await seedSample({ user_id: userId });
+
+			const result = await findSamples(db, options, adminActor);
+
+			expect(result.items[0]?.user).toEqual({
+				id: userId,
+				username: `${kind}-owner`,
+				kind,
+			});
+		},
+	);
+
+	it("gives an ownerless sample the unknown kind", async () => {
+		await seedSample({ user_id: null });
+
+		const result = await findSamples(db, options, adminActor);
+
+		expect(result.items[0]?.user).toEqual({
+			id: 0,
+			username: "",
+			kind: "unknown",
+		});
 	});
 
 	it("leaves samples the caller cannot read out of both counts", async () => {
@@ -712,6 +741,19 @@ describe("getSample", () => {
 		await expect(getSample(db, 123456)).rejects.toBeInstanceOf(
 			SampleNotFoundError,
 		);
+	});
+
+	it("gives the owner's kind", async () => {
+		const userId = await seedUser(db, { kind: "service", username: "service" });
+		const sampleId = await seedSample({ user_id: userId });
+
+		const sample = await getSample(db, sampleId);
+
+		expect(sample.user).toEqual({
+			id: userId,
+			username: "service",
+			kind: "service",
+		});
 	});
 
 	it("throws when the sample has no owner", async () => {

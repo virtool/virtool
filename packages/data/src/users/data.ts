@@ -380,6 +380,7 @@ export async function listUsers(db: Db): Promise<UserNested[]> {
 		.select({
 			id: usersTable.id,
 			username: selectSetUpUsername(usersTable.username),
+			kind: usersTable.kind,
 		})
 		.from(usersTable)
 		.where(

@@ -1,9 +1,9 @@
 import {
-	Job,
 	JobClaimed,
 	JobStepStarted,
 	WorkflowAnalysis,
 	WorkflowIndex,
+	WorkflowJob,
 	WorkflowSample,
 	WorkflowSettings,
 	WorkflowSubtraction,
@@ -446,7 +446,7 @@ describe("failure injection", () => {
 			method: "GET",
 			path: `/jobs/${state.job.id}`,
 			retries: 1,
-			schema: Job,
+			schema: WorkflowJob,
 		});
 
 		expect(job.id).toBe(state.job.id);
