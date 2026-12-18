@@ -1,3 +1,12 @@
+## 42.73.3 (2026-12-18)
+
+### Fixes
+
+#### Remove old state fields from the upload API ([#4323](https://github.com/virtool/virtool/pull/4323))
+
+The upload API no longer returns `reserved`, `removed`, and `removedAt` when you
+finish an upload. If a script reads these fields, remove them from it.
+
 ## 42.73.2 (2026-12-18)
 
 ### Fixes

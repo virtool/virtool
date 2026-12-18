@@ -1,3 +1,9 @@
+## 42.62.13 (2026-12-18)
+
+### Maintenance
+
+- Correct the description of the order of sample uploads ([#4323](https://github.com/virtool/virtool/pull/4323))
+
 ## 42.62.12 (2026-12-18)
 
 ### Maintenance
