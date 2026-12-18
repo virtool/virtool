@@ -1,6 +1,6 @@
 {
 	"name": "@virtool/web",
-	"version": "42.72.0",
+	"version": "42.73.0",
 	"private": true,
 	"type": "module",
 	"scripts": {
