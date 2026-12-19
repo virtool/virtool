@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM app AS build
 FROM workflow-tools AS tools
-FROM node:24-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205 AS pathoscope
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS pathoscope
 WORKDIR /workflow
 ENV NODE_ENV="production"
 # bowtie2 is a Perl script and needs full `perl`: the slim base ships only
