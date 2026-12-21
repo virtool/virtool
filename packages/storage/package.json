@@ -22,7 +22,7 @@
 	},
 	"devDependencies": {
 		"@virtool/tsconfig": "workspace:*",
-		"testcontainers": "^12.2.2",
+		"testcontainers": "^12.2.3",
 		"vitest": "^5.1.2"
 	}
 }
