@@ -7,8 +7,8 @@ import {
 	type BrowserPrincipal,
 	type BrowserSessionPrincipal,
 	FORBIDDEN_ERROR_NAME,
+	isBrowserPrincipal,
 	isMfaEnrollmentPrincipal,
-	isPasswordChangePrincipal,
 	isSetupPrincipal,
 	type MfaEnrollmentPrincipal,
 	type SetupPrincipal,
@@ -16,11 +16,10 @@ import {
 } from "@virtool/contracts";
 import { db } from "../composition";
 import {
-	MfaEnrollmentRequiredError,
-	PasswordChangeRequiredError,
-	resolveRestrictedSetup,
-	SetupRequiredError,
-} from "./restricted";
+	BROWSER_RESTRICTION_RULES,
+	BrowserRestrictionError,
+} from "./browserRestrictions";
+import { resolveRestrictedSetup, SetupRequiredError } from "./restricted";
 import {
 	parseBasicAuthHeader,
 	verifyApiKey,
@@ -60,8 +59,8 @@ export class ForbiddenError extends Error {
 export const requireBrowserPrincipal = createServerOnlyFn(
 	async (): Promise<BrowserPrincipal> => {
 		const principal = await requireBrowserSessionPrincipal();
-		if (isMfaEnrollmentPrincipal(principal)) {
-			throw new MfaEnrollmentRequiredError();
+		if (!isBrowserPrincipal(principal)) {
+			throw new BrowserRestrictionError(principal.kind);
 		}
 		return principal;
 	},
@@ -69,7 +68,8 @@ export const requireBrowserPrincipal = createServerOnlyFn(
 
 /**
  * Resolve the session like `requireBrowserPrincipal`, but also accept a user
- * whom the MFA policy restricts to enrollment.
+ * whom the MFA policy restricts to enrollment. Every other restriction is
+ * refused.
  */
 export const requireBrowserSessionPrincipal = createServerOnlyFn(
 	async (): Promise<BrowserPrincipal | MfaEnrollmentPrincipal> => {
@@ -77,8 +77,11 @@ export const requireBrowserSessionPrincipal = createServerOnlyFn(
 		if (!principal) {
 			throw new UnauthorizedError();
 		}
-		if (isPasswordChangePrincipal(principal)) {
-			throw new PasswordChangeRequiredError();
+		if (
+			!isBrowserPrincipal(principal) &&
+			!isMfaEnrollmentPrincipal(principal)
+		) {
+			throw new BrowserRestrictionError(principal.kind);
 		}
 		return principal;
 	},
@@ -200,27 +203,6 @@ const loadSetupEndpoints = createServerOnlyFn(
 	},
 );
 
-const loadPasswordChangeEndpoints = createServerOnlyFn(
-	async (): Promise<ReadonlyArray<{ url: string }>> => {
-		const { passwordChangeEndpoints } = await import("./setupExceptions");
-		return passwordChangeEndpoints;
-	},
-);
-
-/** Resolves the server functions a user restricted to MFA enrollment may call. */
-export type LoadMfaEnrollmentEndpoints = () => Promise<
-	ReadonlyArray<{ url: string }>
->;
-
-const loadMfaEnrollmentEndpoints = createServerOnlyFn(
-	async (): Promise<ReadonlyArray<{ url: string }>> => {
-		const { mfaEnrollmentEndpoints } = await import(
-			"./mfaEnrollmentExceptions"
-		);
-		return mfaEnrollmentEndpoints;
-	},
-);
-
 /**
  * Build the global server-function middleware that enforces authentication on
  * every server function except those in `./exceptions`. Resolved sessions are
@@ -246,13 +228,10 @@ const loadMfaEnrollmentEndpoints = createServerOnlyFn(
 export function createAuthenticationMiddleware(
 	loadExceptions: LoadAuthenticationExceptions = loadAuthenticationExceptions,
 	loadSetup: LoadSetupEndpoints = loadSetupEndpoints,
-	loadMfaEnrollment: LoadMfaEnrollmentEndpoints = loadMfaEnrollmentEndpoints,
 ) {
 	// Resolved on the first call and cached: the ids never change.
 	let exceptionIds: Set<string> | null = null;
 	let setupIds: Set<string> | null = null;
-	let passwordChangeIds: Set<string> | null = null;
-	let mfaEnrollmentIds: Set<string> | null = null;
 
 	return createMiddleware({ type: "function" }).server(
 		async ({ next, serverFnMeta }) => {
@@ -263,23 +242,10 @@ export function createAuthenticationMiddleware(
 			setupIds ??= new Set(
 				(await loadSetup()).map(({ fn }) => serverFnIdFromUrl(fn.url)),
 			);
-			passwordChangeIds ??= new Set(
-				(await loadPasswordChangeEndpoints()).map((fn) =>
-					serverFnIdFromUrl(fn.url),
-				),
-			);
-			mfaEnrollmentIds ??= new Set(
-				(await loadMfaEnrollment()).map((fn) => serverFnIdFromUrl(fn.url)),
-			);
 
 			const context: AuthContext = exceptionIds.has(serverFnMeta.id)
 				? { principal: null }
-				: await resolvePrincipal(
-						setupIds,
-						passwordChangeIds,
-						mfaEnrollmentIds,
-						serverFnMeta.id,
-					);
+				: await resolvePrincipal(setupIds, serverFnMeta.id);
 
 			return next({ context });
 		},
@@ -303,29 +269,17 @@ export function createAuthenticationMiddleware(
  * tokens, sessions or what the holder may do.
  */
 const resolvePrincipal = createServerOnlyFn(
-	async (
-		setupIds: Set<string>,
-		passwordChangeIds: Set<string>,
-		mfaEnrollmentIds: Set<string>,
-		serverFnId: string,
-	): Promise<AuthContext> => {
+	async (setupIds: Set<string>, serverFnId: string): Promise<AuthContext> => {
 		const browser = await resolveBrowserOrNull();
 
 		if (browser) {
 			attributePrincipal(browser);
-			if (
-				isPasswordChangePrincipal(browser) &&
-				!passwordChangeIds.has(serverFnId)
-			) {
-				throw new PasswordChangeRequiredError();
-			}
-			// Enrollment runs through Better Auth's own endpoints. The only server
-			// functions it needs are the ones that confirm the user's identity.
-			if (
-				isMfaEnrollmentPrincipal(browser) &&
-				!mfaEnrollmentIds.has(serverFnId)
-			) {
-				throw new MfaEnrollmentRequiredError();
+			if (!isBrowserPrincipal(browser)) {
+				const { loadServerFns } = BROWSER_RESTRICTION_RULES[browser.kind];
+				const permitted = await loadServerFns();
+				if (!permitted.some((fn) => serverFnIdFromUrl(fn.url) === serverFnId)) {
+					throw new BrowserRestrictionError(browser.kind);
+				}
 			}
 			return { principal: browser };
 		}

@@ -9,6 +9,10 @@ import { APIError } from "better-auth/api";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "../composition";
 import { ClientError } from "../errors";
+import {
+	BrowserRestrictionError,
+	getBrowserRestrictionByCode,
+} from "./browserRestrictions";
 import { getSessionFreshRemainingMs } from "./freshness";
 import { attributePrincipal, UnauthorizedError } from "./middleware";
 import { authenticatedOrEnrolling } from "./policy";
@@ -16,10 +20,6 @@ import {
 	RECENT_AUTHENTICATION_PATH,
 	recentAuthenticationChallengeSchema,
 } from "./recentAuthenticationChallenge";
-import {
-	MfaEnrollmentRequiredError,
-	PasswordChangeRequiredError,
-} from "./restricted";
 
 // Each message names only the method that the user chose, so it tells them
 // nothing that the choice did not.
@@ -45,11 +45,10 @@ async function checkChallengeResponse(response: Response): Promise<void> {
 	if (response.status === 401 && code === "UNAUTHORIZED") {
 		throw new UnauthorizedError();
 	}
-	if (response.status === 403 && code === "MFA_ENROLLMENT_REQUIRED") {
-		throw new MfaEnrollmentRequiredError();
-	}
-	if (response.status === 403 && code === "PASSWORD_CHANGE_REQUIRED") {
-		throw new PasswordChangeRequiredError();
+	const restriction =
+		response.status === 403 ? getBrowserRestrictionByCode(code) : null;
+	if (restriction) {
+		throw new BrowserRestrictionError(restriction);
 	}
 	throw new ClientError(
 		(code && CHALLENGE_MESSAGES.get(code)) ??
