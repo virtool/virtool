@@ -29,6 +29,21 @@ export type MfaEnrollmentPrincipal = {
 	createdAt: Date;
 };
 
+/**
+ * A signed-in human restricted to replacing a password that breaks the
+ * password policy.
+ */
+export type PasswordChangePrincipal = {
+	kind: "password_change";
+	userId: number;
+	/** Username, for attribution only; never an authorization input. */
+	username: string;
+	/** Stable session-row identifier; never the bearer token. */
+	sessionId: number;
+	/** Immutable time at which this browser session was created. */
+	createdAt: Date;
+};
+
 /** A machine caller authenticated by a Virtool API key. */
 export type ApiKeyPrincipal = {
 	kind: "api_key";
@@ -49,11 +64,12 @@ export type SetupPrincipal = RestrictedSetup & {
 export type AuthenticatedPrincipal = BrowserPrincipal | ApiKeyPrincipal;
 
 /** A principal backed by a Better Auth browser session. */
-export type BrowserSessionPrincipal = BrowserPrincipal | MfaEnrollmentPrincipal;
+export type BrowserSessionPrincipal =
+	BrowserPrincipal | MfaEnrollmentPrincipal | PasswordChangePrincipal;
 
 /** Any credential resolved by the web authentication boundary. */
 export type AuthenticationPrincipal =
-	AuthenticatedPrincipal | MfaEnrollmentPrincipal | SetupPrincipal;
+	BrowserSessionPrincipal | ApiKeyPrincipal | SetupPrincipal;
 
 /** Whether a principal has ordinary browser-session authority. */
 export function isBrowserPrincipal(
@@ -74,6 +90,13 @@ export function isMfaEnrollmentPrincipal(
 	principal: AuthenticationPrincipal,
 ): principal is MfaEnrollmentPrincipal {
 	return principal.kind === "mfa_enrollment";
+}
+
+/** Whether a principal must replace their password before ordinary access. */
+export function isPasswordChangePrincipal(
+	principal: AuthenticationPrincipal,
+): principal is PasswordChangePrincipal {
+	return principal.kind === "password_change";
 }
 
 /** Whether a principal is restricted to one setup purpose. */

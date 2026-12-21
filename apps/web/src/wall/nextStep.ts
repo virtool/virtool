@@ -46,6 +46,8 @@ export function getAuthNextStepRoute(
 			return { to: "/email-remediation", search: { redirect } };
 		case "mfa_enrollment":
 			return { to: "/mfa-enrollment", search: { redirect } };
+		case "password_change":
+			return { to: "/password-change", search: { redirect } };
 		default: {
 			const unhandled: never = step;
 			throw new Error(`Unhandled auth step: ${JSON.stringify(unhandled)}`);

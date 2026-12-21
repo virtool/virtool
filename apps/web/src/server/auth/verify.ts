@@ -69,6 +69,10 @@ export async function verifyBrowserPrincipal(
 		sessionId,
 		createdAt: row.createdAt,
 	};
+	// The password comes first, because TOTP enrollment asks for it.
+	if (row.passwordChangeRequired) {
+		return { kind: "password_change", ...identity };
+	}
 	if (row.mfaEnrollmentRequired) {
 		return { kind: "mfa_enrollment", ...identity };
 	}

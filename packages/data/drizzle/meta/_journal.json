@@ -456,6 +456,13 @@
       "when": 1797632921588,
       "tag": "0064_retire_sample_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797861193344,
+      "tag": "0065_add_password_change_required",
+      "breakpoints": true
     }
   ]
 }

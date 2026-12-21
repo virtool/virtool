@@ -498,6 +498,38 @@ describe("the mounted handler", () => {
 		expect(await db.select().from(authTwoFactors)).toEqual(factors);
 	});
 
+	it("blocks every endpoint until a required password change", async () => {
+		await seedMigratedUser();
+		const signIn = await auth.handler(
+			post("/sign-in/username", {
+				username: "alice",
+				password: LEGACY_PASSWORD,
+			}),
+		);
+		const cookie = signIn.headers.get("set-cookie")?.split(";", 1)[0] ?? "";
+		await db.update(users).set({ passwordChangeRequired: true });
+
+		const response = await createAuthRequestHandler(
+			db,
+			auth,
+		)(
+			new Request(`${ORIGIN}${AUTH_BASE_PATH}/two-factor/enable`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					cookie,
+					origin: ORIGIN,
+				},
+				body: JSON.stringify({ password: LEGACY_PASSWORD }),
+			}),
+		);
+
+		expect(response.status).toBe(403);
+		expect(await response.json()).toMatchObject({
+			code: "PASSWORD_CHANGE_REQUIRED",
+		});
+	});
+
 	describe("under the required MFA policy", () => {
 		async function signInUnenrolled(): Promise<string> {
 			await seedSettings(db, { mfaPolicy: "required" });

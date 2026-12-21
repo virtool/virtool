@@ -1087,6 +1087,7 @@ export async function revokeUserAccess(
 					emailVerified: false,
 					lastPasswordChange: new Date(),
 					password: hashed,
+					passwordChangeRequired: false,
 					twoFactorEnabled: false,
 				})
 				.where(eq(users.id, userId)),

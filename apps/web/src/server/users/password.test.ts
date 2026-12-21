@@ -1,14 +1,27 @@
+import { FORBIDDEN_ERROR_NAME } from "@virtool/contracts";
 import { hashPassword } from "@virtool/data/auth/password";
 import { seedSession, seedUser } from "@virtool/data/auth/test/fixtures";
 import type { Db } from "@virtool/data/db/pg";
-import { authAccounts, authSessions } from "@virtool/data/db/schema/auth";
+import {
+	authAccounts,
+	authRateLimits,
+	authSessions,
+} from "@virtool/data/db/schema/auth";
 import { users } from "@virtool/data/db/schema/users";
 import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { callServerFn, type SplitServerFnModule } from "../test/serverFn";
 
 const ORIGIN = "http://localhost";
@@ -93,6 +106,7 @@ afterAll(async () => {
 beforeEach(async () => {
 	cookies.clear();
 	vi.clearAllMocks();
+	await db.delete(authRateLimits);
 	await db.delete(users);
 });
 
@@ -162,4 +176,65 @@ it("keeps a TOTP-enrolled user signed in after a password change", async () => {
 	expect(
 		await db.select().from(authSessions).where(eq(authSessions.userId, userId)),
 	).toHaveLength(1);
+});
+
+describe("changeRequiredPasswordFn", () => {
+	async function signInRestrictedUser() {
+		const userId = await signInMigratedUser();
+		await db
+			.update(users)
+			.set({ passwordChangeRequired: true })
+			.where(eq(users.id, userId));
+		// Older than a recent-authentication check allows.
+		await db
+			.update(authSessions)
+			.set({ createdAt: new Date(Date.now() - 60 * 60_000) });
+		return userId;
+	}
+
+	function change(oldPassword: string, password = NEW_PASSWORD) {
+		return callServerFn(handlers, "changeRequiredPasswordFn", {
+			oldPassword,
+			password,
+		});
+	}
+
+	it("replaces the password, lifts the restriction, and keeps the user signed in", async () => {
+		const userId = await signInRestrictedUser();
+
+		await change(OLD_PASSWORD);
+
+		const [user] = await db.select().from(users).where(eq(users.id, userId));
+		expect(user?.passwordChangeRequired).toBe(false);
+		expect(await getSessionUserId()).toBe(userId);
+	});
+
+	it("refuses a new password that breaks the policy", async () => {
+		const userId = await signInRestrictedUser();
+
+		await expect(change(OLD_PASSWORD, "short")).rejects.toThrow(
+			"Password must have at least",
+		);
+
+		const [user] = await db.select().from(users).where(eq(users.id, userId));
+		expect(user?.passwordChangeRequired).toBe(true);
+	});
+
+	it("limits guesses of the current password", async () => {
+		await signInRestrictedUser();
+
+		for (let attempt = 0; attempt < 10; attempt += 1) {
+			await expect(change("wrong")).rejects.toThrow("Invalid credentials");
+		}
+
+		await expect(change(OLD_PASSWORD)).rejects.toMatchObject({ status: 429 });
+	});
+
+	it("refuses a user who has no restriction", async () => {
+		await signInMigratedUser();
+
+		await expect(change(OLD_PASSWORD)).rejects.toMatchObject({
+			name: FORBIDDEN_ERROR_NAME,
+		});
+	});
 });

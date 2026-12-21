@@ -58,8 +58,13 @@ import { PROTECTED_OPERATIONS } from "../auth/freshness";
 import {
 	adminRole,
 	authenticated,
+	passwordChangeOnly,
 	recentlyAuthenticated,
 } from "../auth/policy";
+import {
+	clearProofAttempts,
+	spendProofAttempt,
+} from "../auth/recentAuthenticationBudget";
 import { checkConfiguredPassword } from "../auth/service";
 import { createReplacementSession } from "../auth/sessionActions";
 import { checkReservedUsername, checkUsername } from "../auth/username";
@@ -474,22 +479,53 @@ export const changePasswordFn = createServerFn({ method: "POST" })
 	.handler(async ({ context, data }) => {
 		try {
 			await checkConfiguredPassword(db, data.password);
+			return await replacePassword(context.principal.userId, data);
+		} catch (err) {
+			throw rethrowAsHttp(err);
+		}
+	});
 
-			const account = await changePassword(db, {
-				userId: context.principal.userId,
-				oldPassword: data.oldPassword,
-				password: data.password,
-			});
+/**
+ * Replace a password that breaks the password policy, which lifts the
+ * restriction on the user's session.
+ *
+ * The session can be older than a recent-authentication check allows, so the
+ * current password is the proof of identity here. It spends from the same
+ * budget as that check, or an old session could guess the password forever.
+ */
+export const changeRequiredPasswordFn = createServerFn({ method: "POST" })
+	.middleware([passwordChangeOnly()])
+	.validator(changePasswordSchema)
+	.handler(async ({ context, data }) => {
+		const { userId } = context.principal;
 
-			// Not a fresh sign-in: that would send a TOTP-enrolled user to the
-			// second-factor challenge with no session.
-			await createReplacementSession(context.principal.userId);
+		try {
+			await checkConfiguredPassword(db, data.password);
 
+			if (!(await spendProofAttempt(db, userId))) {
+				throw new ClientError("Too many attempts. Wait and try again.", 429);
+			}
+
+			const account = await replacePassword(userId, data);
+			await clearProofAttempts(db, userId);
 			return account;
 		} catch (err) {
 			throw rethrowAsHttp(err);
 		}
 	});
+
+async function replacePassword(
+	userId: number,
+	{ oldPassword, password }: z.infer<typeof changePasswordSchema>,
+) {
+	const account = await changePassword(db, { userId, oldPassword, password });
+
+	// Not a fresh sign-in: that would send a TOTP-enrolled user to the
+	// second-factor challenge with no session.
+	await createReplacementSession(userId);
+
+	return account;
+}
 
 export const setAdministratorRoleFn = createServerFn({ method: "POST" })
 	.middleware([

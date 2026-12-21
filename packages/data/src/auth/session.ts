@@ -14,6 +14,8 @@ export type ResolvedBrowserSession = {
 	userId: number;
 	username: string;
 	createdAt: Date;
+	/** Whether the user must replace a password that breaks the password policy. */
+	passwordChangeRequired: boolean;
 	/** Whether the live MFA policy restricts this session to MFA enrollment. */
 	mfaEnrollmentRequired: boolean;
 };
@@ -148,6 +150,7 @@ export async function resolveBrowserSessionForUpdate(
 			username: selectSetUpUsername(users.username),
 			createdAt: authSessions.createdAt,
 			mfaEnrollmentRequired,
+			passwordChangeRequired: users.passwordChangeRequired,
 		})
 		.from(authSessions)
 		.innerJoin(users, eq(users.id, authSessions.userId))
@@ -180,6 +183,7 @@ export async function resolveBrowserSession(
 			username: selectSetUpUsername(users.username),
 			createdAt: authSessions.createdAt,
 			mfaEnrollmentRequired,
+			passwordChangeRequired: users.passwordChangeRequired,
 		})
 		.from(authSessions)
 		.innerJoin(users, eq(users.id, authSessions.userId))

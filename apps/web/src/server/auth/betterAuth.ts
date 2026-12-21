@@ -478,7 +478,7 @@ const MFA_ENROLLMENT_ALLOWED_PATHS = new Set([
 
 /**
  * Wrap Better Auth's raw handler with Virtool's endpoint allow-list and its
- * required-MFA restriction.
+ * password-change and required-MFA restrictions.
  *
  * Better Auth answers a failed query with a bare 500, so a server error is
  * checked against the database to let an outage reach the client as a 503.
@@ -516,7 +516,10 @@ export function createAuthRequestHandler(
 			const userId = Number(session.user.id);
 			const [user] = Number.isSafeInteger(userId)
 				? await db
-						.select({ mfaEnrollmentRequired })
+						.select({
+							mfaEnrollmentRequired,
+							passwordChangeRequired: users.passwordChangeRequired,
+						})
 						.from(users)
 						.where(eq(users.id, userId))
 						.limit(1)
@@ -526,6 +529,16 @@ export function createAuthRequestHandler(
 				return Response.json(
 					{ code: "UNAUTHORIZED", message: "Unauthorized" },
 					{ status: 401 },
+				);
+			}
+
+			if (user.passwordChangeRequired) {
+				return Response.json(
+					{
+						code: "PASSWORD_CHANGE_REQUIRED",
+						message: "Password change required",
+					},
+					{ status: 403 },
 				);
 			}
 

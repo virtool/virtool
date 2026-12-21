@@ -1,4 +1,5 @@
 import type { SetupPurpose } from "@virtool/contracts";
+import { changeRequiredPasswordFn } from "../users/functions";
 import {
 	cancelEmailRemediationFn,
 	changeEmailRemediationFn,
@@ -58,4 +59,14 @@ export const setupEndpoints: ReadonlyArray<SetupEndpoint> = [
 		fn: submitEmailRemediationFn,
 		purpose: "email_remediation",
 	},
+];
+
+/**
+ * Every server function reachable by a signed-in user who must replace their
+ * password. Each must declare `passwordChangeOnly()`.
+ *
+ * @public
+ */
+export const passwordChangeEndpoints: ReadonlyArray<{ url: string }> = [
+	changeRequiredPasswordFn,
 ];

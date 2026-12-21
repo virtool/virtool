@@ -12,6 +12,7 @@ import {
 	submitEmailRemediationFn,
 	verifyTwoFactorFn,
 } from "@server/auth/functions";
+import { changeRequiredPasswordFn } from "@server/users/functions";
 import {
 	queryOptions,
 	useMutation,
@@ -104,6 +105,15 @@ export function useVerifyTwoFactorMutation() {
 		meta: { errorToast: false },
 		mutationFn: (data: { code: string; recovery: boolean }) =>
 			verifyTwoFactorFn({ data }),
+	});
+}
+
+/** Replace a password that breaks the password policy. */
+export function useChangeRequiredPassword() {
+	return useMutation({
+		meta: { errorToast: false },
+		mutationFn: (data: { oldPassword: string; password: string }) =>
+			changeRequiredPasswordFn({ data }),
 	});
 }
 

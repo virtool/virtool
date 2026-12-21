@@ -16,7 +16,10 @@ import {
 	RECENT_AUTHENTICATION_PATH,
 	recentAuthenticationChallengeSchema,
 } from "./recentAuthenticationChallenge";
-import { MfaEnrollmentRequiredError } from "./restricted";
+import {
+	MfaEnrollmentRequiredError,
+	PasswordChangeRequiredError,
+} from "./restricted";
 
 // Each message names only the method that the user chose, so it tells them
 // nothing that the choice did not.
@@ -44,6 +47,9 @@ async function checkChallengeResponse(response: Response): Promise<void> {
 	}
 	if (response.status === 403 && code === "MFA_ENROLLMENT_REQUIRED") {
 		throw new MfaEnrollmentRequiredError();
+	}
+	if (response.status === 403 && code === "PASSWORD_CHANGE_REQUIRED") {
+		throw new PasswordChangeRequiredError();
 	}
 	throw new ClientError(
 		(code && CHALLENGE_MESSAGES.get(code)) ??
