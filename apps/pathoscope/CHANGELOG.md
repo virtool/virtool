@@ -1,3 +1,17 @@
+## 42.61.16 (2026-12-21)
+
+### Maintenance
+
+- Correct the description of the order of sample uploads ([#4323](https://github.com/virtool/virtool/pull/4323))
+
+#### Update development dependencies ([#4328](https://github.com/virtool/virtool/pull/4328))
+
+The `virtool` release lists each bump.
+
+#### Update production dependencies ([#4329](https://github.com/virtool/virtool/pull/4329))
+
+The `virtool` release lists each bump.
+
 ## 42.61.15 (2026-12-18)
 
 ### Maintenance
