@@ -12,7 +12,11 @@ import { asc } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { retiredUploadState } from "./bodies/retired-upload-state";
 import { executeDataMigration } from "./run";
-import { sampleUploads, retiredUploads as uploads } from "./test/retiredSchema";
+import {
+	restoreRetiredUploadSchema,
+	sampleUploads,
+	retiredUploads as uploads,
+} from "./test/retiredSchema";
 
 let database: TestDatabase;
 let db: Db;
@@ -21,6 +25,7 @@ let userId: number;
 beforeAll(async () => {
 	database = await createTestDatabase();
 	db = database.db;
+	await restoreRetiredUploadSchema(database.client);
 	userId = await seedUser(db);
 }, 60_000);
 

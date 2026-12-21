@@ -246,8 +246,8 @@ export function createFakeQuality(
  * seeds the objects and hands back the keys to attach here.
  *
  * `uploads` is empty, which is what the jobs API serves for a finished sample:
- * finalize marks the input uploads removed and `getSampleUploads` excludes
- * those.
+ * finalize deletes the input uploads and `getSampleUploads` excludes deleted
+ * ones.
  */
 export function createFakeSample(
 	overrides: Partial<WorkflowSample> = {},

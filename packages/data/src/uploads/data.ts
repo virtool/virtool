@@ -109,7 +109,7 @@ function selectReferenceClaim(db: DbOrTx) {
 		);
 }
 
-/** Thrown when a requested upload does not exist or is already removed. */
+/** Thrown when a requested upload does not exist or is already deleted. */
 export class UploadNotFoundError extends AppError {}
 
 /**
@@ -599,7 +599,7 @@ export async function finalizePendingUpload(
  * Cancel a chunked upload that was reserved but never finalized.
  *
  * Only the owner's own unfinished reservation is cancellable; anything else —
- * another user's row, a finalized upload, an already-removed one — reads as
+ * another user's row, a finalized upload, an already-deleted one — reads as
  * {@link UploadNotFoundError}. The row is marked as deleted first, and
  * {@link purgeDeletedUploads} then removes the object and the row, so a failed
  * object delete is logged rather than thrown. No frame is emitted, since an

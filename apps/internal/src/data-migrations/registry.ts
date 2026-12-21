@@ -1,3 +1,4 @@
+import { droppedUploadState } from "./bodies/dropped-upload-state";
 import { forcedPasswordReset } from "./bodies/forced-password-reset";
 import { legacyIdentities } from "./bodies/legacy-identities";
 import { ownerlessRows } from "./bodies/ownerless-rows";
@@ -31,4 +32,5 @@ export const DATA_MIGRATIONS: DataMigrationRegistry = {
 	[ownerlessRows.key]: ownerlessRows,
 	[sampleReadUploads.key]: sampleReadUploads,
 	[retiredUploadState.key]: retiredUploadState,
+	[droppedUploadState.key]: droppedUploadState,
 };

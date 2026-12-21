@@ -202,6 +202,9 @@ WHERE reserved AND NOT removed AND deleted_at IS NULL
 ORDER BY id;
 ```
 
+This query works only on a database that hasn't reached the migration that drops
+the `sample_uploads` table.
+
 `ownerless_rows@1` makes the `unknown` principal the owner of each sample,
 subtraction, and banner that has no owner. Users then see "Unknown user" as the
 owner. Banners without an owner were hidden before, so an active one shows to
@@ -237,6 +240,17 @@ unfinished sample the pending reads that it doesn't have. It fails with the
 has no read. The subject is `sample-upload:<id>`. Before you deploy it, make sure
 that every server creates pending reads with each sample. Otherwise, an older
 server can create samples that the data migration doesn't see.
+
+`dropped_upload_state@1` checks that no data is lost when the next migration drops
+the `sample_uploads` table and the `reserved`, `removed`, and `removed_at` columns
+of `uploads`. It changes nothing. Before you deploy it, make sure that every
+server runs version 42.74.0 or later. Earlier servers fail when the table and
+columns are gone. Read and remediate the findings by code:
+
+| Code                         | Subject              | Problem                                                                 |
+| ---------------------------- | -------------------- | ----------------------------------------------------------------------- |
+| `removed_upload_not_deleted` | `upload:<id>`        | The upload is marked as removed, but it has no deletion time.           |
+| `unmatched_sample_upload`    | `sample-upload:<id>` | An existing sample names the upload, but none of the sample's reads do. |
 
 ## Metrics
 
