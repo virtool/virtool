@@ -209,7 +209,7 @@ open:
 | `/recover`                                        | Recovery request and recovery-link consumption                        |
 | `/verify-email`                                   | Email verification links                                              |
 | `/email-remediation`, `/email-remediation-verify` | Legacy email remediation                                              |
-| `/mfa-enrollment`                                 | TOTP enrollment under the `required` MFA policy                       |
+| `/mfa-enrollment`                                 | TOTP or passkey enrollment under the `required` MFA policy            |
 | `/password-change`                                | Replacement of a password that breaks the password policy             |
 
 ### Two-factor authentication
@@ -224,15 +224,15 @@ A full administrator with recent authentication sets the MFA policy to `optional
 or `required` on the **Administration › Security** page. Virtool refuses
 `required` until that administrator has confirmed TOTP or added a passkey. The
 policy applies to live sessions immediately: a user with no confirmed TOTP and no
-passkey can reach only `/mfa-enrollment`, which enrolls TOTP only. A user without
-a passkey who turns off TOTP, or a user without TOTP who removes their last
-passkey, goes back to `/mfa-enrollment`. API keys are never challenged or
-restricted.
+passkey can reach only `/mfa-enrollment`, which enrolls TOTP or adds a passkey.
+A passkey there needs recent authentication. A user without a passkey who turns
+off TOTP, or a user without TOTP who removes their last passkey, goes back to
+`/mfa-enrollment`. API keys are never challenged or restricted.
 
 A full administrator with recent authentication can reset the TOTP of a user who
 has lost both the authenticator and the recovery codes, but not their own. The
 reset ends the user's sessions. Under `required`, a user without a passkey must
-then enroll TOTP again.
+then enroll TOTP again or add a passkey.
 
 An administrator with recent authentication can revoke the access of a
 compromised account, but not their own. A target that is an administrator needs

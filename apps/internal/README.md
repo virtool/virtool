@@ -231,6 +231,13 @@ SELECT upload, array_agg(id ORDER BY id) AS read_ids FROM public.sample_reads
 WHERE upload IS NOT NULL GROUP BY upload HAVING count(*) > 1 ORDER BY upload;
 ```
 
+`retired_upload_state@1` gives each removed upload a deletion time, and each
+unfinished sample the pending reads that it doesn't have. It fails with the
+`unmatched_sample_upload` code if a sample upload row of an existing sample still
+has no read. The subject is `sample-upload:<id>`. Before you deploy it, make sure
+that every server creates pending reads with each sample. Otherwise, an older
+server can create samples that the data migration doesn't see.
+
 ## Metrics
 
 `serve` exposes `GET /metrics` on port 9950 and `run` on port 9900. Set

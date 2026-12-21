@@ -1,5 +1,5 @@
 {
-  "id": "0f0a1c9e-3376-4f26-8686-537225ca17c0",
+  "id": "381c712b-a5a5-4f48-b5c0-965b4e877c7f",
   "prevId": "794ad236-f7d7-40f3-b4ca-198482dcada6",
   "version": "7",
   "dialect": "postgresql",
@@ -4202,95 +4202,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.sample_uploads": {
-      "name": "sample_uploads",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "sample_uploads_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "sample": {
-          "name": "sample",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sample_id": {
-          "name": "sample_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "upload_id": {
-          "name": "upload_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "index": {
-          "name": "index",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "sample_uploads_sample_id_fkey": {
-          "name": "sample_uploads_sample_id_fkey",
-          "tableFrom": "sample_uploads",
-          "tableTo": "legacy_samples",
-          "columnsFrom": [
-            "sample_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sample_uploads_upload_id_fkey": {
-          "name": "sample_uploads_upload_id_fkey",
-          "tableFrom": "sample_uploads",
-          "tableTo": "uploads",
-          "columnsFrom": [
-            "upload_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "sample_uploads_upload_id_key": {
-          "name": "sample_uploads_upload_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "upload_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.settings": {
       "name": "settings",
       "schema": "",
@@ -5202,26 +5113,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "removed": {
-          "name": "removed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reserved": {
-          "name": "reserved",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "size": {
           "name": "size",
           "type": "bigint",
@@ -5508,13 +5399,6 @@
           "type": "bytea",
           "primaryKey": false,
           "notNull": false
-        },
-        "password_change_required": {
-          "name": "password_change_required",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "settings": {
           "name": "settings",

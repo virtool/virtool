@@ -130,7 +130,7 @@ describe("recordUploadUsage", () => {
 	});
 
 	it("counts a deleted upload with a key that a read names as pending", async () => {
-		const id = await seedUpload({ removed: true, size: 40 });
+		const id = await seedUpload({ deletedAt: new Date(), size: 40 });
 		await seedRead(id);
 
 		await expect(record()).resolves.toMatchObject({

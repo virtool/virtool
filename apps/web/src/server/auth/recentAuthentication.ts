@@ -11,7 +11,7 @@ import { db } from "../composition";
 import { ClientError } from "../errors";
 import { getSessionFreshRemainingMs } from "./freshness";
 import { attributePrincipal, UnauthorizedError } from "./middleware";
-import { authenticated } from "./policy";
+import { authenticatedOrEnrolling } from "./policy";
 import {
 	RECENT_AUTHENTICATION_PATH,
 	recentAuthenticationChallengeSchema,
@@ -84,7 +84,7 @@ function rethrowReplacementError(err: unknown): never {
 export const getRecentAuthenticationRemainingFn = createServerFn({
 	method: "POST",
 })
-	.middleware([authenticated()])
+	.middleware([authenticatedOrEnrolling()])
 	.handler(async ({ context }) => {
 		const session = await resolveBrowserSession(
 			db,
@@ -101,7 +101,7 @@ export const getRecentAuthenticationRemainingFn = createServerFn({
 export const getRecentAuthenticationMethodsFn = createServerFn({
 	method: "POST",
 })
-	.middleware([authenticated()])
+	.middleware([authenticatedOrEnrolling()])
 	.handler(async ({ context }) => {
 		const [passwordAccount, totp, passkey] = await Promise.all([
 			db
@@ -130,7 +130,7 @@ export const getRecentAuthenticationMethodsFn = createServerFn({
 export const challengeRecentAuthenticationFn = createServerFn({
 	method: "POST",
 })
-	.middleware([authenticated()])
+	.middleware([authenticatedOrEnrolling()])
 	.validator(recentAuthenticationChallengeSchema)
 	.handler(async ({ context, data }) => {
 		const [{ auth, handleAuthRequest }, request] = await Promise.all([
@@ -165,9 +165,7 @@ export const challengeRecentAuthenticationFn = createServerFn({
 			}
 
 			attributePrincipal({
-				kind: "browser",
-				userId: context.principal.userId,
-				username: context.principal.username,
+				...context.principal,
 				sessionId,
 				createdAt: replacement.createdAt,
 			});

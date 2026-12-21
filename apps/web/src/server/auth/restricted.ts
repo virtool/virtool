@@ -35,12 +35,12 @@ export class SetupRequiredError extends Error {
 }
 
 /**
- * Thrown while the `required` MFA policy restricts a signed-in user to TOTP
- * enrollment.
+ * Thrown while the `required` MFA policy restricts a signed-in user to
+ * enrolling TOTP or a passkey.
  */
 export class MfaEnrollmentRequiredError extends Error {
 	constructor() {
-		super("TOTP enrollment required");
+		super("MFA enrollment required");
 		this.name = MFA_ENROLLMENT_REQUIRED_ERROR_NAME;
 	}
 }

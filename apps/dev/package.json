@@ -11,12 +11,12 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@hono/node-server": "^2.1.11",
+		"@hono/node-server": "^2.1.13",
 		"@tanstack/react-router": "^1.171.0",
 		"@virtool/contracts": "workspace:*",
 		"@virtool/logger": "workspace:*",
-		"hono": "^5.0.2",
-		"lucide-react": "^1.91.0",
+		"hono": "^5.0.3",
+		"lucide-react": "^1.94.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1"
 	},
@@ -24,16 +24,16 @@
 		"@tailwindcss/vite": "^4.3.5",
 		"@testing-library/react": "^16.3.3",
 		"@testing-library/user-event": "^14.6.15",
-		"@types/react": "^19.3.3",
+		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
 		"@virtool/tsconfig": "workspace:*",
 		"@vitejs/plugin-react": "^6.3.1",
 		"@vitest/browser-playwright": "^5.1.2",
-		"playwright": "^1.66.0",
+		"playwright": "^1.66.1",
 		"tailwindcss": "^4.3.5",
-		"tsdown": "^0.23.10",
+		"tsdown": "^0.23.11",
 		"tsx": "^4.23.16",
-		"vite": "^8.4.2",
+		"vite": "^8.4.4",
 		"vitest": "^5.1.2"
 	}
 }

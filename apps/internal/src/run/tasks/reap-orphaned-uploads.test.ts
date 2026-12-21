@@ -1,6 +1,6 @@
 import { seedUser } from "@virtool/data/auth/test/fixtures";
 import type { Db } from "@virtool/data/db/pg";
-import { sampleReads, sampleUploads } from "@virtool/data/db/schema/samples";
+import { sampleReads } from "@virtool/data/db/schema/samples";
 import { settings } from "@virtool/data/db/schema/settings";
 import { tasks } from "@virtool/data/db/schema/tasks";
 import { uploads } from "@virtool/data/db/schema/uploads";
@@ -48,7 +48,6 @@ afterAll(async () => {
 beforeEach(async () => {
 	await db.delete(uploadUsageSnapshots);
 	await db.delete(sampleReads);
-	await db.delete(sampleUploads);
 	await db.delete(uploads);
 	await db.delete(users);
 	await db.delete(tasks);
@@ -178,7 +177,7 @@ describe("reapOrphanedUploadsTask", () => {
 
 		await run();
 
-		expect(await findUpload(young.id)).toMatchObject({ removed: false });
+		expect(await findUpload(young.id)).toMatchObject({ deletedAt: null });
 	});
 
 	it("applies the configured age to unfinished uploads", async () => {
@@ -190,7 +189,7 @@ describe("reapOrphanedUploadsTask", () => {
 		await run();
 
 		expect(await findUpload(old.id)).toBeUndefined();
-		expect(await findUpload(young.id)).toMatchObject({ removed: false });
+		expect(await findUpload(young.id)).toMatchObject({ deletedAt: null });
 	});
 
 	it("records the upload usage after the sweep", async () => {
@@ -279,7 +278,9 @@ describe("reapOrphanedUploadsTask", () => {
 			});
 		}
 
-		expect(await findUpload(unfinished.id)).toMatchObject({ removed: true });
+		expect(await findUpload(unfinished.id)).toMatchObject({
+			deletedAt: expect.any(Date),
+		});
 
 		await run();
 
@@ -315,7 +316,7 @@ describe("reapOrphanedUploadsTask", () => {
 		expect(outcome).toEqual({ status: "aborted" });
 
 		expect(await findUpload(first.id)).toBeUndefined();
-		expect(await findUpload(second.id)).toMatchObject({ removed: false });
+		expect(await findUpload(second.id)).toMatchObject({ deletedAt: null });
 		await expect(storage.size(second.key)).resolves.toBeGreaterThan(0);
 	});
 });

@@ -5,11 +5,12 @@ import {
 	type AuthenticatedPrincipal,
 	type AuthenticationPrincipal,
 	type BrowserPrincipal,
+	type BrowserSessionPrincipal,
 	FORBIDDEN_ERROR_NAME,
 	isMfaEnrollmentPrincipal,
 	isPasswordChangePrincipal,
 	isSetupPrincipal,
-	type PasswordChangePrincipal,
+	type MfaEnrollmentPrincipal,
 	type SetupPrincipal,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
@@ -58,15 +59,26 @@ export class ForbiddenError extends Error {
 // @tanstack/react-start/server in the client graph via start.ts.
 export const requireBrowserPrincipal = createServerOnlyFn(
 	async (): Promise<BrowserPrincipal> => {
+		const principal = await requireBrowserSessionPrincipal();
+		if (isMfaEnrollmentPrincipal(principal)) {
+			throw new MfaEnrollmentRequiredError();
+		}
+		return principal;
+	},
+);
+
+/**
+ * Resolve the session like `requireBrowserPrincipal`, but also accept a user
+ * whom the MFA policy restricts to enrollment.
+ */
+export const requireBrowserSessionPrincipal = createServerOnlyFn(
+	async (): Promise<BrowserPrincipal | MfaEnrollmentPrincipal> => {
 		const principal = await verifyBrowserPrincipal(db, getRequest());
 		if (!principal) {
 			throw new UnauthorizedError();
 		}
 		if (isPasswordChangePrincipal(principal)) {
 			throw new PasswordChangeRequiredError();
-		}
-		if (isMfaEnrollmentPrincipal(principal)) {
-			throw new MfaEnrollmentRequiredError();
 		}
 		return principal;
 	},
@@ -171,7 +183,7 @@ const loadAuthenticationExceptions = createServerOnlyFn(
  * without having to know which branch produced the context.
  */
 export type AuthContext = {
-	principal: BrowserPrincipal | PasswordChangePrincipal | SetupPrincipal | null;
+	principal: BrowserSessionPrincipal | SetupPrincipal | null;
 };
 
 /** Resolves the server functions a restricted setup principal may call. */
@@ -192,6 +204,20 @@ const loadPasswordChangeEndpoints = createServerOnlyFn(
 	async (): Promise<ReadonlyArray<{ url: string }>> => {
 		const { passwordChangeEndpoints } = await import("./setupExceptions");
 		return passwordChangeEndpoints;
+	},
+);
+
+/** Resolves the server functions a user restricted to MFA enrollment may call. */
+export type LoadMfaEnrollmentEndpoints = () => Promise<
+	ReadonlyArray<{ url: string }>
+>;
+
+const loadMfaEnrollmentEndpoints = createServerOnlyFn(
+	async (): Promise<ReadonlyArray<{ url: string }>> => {
+		const { mfaEnrollmentEndpoints } = await import(
+			"./mfaEnrollmentExceptions"
+		);
+		return mfaEnrollmentEndpoints;
 	},
 );
 
@@ -220,11 +246,13 @@ const loadPasswordChangeEndpoints = createServerOnlyFn(
 export function createAuthenticationMiddleware(
 	loadExceptions: LoadAuthenticationExceptions = loadAuthenticationExceptions,
 	loadSetup: LoadSetupEndpoints = loadSetupEndpoints,
+	loadMfaEnrollment: LoadMfaEnrollmentEndpoints = loadMfaEnrollmentEndpoints,
 ) {
 	// Resolved on the first call and cached: the ids never change.
 	let exceptionIds: Set<string> | null = null;
 	let setupIds: Set<string> | null = null;
 	let passwordChangeIds: Set<string> | null = null;
+	let mfaEnrollmentIds: Set<string> | null = null;
 
 	return createMiddleware({ type: "function" }).server(
 		async ({ next, serverFnMeta }) => {
@@ -240,10 +268,18 @@ export function createAuthenticationMiddleware(
 					serverFnIdFromUrl(fn.url),
 				),
 			);
+			mfaEnrollmentIds ??= new Set(
+				(await loadMfaEnrollment()).map((fn) => serverFnIdFromUrl(fn.url)),
+			);
 
 			const context: AuthContext = exceptionIds.has(serverFnMeta.id)
 				? { principal: null }
-				: await resolvePrincipal(setupIds, passwordChangeIds, serverFnMeta.id);
+				: await resolvePrincipal(
+						setupIds,
+						passwordChangeIds,
+						mfaEnrollmentIds,
+						serverFnMeta.id,
+					);
 
 			return next({ context });
 		},
@@ -270,21 +306,25 @@ const resolvePrincipal = createServerOnlyFn(
 	async (
 		setupIds: Set<string>,
 		passwordChangeIds: Set<string>,
+		mfaEnrollmentIds: Set<string>,
 		serverFnId: string,
 	): Promise<AuthContext> => {
 		const browser = await resolveBrowserOrNull();
 
 		if (browser) {
 			attributePrincipal(browser);
-			if (isPasswordChangePrincipal(browser)) {
-				if (!passwordChangeIds.has(serverFnId)) {
-					throw new PasswordChangeRequiredError();
-				}
-				return { principal: browser };
+			if (
+				isPasswordChangePrincipal(browser) &&
+				!passwordChangeIds.has(serverFnId)
+			) {
+				throw new PasswordChangeRequiredError();
 			}
-			// Enrollment runs through Better Auth's own endpoints, so no server
-			// function is reachable while it is outstanding.
-			if (isMfaEnrollmentPrincipal(browser)) {
+			// Enrollment runs through Better Auth's own endpoints. The only server
+			// functions it needs are the ones that confirm the user's identity.
+			if (
+				isMfaEnrollmentPrincipal(browser) &&
+				!mfaEnrollmentIds.has(serverFnId)
+			) {
 				throw new MfaEnrollmentRequiredError();
 			}
 			return { principal: browser };

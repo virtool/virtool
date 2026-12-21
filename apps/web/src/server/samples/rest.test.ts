@@ -2,11 +2,7 @@ import type { Db } from "@virtool/data/db/pg";
 import { takeFirstOrThrow } from "@virtool/data/db/rows";
 import { apiKeys } from "@virtool/data/db/schema/apiKeys";
 import { jobs } from "@virtool/data/db/schema/jobs";
-import {
-	legacySamples,
-	sampleReads,
-	sampleUploads,
-} from "@virtool/data/db/schema/samples";
+import { legacySamples, sampleReads } from "@virtool/data/db/schema/samples";
 import { uploads } from "@virtool/data/db/schema/uploads";
 import { users } from "@virtool/data/db/schema/users";
 import {
@@ -68,7 +64,6 @@ afterAll(async () => database.drop());
 beforeEach(async () => {
 	vi.clearAllMocks();
 	await db.delete(sampleReads);
-	await db.delete(sampleUploads);
 	await db.delete(legacySamples);
 	await db.delete(jobs);
 	await db.delete(uploads);
@@ -86,7 +81,6 @@ async function seedUpload(userId: number): Promise<number> {
 				nameOnDisk: `disk-${Math.random()}`,
 				type: "reads",
 				ready: true,
-				reserved: false,
 				userId,
 			})
 			.returning({ id: uploads.id }),

@@ -24,7 +24,6 @@ import {
 	legacySampleSubtractions,
 	legacySamples,
 	sampleReads,
-	sampleUploads,
 } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { uploads } from "../db/schema/uploads";
@@ -35,7 +34,7 @@ import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { seedIndex, seedReference } from "../indexes/test/fixtures";
 import { testLogger } from "../test/logger";
 import {
-	reserveUploads,
+	lockUnclaimedUploads,
 	UploadNotFoundError,
 	UploadReservedError,
 } from "../uploads/data";
@@ -87,7 +86,6 @@ beforeEach(async () => {
 	await db.delete(legacyReferences);
 	await db.delete(legacySampleLabels);
 	await db.delete(legacySampleSubtractions);
-	await db.delete(sampleUploads);
 	await db.delete(sampleReads);
 	await db.delete(legacySamples);
 	await db.delete(jobs);
@@ -169,7 +167,7 @@ async function seedSubtraction(name: string): Promise<number> {
 	).id;
 }
 
-async function seedUpload(reserved = false): Promise<number> {
+async function seedUpload(): Promise<number> {
 	return takeFirstOrThrow(
 		await db
 			.insert(uploads)
@@ -179,7 +177,6 @@ async function seedUpload(reserved = false): Promise<number> {
 				nameOnDisk: `disk-${Math.random()}`,
 				type: "reads",
 				ready: true,
-				reserved,
 				userId: ownerId,
 			})
 			.returning({ id: uploads.id }),
@@ -769,7 +766,7 @@ describe("createSample", () => {
 		};
 	}
 
-	it("creates a pending job, reserves the uploads, and links them in order", async () => {
+	it("creates a pending job", async () => {
 		const first = await seedUpload();
 		const second = await seedUpload();
 
@@ -789,18 +786,6 @@ describe("createSample", () => {
 			.where(eq(jobs.id, sample.job?.id ?? 0));
 		expect(job?.workflow).toBe("create_sample");
 		expect(job?.state).toBe("pending");
-
-		const reserved = await db
-			.select({ id: uploads.id, reserved: uploads.reserved })
-			.from(uploads);
-		expect(reserved.every((u) => u.reserved)).toBe(true);
-
-		const links = await db
-			.select()
-			.from(sampleUploads)
-			.where(eq(sampleUploads.sample_id, sample.id))
-			.orderBy(sampleUploads.index);
-		expect(links.map((l) => l.upload_id)).toEqual([first, second]);
 	});
 
 	it("creates a pending read for each upload", async () => {
@@ -887,15 +872,6 @@ describe("createSample", () => {
 		).rejects.toBeInstanceOf(UploadReservedError);
 	});
 
-	it("rejects an upload that only a read names", async () => {
-		const file = await seedUpload();
-		await seedPendingRead(await seedSample(), "reads_1.fq.gz", file);
-
-		await expect(
-			createSample(db, values({ files: [file] })),
-		).rejects.toBeInstanceOf(UploadReservedError);
-	});
-
 	it("allows only one of two concurrent creates to claim an upload", async () => {
 		const file = await seedUpload();
 		const connection = database.connect();
@@ -911,23 +887,10 @@ describe("createSample", () => {
 		).toMatchObject([{ reason: expect.any(UploadReservedError) }]);
 		expect(
 			await db
-				.select({ id: sampleUploads.id })
-				.from(sampleUploads)
-				.where(eq(sampleUploads.upload_id, file)),
+				.select({ id: sampleReads.id })
+				.from(sampleReads)
+				.where(eq(sampleReads.upload, file)),
 		).toHaveLength(1);
-	});
-
-	// A flag the previous version left without a claim is not a claim.
-	it("accepts a reserved upload that no sample claims", async () => {
-		const file = await seedUpload(true);
-
-		const sample = await createSample(db, values({ files: [file] }));
-
-		const links = await db
-			.select({ uploadId: sampleUploads.upload_id })
-			.from(sampleUploads)
-			.where(eq(sampleUploads.sample_id, sample.id));
-		expect(links).toEqual([{ uploadId: file }]);
 	});
 
 	it("rejects a missing label", async () => {
@@ -955,13 +918,6 @@ describe("createSample", () => {
 		await expect(
 			createSample(db, values({ files: [reference] })),
 		).rejects.toBeInstanceOf(UploadNotFoundError);
-
-		// The reference upload is left untouched by the failed reservation.
-		const [row] = await db
-			.select({ reserved: uploads.reserved })
-			.from(uploads)
-			.where(eq(uploads.id, reference));
-		expect(row?.reserved).toBe(false);
 	});
 
 	it("rejects an unfinished reads upload", async () => {
@@ -1050,45 +1006,18 @@ describe("updateSample", () => {
 });
 
 describe("getSampleUploads", () => {
-	it("resolves uploads in order from either table", async () => {
+	it("resolves uploads in the order of their reads", async () => {
 		// The second upload has the lower id, so id order would fail.
 		const second = await seedUpload();
 		const first = await seedUpload();
 
-		const byReads = await seedSample({ name: "Reads" });
-		await seedPendingRead(byReads, "reads_2.fq.gz", second);
-		await seedPendingRead(byReads, "reads_1.fq.gz", first);
-
-		const byUploads = await seedSample({ name: "Uploads" });
-		await db.insert(sampleUploads).values(
-			[first, second].map((upload_id, index) => ({
-				sample: String(byUploads),
-				sample_id: byUploads,
-				upload_id,
-				index,
-			})),
-		);
-
-		for (const sampleId of [byReads, byUploads]) {
-			const rows = await getSampleUploads(db, sampleId);
-			expect(rows.map((row) => row.id)).toEqual([first, second]);
-		}
-	});
-
-	it("resolves an upload that both tables name once", async () => {
-		const uploadId = await seedUpload();
 		const sampleId = await seedSample();
-		await seedPendingRead(sampleId, "reads_1.fq.gz", uploadId);
-		await db.insert(sampleUploads).values({
-			sample: String(sampleId),
-			sample_id: sampleId,
-			upload_id: uploadId,
-			index: 0,
-		});
+		await seedPendingRead(sampleId, "reads_2.fq.gz", second);
+		await seedPendingRead(sampleId, "reads_1.fq.gz", first);
 
 		const rows = await getSampleUploads(db, sampleId);
 
-		expect(rows.map((row) => row.id)).toEqual([uploadId]);
+		expect(rows.map((row) => row.id)).toEqual([first, second]);
 	});
 });
 
@@ -1109,24 +1038,9 @@ describe("finalizeSample", () => {
 	it("completes a pending read and inserts a missing one", async () => {
 		const jobId = await seedJob();
 		const sampleId = await seedSample({ job_id: jobId, paired: true });
-		const firstUpload = await seedUpload(true);
-		const secondUpload = await seedUpload(true);
+		const uploadId = await seedUpload();
 
-		await db.insert(sampleUploads).values([
-			{
-				sample: String(sampleId),
-				sample_id: sampleId,
-				upload_id: firstUpload,
-				index: 0,
-			},
-			{
-				sample: String(sampleId),
-				sample_id: sampleId,
-				upload_id: secondUpload,
-				index: 1,
-			},
-		]);
-		await seedPendingRead(sampleId, "reads_1.fq.gz");
+		await seedPendingRead(sampleId, "reads_1.fq.gz", uploadId);
 
 		const sample = await finalizeSample(
 			db,
@@ -1161,13 +1075,13 @@ describe("finalizeSample", () => {
 				name: "reads_1.fq.gz",
 				size: 10,
 				storageKey: "samples/r1",
-				upload: firstUpload,
+				upload: uploadId,
 			},
 			{
 				name: "reads_2.fq.gz",
 				size: 20,
 				storageKey: "samples/r2",
-				upload: secondUpload,
+				upload: null,
 			},
 		]);
 	});
@@ -1175,7 +1089,7 @@ describe("finalizeSample", () => {
 	it("keeps and deletes the upload a pending read already names", async () => {
 		const jobId = await seedJob();
 		const sampleId = await seedSample({ job_id: jobId });
-		const uploadId = await seedUpload(true);
+		const uploadId = await seedUpload();
 
 		await seedPendingRead(sampleId, "reads_1.fq.gz", uploadId);
 
@@ -1205,7 +1119,7 @@ describe("finalizeSample", () => {
 	async function seedClaimed(storage: MemoryStorage) {
 		const jobId = await seedJob();
 		const sampleId = await seedSample({ job_id: jobId });
-		const uploadId = await seedUpload(true);
+		const uploadId = await seedUpload();
 
 		await db
 			.update(uploads)
@@ -1217,12 +1131,7 @@ describe("finalizeSample", () => {
 				yield new TextEncoder().encode("x");
 			})(),
 		);
-		await db.insert(sampleUploads).values({
-			sample: String(sampleId),
-			sample_id: sampleId,
-			upload_id: uploadId,
-			index: 0,
-		});
+		await seedPendingRead(sampleId, "reads_1.fq.gz", uploadId);
 
 		return { jobId, sampleId, uploadId };
 	}
@@ -1245,7 +1154,6 @@ describe("finalizeSample", () => {
 
 		expect(upload).toMatchObject({
 			name: "reads.fq.gz",
-			removed: true,
 			storageKey: null,
 		});
 		expect(upload?.deletedAt).not.toBeNull();
@@ -1283,7 +1191,7 @@ describe("finalizeSample", () => {
 			.where(eq(uploads.id, uploadId));
 
 		expect(upload).toMatchObject({
-			removed: true,
+			deletedAt: expect.any(Date),
 			storageKey: "uploads/input",
 		});
 	});
@@ -1305,17 +1213,12 @@ describe("finalizeSample", () => {
 });
 
 describe("deleteSample", () => {
-	it("cascades across the sample's tables and releases its reserved uploads", async () => {
-		const uploadId = await seedUpload(true);
+	it("cascades across the sample's tables and releases its uploads", async () => {
+		const uploadId = await seedUpload();
 		const sampleId = await seedSample({ name: "Doomed" });
 
-		await db.insert(sampleUploads).values({
-			sample: String(sampleId),
-			sample_id: sampleId,
-			upload_id: uploadId,
-			index: 0,
-		});
 		await db.insert(sampleReads).values({
+			upload: uploadId,
 			sample: String(sampleId),
 			sample_id: sampleId,
 			name: "reads_1.fq.gz",
@@ -1341,12 +1244,6 @@ describe("deleteSample", () => {
 		expect(
 			await db
 				.select()
-				.from(sampleUploads)
-				.where(eq(sampleUploads.sample_id, sampleId)),
-		).toHaveLength(0);
-		expect(
-			await db
-				.select()
 				.from(sampleReads)
 				.where(eq(sampleReads.sample_id, sampleId)),
 		).toHaveLength(0);
@@ -1355,10 +1252,10 @@ describe("deleteSample", () => {
 		).toHaveLength(0);
 
 		const [upload] = await db
-			.select({ removed: uploads.removed, reserved: uploads.reserved })
+			.select({ deletedAt: uploads.deletedAt })
 			.from(uploads)
 			.where(eq(uploads.id, uploadId));
-		expect(upload).toEqual({ removed: false, reserved: false });
+		expect(upload).toEqual({ deletedAt: null });
 	});
 
 	// Analysis files are reached through the sample's analyses, whose rows go in
@@ -1413,7 +1310,7 @@ describe("deleteSample", () => {
 	});
 
 	it("deletes a pending read and releases its upload", async () => {
-		const uploadId = await seedUpload(true);
+		const uploadId = await seedUpload();
 		const sampleId = await seedSample();
 		await seedPendingRead(sampleId, "reads_1.fq.gz", uploadId);
 
@@ -1427,13 +1324,13 @@ describe("deleteSample", () => {
 		).toHaveLength(0);
 
 		const [upload] = await db
-			.select({ deletedAt: uploads.deletedAt, reserved: uploads.reserved })
+			.select({ deletedAt: uploads.deletedAt })
 			.from(uploads)
 			.where(eq(uploads.id, uploadId));
-		expect(upload).toEqual({ deletedAt: null, reserved: false });
+		expect(upload).toEqual({ deletedAt: null });
 
 		// The upload can be used for a new sample.
-		await reserveUploads(db, [uploadId]);
+		await lockUnclaimedUploads(db, [uploadId]);
 	});
 
 	it("throws when the sample does not exist", async () => {

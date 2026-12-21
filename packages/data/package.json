@@ -25,11 +25,11 @@
 		"drizzle-orm": "^0.45.4",
 		"es-toolkit": "^1.54.0",
 		"postgres": "^4.3.0",
-		"resend": "^6.44.0"
+		"resend": "^6.50.0"
 	},
 	"devDependencies": {
 		"@virtool/tsconfig": "workspace:*",
-		"@testcontainers/postgresql": "^12.2.2",
+		"@testcontainers/postgresql": "^12.2.3",
 		"@types/bcrypt": "^6.0.0",
 		"drizzle-kit": "^0.31.11",
 		"fflate": "^0.8.4",

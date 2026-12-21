@@ -370,9 +370,9 @@ export type WorkflowSampleRead = z.infer<typeof WorkflowSampleRead>;
  * carry `sample_id` and nothing else, and an uploads route of its own would be
  * a second round trip for two columns.
  *
- * The order is `sample_uploads.index` — the position the upload held in the
- * create request — which is what decides whether it becomes `reads_1.fq.gz` or
- * `reads_2.fq.gz`. Nothing else links the two, so a run must not reorder them.
+ * The order is the position the upload held in the create request, which is what
+ * decides whether it becomes `reads_1.fq.gz` or `reads_2.fq.gz`. Nothing else
+ * links the two, so a run must not reorder them.
  *
  * Every field but the id is nullable because every column behind it is:
  * `uploads.name`, `uploads.size` and `uploads.storage_key` are all open. A

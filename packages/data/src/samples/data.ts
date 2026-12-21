@@ -50,7 +50,6 @@ import {
 	legacySampleSubtractions,
 	legacySamples,
 	sampleReads,
-	sampleUploads,
 } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { uploads } from "../db/schema/uploads";
@@ -62,8 +61,8 @@ import { emit } from "../events/emit";
 import { createJob, getJobs } from "../jobs/data";
 import { getSettings } from "../settings/data";
 import {
+	lockUnclaimedUploads,
 	purgeDeletedUploads,
-	reserveUploads,
 	UploadReservedError,
 	whereUploadNotDeleted,
 } from "../uploads/data";
@@ -174,13 +173,8 @@ function mapSampleNameConflict(error: unknown): never {
 }
 
 function mapCreateConflict(error: unknown): never {
-	// Another sample claimed one of the uploads after `reserveUploads` checked.
-	if (
-		isUniqueViolation(error, [
-			"sample_reads_upload_key",
-			"sample_uploads_upload_id_key",
-		])
-	) {
+	// Another sample claimed one of the uploads after `lockUnclaimedUploads` checked.
+	if (isUniqueViolation(error, ["sample_reads_upload_key"])) {
 		throw new UploadReservedError();
 	}
 	return mapSampleNameConflict(error);
@@ -221,46 +215,26 @@ export function sampleStorageId(
  * The ids of the uploads a sample claims, in the order the create request named
  * them.
  *
- * Both tables are read, because the previous version writes only
- * `sample_uploads`. A read's name gives its position, so the two orders agree.
- * Rows may be keyed by the integer id or the legacy storage string depending on
- * when the sample was created.
+ * A read's name gives its position. Rows may be keyed by the integer id or the
+ * legacy storage string depending on when the sample was created.
  */
 async function getClaimedUploadIds(
 	db: DbOrTx,
 	sampleId: number,
 	storageId: string,
 ): Promise<number[]> {
-	const [uploadRows, readRows] = await Promise.all([
-		db
-			.select({ uploadId: sampleUploads.upload_id })
-			.from(sampleUploads)
-			.where(
-				or(
-					eq(sampleUploads.sample_id, sampleId),
-					eq(sampleUploads.sample, storageId),
-				),
-			)
-			.orderBy(asc(sampleUploads.index)),
-		db
-			.select({ uploadId: sampleReads.upload })
-			.from(sampleReads)
-			.where(
-				or(
-					eq(sampleReads.sample_id, sampleId),
-					eq(sampleReads.sample, storageId),
-				),
-			)
-			.orderBy(asc(sampleReads.name)),
-	]);
+	const rows = await db
+		.select({ uploadId: sampleReads.upload })
+		.from(sampleReads)
+		.where(
+			or(
+				eq(sampleReads.sample_id, sampleId),
+				eq(sampleReads.sample, storageId),
+			),
+		)
+		.orderBy(asc(sampleReads.name));
 
-	return [
-		...new Set(
-			[...uploadRows, ...readRows]
-				.map((row) => row.uploadId)
-				.filter((id) => id !== null),
-		),
-	];
+	return rows.map((row) => row.uploadId).filter((id) => id !== null);
 }
 
 const WORKFLOW_CONDITIONS = ["none", "pending", "ready"] as const;
@@ -1236,9 +1210,8 @@ async function resolveCreateGroup(
  * Create a sample with the job that produces its reads.
  *
  * Each upload gets a pending `sample_reads` row, which names the upload and has
- * no storage key until {@link finalizeSample} completes it. `sample_uploads` is
- * still written, because the previous version reads it while a deployment runs
- * both.
+ * no storage key until {@link finalizeSample} completes it. That row is also the
+ * sample's claim on the upload.
  */
 export async function createSample(
 	db: Db,
@@ -1258,10 +1231,10 @@ export async function createSample(
 	const groupId = await resolveCreateGroup(db, values, settings.sampleGroup);
 
 	const create = db.transaction(async (tx) => {
-		// Reserve uploads and create the job inside the sample's transaction so
+		// Claim uploads and create the job inside the sample's transaction so
 		// everything commits atomically: a runner must not claim the job before
 		// the sample row it derives its arguments from exists.
-		await reserveUploads(tx, values.files);
+		await lockUnclaimedUploads(tx, values.files);
 
 		const jobId = await createJob(tx, "create_sample", values.userId);
 
@@ -1314,15 +1287,6 @@ export async function createSample(
 		}
 
 		if (values.files.length > 0) {
-			await tx.insert(sampleUploads).values(
-				values.files.map((uploadId, index) => ({
-					sample: String(sampleId),
-					sample_id: sampleId,
-					upload_id: uploadId,
-					index,
-				})),
-			);
-
 			await tx.insert(sampleReads).values(
 				values.files.map((uploadId, index) => {
 					const name = `reads_${index + 1}.fq.gz`;
@@ -1528,28 +1492,21 @@ export async function updateSampleRights(
  * **A pending read is completed, not duplicated.** A read whose row already
  * exists, matched by name, takes the file's key, size and upload time. It keeps
  * the upload that {@link createSample} gave it, and a runner has no field with
- * which to name another sample's upload.
- *
- * **A read with no pending row is linked by position.** The previous version
- * creates a sample with `sample_uploads` rows only. `sample_uploads.index` is the
- * order in which the workflow writes `reads_1.fq.gz` and `reads_2.fq.gz`, so the
- * first read takes the first upload. A sample that claims no uploads leaves the
- * column null.
+ * which to name another sample's upload. A read with no pending row is inserted
+ * without an upload.
  *
  * **The input uploads are removed, blobs and all.** The alternative is worse
  * than it looks: a deleted upload already means the bytes are gone everywhere
  * else, and a deleted row that still names a live object is invisible to the UI
  * *and* to any orphan sweep, because the object is named by a row. That leaks
  * one full duplicate of every sample's reads, permanently.
- * The unique constraints on `sample_reads.upload` and `sample_uploads.upload_id`
- * let only one sample claim an upload, so no other row can name those bytes.
+ * The unique constraint on `sample_reads.upload` lets only one sample claim an
+ * upload, so no other row can name those bytes.
  *
  * The rows are marked inside the transaction and the objects deleted after it
  * commits, so a storage failure cannot fail a finalize that has already
  * happened. The rows stay, without a `storage_key`, until the sample is
  * deleted. A failed object deletion keeps its key for the upload sweep.
- * `reserved` is deliberately left alone, because deletion gates every read
- * path.
  */
 export async function finalizeSample(
 	db: Db,
@@ -1596,23 +1553,14 @@ export async function finalizeSample(
 
 		const now = new Date();
 
-		// Sorted so the first read pairs with the first upload. `name_on_disk`
-		// repeats `name`, which is what a reads file carries.
-		const files = [...values.files].sort((a, b) =>
-			a.name.localeCompare(b.name),
-		);
-
 		await Promise.all(
-			files.map(async (file, index) => {
-				const upload = uploadIds[index] ?? null;
-
+			values.files.map(async (file) => {
 				const [pending] = await tx
 					.update(sampleReads)
 					.set({
 						name_on_disk: file.name,
 						size: file.size,
 						storage_key: file.storageKey,
-						upload: sql`coalesce(${sampleReads.upload}, ${upload})`,
 						uploaded_at: now,
 					})
 					.where(
@@ -1639,7 +1587,6 @@ export async function finalizeSample(
 					name_on_disk: file.name,
 					size: file.size,
 					storage_key: file.storageKey,
-					upload,
 					uploaded_at: now,
 				});
 			}),
@@ -1651,7 +1598,7 @@ export async function finalizeSample(
 
 		await tx
 			.update(uploads)
-			.set({ deletedAt: now, removed: true, removedAt: now })
+			.set({ deletedAt: now })
 			.where(and(inArray(uploads.id, uploadIds), whereUploadNotDeleted()));
 
 		return uploadIds;
@@ -1725,22 +1672,7 @@ export async function deleteSample(
 			.map(({ key }) => key)
 			.filter((key) => key !== null);
 
-		if (uploadIds.length > 0) {
-			await tx
-				.update(uploads)
-				.set({ reserved: false })
-				.where(inArray(uploads.id, uploadIds));
-		}
-
 		await tx.delete(analyses).where(eq(analyses.sample_id, sampleId));
-		await tx
-			.delete(sampleUploads)
-			.where(
-				or(
-					eq(sampleUploads.sample_id, sampleId),
-					eq(sampleUploads.sample, storageId),
-				),
-			);
 		await tx
 			.delete(sampleReads)
 			.where(
