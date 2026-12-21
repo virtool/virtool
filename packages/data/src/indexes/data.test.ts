@@ -11,6 +11,7 @@ import { tasks } from "../db/schema/tasks";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import type { ReferenceActor } from "../references/data";
+import { collectFrames } from "../test/frames";
 import {
 	createIndex,
 	findIndexes,
@@ -414,6 +415,20 @@ describe("createIndex", () => {
 		expect(index.manifest).toEqual({ [otuId]: 4 });
 		expect(index.user.id).toBe(userId);
 		expect(index.reference.id).toBe(referenceId);
+	});
+
+	it("publishes one create event", async () => {
+		const { userId, referenceId } = await seedBuildable();
+
+		const frames = await collectFrames(database.client, async () => {
+			await createIndex(db, referenceId, userId);
+		});
+
+		const [row] = await db.select({ id: indexes.id }).from(indexes);
+
+		expect(frames).toEqual([
+			{ domain: "indexes", resource_id: row?.id, operation: "create" },
+		]);
 	});
 
 	it("stamps every unbuilt change with the new build", async () => {

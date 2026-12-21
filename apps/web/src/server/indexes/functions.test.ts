@@ -299,7 +299,7 @@ describe("createIndexFn", () => {
 		expect(index.ready).toBe(false);
 		// The integer id, not a stringified one — the client's `SseMessageSchema`
 		// rejects a string here and would drop the invalidation.
-		expect(emit).toHaveBeenCalledWith("indexes", index.id, "create");
+		expect(emit).toHaveBeenCalledExactlyOnceWith("indexes", index.id, "create");
 	});
 
 	it("answers 409 for an archived reference", async () => {

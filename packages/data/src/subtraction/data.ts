@@ -424,7 +424,7 @@ export async function createSubtraction(
 	db: Db,
 	values: CreateSubtractionValues,
 ): Promise<Subtraction> {
-	const newId = await db.transaction(async (tx) => {
+	const { jobId, subtractionId } = await db.transaction(async (tx) => {
 		const upload = await lockUploadForUse(tx, values.uploadId, "subtraction");
 
 		if (!upload) {
@@ -463,10 +463,13 @@ export async function createSubtraction(
 				.returning({ id: subtractions.id }),
 		);
 
-		return subtraction.id;
+		return { jobId: job.id, subtractionId: subtraction.id };
 	});
 
-	return getSubtraction(db, newId);
+	await emit("jobs", jobId, "create");
+	await emit("subtractions", subtractionId, "create");
+
+	return getSubtraction(db, subtractionId);
 }
 
 /**
