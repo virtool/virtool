@@ -8,6 +8,7 @@ import type {
 	HistoryNested,
 	OtuHistory,
 	UnbuiltChangesSearchResult,
+	UserKind,
 } from "@virtool/contracts";
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { getPageCount, getPageOffset } from "../db/pagination";
@@ -102,6 +103,7 @@ type JoinedHistoryRow = {
 	referenceName: string;
 	userId: number;
 	username: string;
+	userKind: UserKind;
 };
 
 function mapOtuHistory(row: JoinedHistoryRow): OtuHistory {
@@ -122,7 +124,7 @@ function mapOtuHistory(row: JoinedHistoryRow): OtuHistory {
 			version: coerceOtuVersion(row.otuVersion),
 		},
 		reference: { id: row.referenceId, name: row.referenceName },
-		user: { id: row.userId, username: row.username },
+		user: { id: row.userId, username: row.username, kind: row.userKind },
 	};
 }
 
@@ -166,6 +168,7 @@ export async function listByOtu(
 			referenceName: legacyReferences.name,
 			userId: users.id,
 			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 		})
 		.from(legacyHistory)
 		.innerJoin(users, eq(legacyHistory.user_id, users.id))
@@ -222,6 +225,7 @@ export async function findUnbuiltByReference(
 				referenceName: legacyReferences.name,
 				userId: users.id,
 				username: selectSetUpUsername(users.username),
+				userKind: users.kind,
 			})
 			.from(legacyHistory)
 			.innerJoin(users, eq(legacyHistory.user_id, users.id))
@@ -272,6 +276,7 @@ export async function getMostRecentChange(
 			methodName: legacyHistory.method_name,
 			userId: users.id,
 			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 		})
 		.from(legacyHistory)
 		.innerJoin(users, eq(legacyHistory.user_id, users.id))
@@ -291,7 +296,7 @@ export async function getMostRecentChange(
 		createdAt: row.createdAt,
 		description: row.description,
 		methodName: row.methodName as HistoryNested["methodName"],
-		user: { id: row.userId, username: row.username },
+		user: { id: row.userId, username: row.username, kind: row.userKind },
 	};
 }
 

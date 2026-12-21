@@ -3,6 +3,7 @@ import { SideNav } from "@base/Nav";
 import type { AdministratorRoleName } from "@virtool/contracts";
 import { hasSufficientAdminRole } from "@virtool/contracts";
 import {
+	Bot,
 	Database,
 	FileUp,
 	Mail,
@@ -40,6 +41,11 @@ export default function AdministrationSidebar({
 		label: "Access",
 		items: [
 			{ icon: UserRound, label: "Users", to: "/administration/users" },
+			{
+				icon: Bot,
+				label: "Services",
+				to: "/administration/service-accounts",
+			},
 			{ icon: UsersRound, label: "Groups", to: "/administration/groups" },
 			...(isFullAdministrator
 				? [

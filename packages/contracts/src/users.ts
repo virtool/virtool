@@ -6,6 +6,18 @@ import type { Permissions } from "./permissions";
 import type { SearchResult } from "./search";
 
 /**
+ * The kind of principal a user row holds.
+ *
+ * A `human` signs in. A `service` is a remote service. A `system` principal
+ * acts for Virtool itself, and the `unknown` principal holds attribution that
+ * was lost.
+ */
+export const USER_KINDS = ["human", "service", "system", "unknown"] as const;
+
+/** A kind of principal; see {@link USER_KINDS}. */
+export type UserKind = (typeof USER_KINDS)[number];
+
+/**
  * A user reduced to the fields shown alongside another resource.
  *
  * Only a set-up account can own or act on a resource, so a nested user always
@@ -17,6 +29,9 @@ export const UserNested = z.object({
 
 	/** The lowercase name the user signs in with */
 	username: z.string(),
+
+	/** Whether a person, a service, Virtool, or an unknown principal acted */
+	kind: z.enum(USER_KINDS),
 });
 
 export type UserNested = z.infer<typeof UserNested>;
@@ -29,7 +44,7 @@ export type UserNested = z.infer<typeof UserNested>;
  * its lifecycle state.
  */
 export type UserIdentity =
-	| (UserNested & { lifecycleState: "normal" })
+	| { id: number; lifecycleState: "normal"; username: string }
 	| { id: number; lifecycleState: "pending"; username: null };
 
 /** A Virtool user, as the administration views read them. */
@@ -43,8 +58,8 @@ export type User = UserIdentity & {
 	/** The groups they belong to */
 	groups: GroupMinimal[];
 
-	/** When they last changed their password */
-	lastPasswordChange: Date;
+	/** When they last changed their password, or `null` for a non-human principal */
+	lastPasswordChange: Date | null;
 
 	/** What they may do, their groups' grants folded in */
 	permissions: Permissions;
@@ -52,6 +67,17 @@ export type User = UserIdentity & {
 	/** The group whose rights new resources of theirs inherit */
 	primaryGroup: GroupMinimal | null;
 };
+
+/**
+ * A `service` principal, as the administration views read it.
+ *
+ * It authenticates only with API keys, and its permissions come only from its
+ * groups, because it never holds an administrator role.
+ */
+export type ServiceAccount = Pick<
+	SetUpUser,
+	"active" | "groups" | "id" | "permissions" | "primaryGroup" | "username"
+>;
 
 /** A user as the administrator detail view reads them. */
 export type AdministeredUserDetail = User & {
@@ -139,6 +165,8 @@ export type SetUpUser = Extract<User, { lifecycleState: "normal" }>;
  */
 export type Account = SetUpUser & {
 	email: string;
+	/** Only a human signs in, and every human has a password change date. */
+	lastPasswordChange: Date;
 	/** A changelog entry is unread when its date is after this watermark. */
 	lastSeenChangelogAt: Date;
 	settings: AccountSettings;

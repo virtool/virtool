@@ -21,7 +21,7 @@ services:
       - postgres:/var/lib/postgresql
 
   azurite:
-    image: mcr.microsoft.com/azure-storage/azurite:3.37.0
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
     command: azurite --blobHost 0.0.0.0 --location /data --disableProductStyleUrl
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:10000').then(()=>process.exit(0)).catch(()=>process.exit(1))"]

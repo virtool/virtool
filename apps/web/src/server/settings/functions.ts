@@ -2,10 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import {
 	type CacheUsageSnapshot,
 	MAX_UPLOAD_SIZE,
+	MINIMUM_PASSWORD_LENGTH_CEILING,
+	MINIMUM_PASSWORD_LENGTH_FLOOR,
 	mfaPolicies,
 	type SampleGroup,
 	type Settings,
 	sampleGroups,
+	UPLOAD_SWEEP_AGE_DAYS_CEILING,
+	UPLOAD_SWEEP_AGE_DAYS_FLOOR,
+	type UploadUsageSnapshot,
 } from "@virtool/contracts";
 import { hasPasskey } from "@virtool/data/auth/passkeys";
 import { listCacheUsage } from "@virtool/data/caches/usage";
@@ -20,6 +25,7 @@ import {
 	resolveNcbiApiKey,
 	setNcbiApiKey,
 } from "@virtool/data/settings/ncbi";
+import { listUploadUsage } from "@virtool/data/uploads/usage";
 import { getUser } from "@virtool/data/users/data";
 import { z } from "zod";
 import { PROTECTED_OPERATIONS } from "../auth/freshness";
@@ -76,7 +82,7 @@ function rethrowAsHttp(err: unknown): never {
  * that row is instance configuration that no unauthenticated caller has any
  * business reading.
  */
-export const getPasswordPolicyFn = createServerFn({ method: "GET" })
+export const getPasswordPolicyFn = createServerFn({ method: "POST" })
 	.middleware([open()])
 	.handler(async (): Promise<PasswordPolicy> => {
 		const { minimumPasswordLength } = await getSettings(db);
@@ -98,7 +104,12 @@ const updateSettingsSchema = z
 		defaultSourceTypes: z.array(z.string()).optional(),
 		enableSentry: z.boolean().optional(),
 		maxUploadSize: z.number().int().positive().max(MAX_UPLOAD_SIZE).optional(),
-		minimumPasswordLength: z.number().int().min(1).optional(),
+		minimumPasswordLength: z
+			.number()
+			.int()
+			.min(MINIMUM_PASSWORD_LENGTH_FLOOR)
+			.max(MINIMUM_PASSWORD_LENGTH_CEILING)
+			.optional(),
 		sampleAllRead: z.boolean().optional(),
 		sampleAllWrite: z.boolean().optional(),
 		sampleGroup: z
@@ -111,18 +122,29 @@ const updateSettingsSchema = z
 			.optional(),
 		sampleGroupRead: z.boolean().optional(),
 		sampleGroupWrite: z.boolean().optional(),
+		uploadSweepAgeDays: z
+			.number()
+			.int()
+			.min(UPLOAD_SWEEP_AGE_DAYS_FLOOR)
+			.max(UPLOAD_SWEEP_AGE_DAYS_CEILING)
+			.optional(),
+		uploadSweepEnabled: z.boolean().optional(),
 	})
 	.refine((data) => Object.keys(data).length > 0, {
 		message: "At least one setting must be provided.",
 	});
 
-export const getSettingsFn = createServerFn({ method: "GET" })
+export const getSettingsFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])
 	.handler(async (): Promise<Settings> => toSettings(await getSettings(db)));
 
-export const getCacheUsageFn = createServerFn({ method: "GET" })
+export const getCacheUsageFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])
 	.handler(async (): Promise<CacheUsageSnapshot[]> => listCacheUsage(db));
+
+export const getUploadUsageFn = createServerFn({ method: "POST" })
+	.middleware([adminRole("settings")])
+	.handler(async (): Promise<UploadUsageSnapshot[]> => listUploadUsage(db));
 
 export const updateSettingsFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])

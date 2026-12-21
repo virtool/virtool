@@ -36,12 +36,20 @@ import {
 	updateAccountUsernameFn,
 } from "@server/users/functions";
 import {
+	createServiceAccountApiKeyFn,
+	deleteServiceAccountApiKeyFn,
+	findServiceAccountApiKeysFn,
+	updateServiceAccountApiKeyFn,
+} from "@server/users/serviceAccountFunctions";
+import {
+	type MutationMeta,
 	type QueryClient,
 	queryOptions,
 	useMutation,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { userQueryKeys } from "@users/keys";
 import type {
 	Account,
 	AccountSecurity,
@@ -84,6 +92,7 @@ export function useUpdateAccount() {
 		Error,
 		{ email: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.security() });
@@ -108,6 +117,7 @@ export function useUpdateUsername() {
 		Error,
 		{ username: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.all() });
@@ -126,7 +136,7 @@ export function useUpdateUsername() {
  *
  * @returns A mutator for changing the account settings
  */
-export function useUpdateAccountSettings() {
+export function useUpdateAccountSettings(meta?: MutationMeta) {
 	const queryClient = useQueryClient();
 
 	return useMutation<
@@ -135,6 +145,7 @@ export function useUpdateAccountSettings() {
 		Partial<AccountSettings>,
 		{ previous: Account | undefined }
 	>({
+		meta,
 		mutationFn: (settings) => updateAccountSettingsFn({ data: settings }),
 		mutationKey: accountSettingsMutationKey,
 		scope: { id: "account-settings" },
@@ -199,6 +210,7 @@ export function useChangePassword() {
 		Error,
 		{ oldPassword: string; password: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.all() });
@@ -206,28 +218,43 @@ export function useChangePassword() {
 	});
 }
 
+function getApiKeysQueryKey(serviceAccountId?: number) {
+	return serviceAccountId === undefined
+		? accountQueryKeys.apiKeys()
+		: userQueryKeys.serviceAccountApiKeys(serviceAccountId);
+}
+
 /**
- * Fetches the API keys for the current user
+ * Fetches the API keys for the current user, or for a service account
  *
- * @returns A list of API keys for the current user
+ * @param serviceAccountId - The service account that holds the keys. Omit for the current user
+ * @returns A list of API keys
  */
-export function useFetchApiKeys() {
+export function useFetchApiKeys(serviceAccountId?: number) {
 	return useQuery<ApiKey[]>({
-		queryKey: accountQueryKeys.apiKeys(),
-		queryFn: () => findApiKeysFn(),
+		queryKey: getApiKeysQueryKey(serviceAccountId),
+		queryFn: () =>
+			serviceAccountId === undefined
+				? findApiKeysFn()
+				: findServiceAccountApiKeysFn({ data: { userId: serviceAccountId } }),
 	});
 }
 
 /**
  * Initializes a mutator for creating a new API key
  *
+ * @param serviceAccountId - The service account that gets the key. Omit for the current user
  * @returns A mutator for creating a new API key
  */
-export function useCreateApiKey() {
+export function useCreateApiKey(serviceAccountId?: number) {
 	const queryClient = useQueryClient();
 	const mutationFn = useRecentlyAuthenticatedMutation(
 		({ name, permissions }: { name: string; permissions: Permissions }) =>
-			createApiKeyFn({ data: { name, permissions } }),
+			serviceAccountId === undefined
+				? createApiKeyFn({ data: { name, permissions } })
+				: createServiceAccountApiKeyFn({
+						data: { userId: serviceAccountId, name, permissions },
+					}),
 	);
 
 	return useMutation<
@@ -237,7 +264,9 @@ export function useCreateApiKey() {
 	>({
 		mutationFn,
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: accountQueryKeys.apiKeys() });
+			queryClient.invalidateQueries({
+				queryKey: getApiKeysQueryKey(serviceAccountId),
+			});
 		},
 	});
 }
@@ -245,13 +274,18 @@ export function useCreateApiKey() {
 /**
  * Initializes a mutator for updating an API key
  *
+ * @param serviceAccountId - The service account that holds the key. Omit for the current user
  * @returns A mutator for updating an API key
  */
-export function useUpdateApiKey() {
+export function useUpdateApiKey(serviceAccountId?: number) {
 	const queryClient = useQueryClient();
 	const mutationFn = useRecentlyAuthenticatedMutation(
 		({ keyId, permissions }: { keyId: number; permissions: Permissions }) =>
-			updateApiKeyFn({ data: { keyId, permissions } }),
+			serviceAccountId === undefined
+				? updateApiKeyFn({ data: { keyId, permissions } })
+				: updateServiceAccountApiKeyFn({
+						data: { userId: serviceAccountId, keyId, permissions },
+					}),
 	);
 
 	return useMutation<
@@ -261,7 +295,9 @@ export function useUpdateApiKey() {
 	>({
 		mutationFn,
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: accountQueryKeys.apiKeys() });
+			queryClient.invalidateQueries({
+				queryKey: getApiKeysQueryKey(serviceAccountId),
+			});
 		},
 	});
 }
@@ -269,18 +305,26 @@ export function useUpdateApiKey() {
 /**
  * Initializes a mutator for deleting an API key
  *
+ * @param serviceAccountId - The service account that holds the key. Omit for the current user
  * @returns A mutator for deleting an API key
  */
-export function useDeleteApiKey() {
+export function useDeleteApiKey(serviceAccountId?: number) {
 	const queryClient = useQueryClient();
 	const mutationFn = useRecentlyAuthenticatedMutation(
-		({ keyId }: { keyId: number }) => deleteApiKeyFn({ data: { keyId } }),
+		({ keyId }: { keyId: number }) =>
+			serviceAccountId === undefined
+				? deleteApiKeyFn({ data: { keyId } })
+				: deleteServiceAccountApiKeyFn({
+						data: { userId: serviceAccountId, keyId },
+					}),
 	);
 
 	return useMutation<null, Error, { keyId: number }>({
 		mutationFn,
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: accountQueryKeys.apiKeys() });
+			queryClient.invalidateQueries({
+				queryKey: getApiKeysQueryKey(serviceAccountId),
+			});
 		},
 	});
 }
@@ -349,6 +393,7 @@ export function useRegisterPasskey() {
 	}
 
 	return useMutation<PasskeyRegistration, Error, void>({
+		meta: { errorToast: false },
 		mutationFn: register,
 		onSuccess: (result) => {
 			if (result === "added") {
@@ -373,6 +418,7 @@ export function useRenamePasskey() {
 		Error,
 		{ managementId: number; name: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.passkeys() });
@@ -389,6 +435,7 @@ export function useRemovePasskey() {
 	);
 
 	return useMutation<null, Error, { managementId: number }>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: accountQueryKeys.passkeys() });
@@ -404,6 +451,7 @@ export function useRemovePasskey() {
  */
 export function useEnableTotp() {
 	return useMutation<TotpEnrollment, Error, { password: string }>({
+		meta: { errorToast: false },
 		gcTime: 0,
 		mutationFn: ({ password }) => enableTotp(password),
 	});
@@ -419,6 +467,7 @@ export function useConfirmTotp() {
 	const queryClient = useQueryClient();
 
 	return useMutation<void, Error, { code: string }>({
+		meta: { errorToast: false },
 		gcTime: 0,
 		mutationFn: ({ code }) => confirmTotp(code),
 		onSuccess: () => invalidateTwoFactorQueries(queryClient),
@@ -434,6 +483,7 @@ export function useRegenerateRecoveryCodes() {
 	);
 
 	return useMutation<string[], Error, { password: string }>({
+		meta: { errorToast: false },
 		gcTime: 0,
 		mutationFn,
 		onSuccess: () => {
@@ -456,6 +506,7 @@ export function useDisableTotp() {
 	);
 
 	return useMutation<null, Error, { password: string }>({
+		meta: { errorToast: false },
 		gcTime: 0,
 		mutationFn,
 		onSuccess: () => invalidateTwoFactorQueries(queryClient),
@@ -474,14 +525,16 @@ function invalidateTwoFactorQueries(queryClient: QueryClient) {
 /**
  * Initializes a mutator for logging out a user
  *
+ * The optional variables are session storage entries kept across the reload.
+ *
  * @returns A mutator for logging out a user
  */
 export function useLogout() {
-	return useMutation<null, Error>({
+	return useMutation<null, Error, Record<string, string> | undefined>({
 		mutationFn: () => logoutFn(),
-		onSuccess: () => {
+		onSuccess: (_data, keep) => {
 			Sentry.setUser(null);
-			resetClient();
+			resetClient(keep);
 		},
 	});
 }

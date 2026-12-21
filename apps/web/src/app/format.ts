@@ -18,6 +18,11 @@ const thousandFormatter = new Intl.NumberFormat("en-US", {
 	maximumFractionDigits: 0,
 });
 
+const shortCountFormatter = new Intl.NumberFormat("en-US", {
+	notation: "compact",
+	maximumFractionDigits: 1,
+});
+
 const coefficientFormatter = new Intl.NumberFormat("en-US", {
 	minimumFractionDigits: 2,
 	maximumFractionDigits: 2,
@@ -44,7 +49,7 @@ export function byteSize(
 	spaceSeparated: boolean = false,
 ): string {
 	if (!bytes) {
-		return "0.0B";
+		return spaceSeparated ? "0.0 B" : "0.0B";
 	}
 
 	const exponent = Math.min(
@@ -59,6 +64,14 @@ export function byteSize(
 
 export function toThousand(num: number): string {
 	return thousandFormatter.format(num);
+}
+
+/**
+ * Format a count in a short form for a narrow space (eg. 12.3K). Counts below
+ * one thousand stay as they are.
+ */
+export function toShortCount(count: number): string {
+	return shortCountFormatter.format(count);
 }
 
 /**

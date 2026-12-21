@@ -7,6 +7,7 @@ import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import NotFound from "@base/NotFound";
 import RouteError from "@base/RouteError";
 import ShellErrorBoundary from "@base/ShellErrorBoundary";
+import { Toaster } from "@base/Toast";
 import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -100,6 +101,7 @@ function RootComponent() {
 		<QueryClientProvider client={queryClient}>
 			<RecentAuthenticationProvider>
 				<Outlet />
+				<Toaster />
 			</RecentAuthenticationProvider>
 		</QueryClientProvider>
 	);

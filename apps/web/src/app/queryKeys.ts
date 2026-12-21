@@ -1,10 +1,6 @@
 /** A value that can be used as a filter segment in a query key. */
 export type QueryKeyFilter =
-	| string
-	| number
-	| boolean
-	| undefined
-	| readonly (string | number)[];
+	string | number | boolean | undefined | readonly (string | number)[];
 
 /** An identifier for a single cached record. */
 export type QueryKeyId = string | number;

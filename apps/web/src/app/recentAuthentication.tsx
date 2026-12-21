@@ -294,6 +294,7 @@ export function RecentAuthenticationForm({
 		shouldUnregister: true,
 	});
 	const challengeMutation = useMutation({
+		meta: { errorToast: false },
 		mutationFn: (
 			challenge: Parameters<typeof challengeRecentAuthenticationFn>[0],
 		) => holdSessionEnd(() => challengeRecentAuthenticationFn(challenge)),
@@ -516,7 +517,8 @@ export function RecentAuthenticationForm({
 	);
 }
 
-function PasskeyNoticeText({ notice }: { notice: PasskeyNotice }) {
+/** A one-line notice about a failed passkey action. */
+export function PasskeyNoticeText({ notice }: { notice: PasskeyNotice }) {
 	const isError = notice.tone === "error";
 	const Icon = isError ? CircleAlert : Info;
 
@@ -524,11 +526,11 @@ function PasskeyNoticeText({ notice }: { notice: PasskeyNotice }) {
 		<p
 			role={isError ? "alert" : "status"}
 			className={cn(
-				"flex items-center gap-1 font-medium",
+				"flex items-start gap-1 font-medium",
 				isError ? "text-red-600" : "text-gray-600",
 			)}
 		>
-			<Icon aria-hidden className="shrink-0" size={14} />
+			<Icon aria-hidden className="h-lh shrink-0" size={14} />
 			{notice.message}
 		</p>
 	);

@@ -101,6 +101,7 @@ async function seedSubtraction(
 		.values({
 			name: `Subtraction ${Math.random()}`,
 			job_id: jobId,
+			user_id: userId,
 			...overrides,
 		})
 		.returning({ id: subtractions.id });
@@ -599,8 +600,11 @@ describe("handleGetSubtraction", () => {
 		});
 	});
 
-	it("serves no upload when the one a subtraction names has been removed", async () => {
-		const uploadId = await seedUpload({ name: "gone.fa.gz", removed: true });
+	it("serves no upload when the one a subtraction names has been deleted", async () => {
+		const uploadId = await seedUpload({
+			name: "gone.fa.gz",
+			deletedAt: new Date(),
+		});
 		const subtractionId = await seedSubtraction({ upload_id: uploadId });
 
 		const response = await handleGetSubtraction(

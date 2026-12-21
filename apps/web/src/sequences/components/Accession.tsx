@@ -1,3 +1,4 @@
+import { getMutationErrorMessage } from "@app/mutationErrors";
 import { getErrorStatus } from "@app/queryErrors";
 import Field, { FieldError, FieldLabel } from "@base/Field";
 import InputGroup, {
@@ -30,7 +31,15 @@ export default function Accession() {
 		setValue,
 	} = useFormContext<FormValues>();
 
-	const notFound = getErrorStatus(error) === 404;
+	function getAccessionError(): string | undefined {
+		if (!error) {
+			return errors.accession?.message;
+		}
+
+		return getErrorStatus(error) === 404
+			? "Accession not found"
+			: (getMutationErrorMessage(error) ?? undefined);
+	}
 
 	function handleAutoFill() {
 		mutate(getValues("accession"), {
@@ -70,9 +79,7 @@ export default function Accession() {
 					)}
 				</InputGroupAddon>
 			</InputGroup>
-			<FieldError>
-				{notFound ? "Accession not found" : errors.accession?.message}
-			</FieldError>
+			<FieldError>{getAccessionError()}</FieldError>
 		</Field>
 	);
 }

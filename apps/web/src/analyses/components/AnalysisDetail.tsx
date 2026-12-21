@@ -13,6 +13,7 @@ import {
 	SubviewHeaderTitle,
 } from "@base/Subview";
 import { useTimeText } from "@base/Time";
+import UserLabel from "@base/UserLabel";
 import { useFetchJob } from "@jobs/queries";
 import { useFetchSample } from "@samples/queries";
 import { useQueryClient } from "@tanstack/react-query";
@@ -25,8 +26,8 @@ import type {
 	FormattedNuvsAnalysis,
 	FormattedPathoscopeAnalysis,
 } from "../types";
-import { getWorkflowVersionLabel } from "../utils";
 import { PathoscopeViewer } from "./Pathoscope/PathoscopeViewer";
+import WorkflowVersionLabel from "./WorkflowVersionLabel";
 
 const unsuccessfulMessages: Partial<Record<JobState, string>> = {
 	cancelled: "Analysis cancelled",
@@ -135,7 +136,7 @@ export default function AnalysisDetail() {
 					{getWorkflowDisplayName(analysis.workflow)} for {sample.name}
 				</SubviewHeaderTitle>
 				<SubviewHeaderAttribution>
-					{analysis.user.username} started{" "}
+					<UserLabel user={analysis.user} /> started{" "}
 					<CreatedAt time={analysis.createdAt} /> · Workflow Version{" "}
 					<WorkflowVersion analysis={analysis} />
 				</SubviewHeaderAttribution>
@@ -192,19 +193,18 @@ type WorkflowVersionProps = {
  * The finalizing workflow version, clickable to copy the raw value.
  *
  * Only a real version is worth copying, so the absences — an unrecorded `null`
- * and a captured `"UNKNOWN"` — stay plain text.
+ * and a captured `"UNKNOWN"` — have nothing to copy.
  */
 function WorkflowVersion({ analysis }: WorkflowVersionProps) {
 	const version = analysis.workflowVersion;
-	const label = getWorkflowVersionLabel(analysis);
 
 	if (version === null || version === "UNKNOWN") {
-		return <>{label}</>;
+		return <WorkflowVersionLabel analysis={analysis} />;
 	}
 
 	return (
 		<CopyText tag="workflow-version" value={version}>
-			{label}
+			{version}
 		</CopyText>
 	);
 }

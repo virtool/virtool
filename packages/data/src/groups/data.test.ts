@@ -103,6 +103,22 @@ describe("findGroups", () => {
 		expect(underscore.items.map((group) => group.name)).toEqual(["lab_admins"]);
 	});
 
+	it("fills each page and counts without excluded groups", async () => {
+		const a = await seedGroup(db, { name: "group-a" });
+		const b = await seedGroup(db, { name: "group-b" });
+		await seedGroup(db, { name: "group-c" });
+		await seedGroup(db, { name: "group-d" });
+
+		const result = await findGroups(db, "", 1, 2, [a, b]);
+
+		expect(result.items.map((group) => group.name)).toEqual([
+			"group-c",
+			"group-d",
+		]);
+		expect(result.foundCount).toBe(2);
+		expect(result.pageCount).toBe(1);
+	});
+
 	it("paginates the matches", async () => {
 		for (const letter of ["a", "b", "c"]) {
 			await seedGroup(db, { name: `group-${letter}` });
@@ -145,6 +161,26 @@ describe("getGroup", () => {
 			{ id: alice, lifecycleState: "normal", username: "alice" },
 			{ id: bob, lifecycleState: "normal", username: "bob" },
 		]);
+	});
+
+	it("leaves out system and unknown principals but keeps a service", async () => {
+		const groupId = await seedGroup(db, { name: "technicians" });
+		const service = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+		const system = await seedUser(db, { kind: "system", username: "virtool" });
+		const unknown = await seedUser(db, {
+			kind: "unknown",
+			username: "unknown",
+		});
+		await addToGroup(db, service, groupId);
+		await addToGroup(db, system, groupId);
+		await addToGroup(db, unknown, groupId);
+
+		const group = await getGroup(db, groupId);
+
+		expect(group.users.map((user) => user.username)).toEqual(["uploader"]);
 	});
 
 	it("throws when the group does not exist", async () => {

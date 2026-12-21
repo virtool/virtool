@@ -1,5 +1,6 @@
 import { accountQueryKeys } from "@account/keys";
 import { RecentAuthenticationProvider } from "@app/recentAuthentication";
+import { parseSearch, stringifySearch } from "@app/searchParams";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	createMemoryHistory,
@@ -103,6 +104,8 @@ export async function renderWithRouter(
 		routeTree: rootRoute,
 		history: memoryHistory,
 		defaultPendingMinMs: 0,
+		parseSearch,
+		stringifySearch,
 	});
 
 	await router.load();
@@ -141,6 +144,8 @@ export function MemoryRouter({
 			routeTree: rootRoute,
 			history: createMemoryHistory({ initialEntries: [path || "/"] }),
 			defaultPendingMinMs: 0,
+			parseSearch,
+			stringifySearch,
 		});
 	});
 
@@ -187,6 +192,8 @@ export async function renderRoute(path: string, opts?: RenderRouteOptions) {
 		routeTree,
 		history: memoryHistory,
 		defaultPendingMinMs: 0,
+		parseSearch,
+		stringifySearch,
 		context: { queryClient },
 	});
 

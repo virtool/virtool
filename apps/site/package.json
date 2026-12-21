@@ -17,29 +17,30 @@
     "typecheck": "astro sync && tsc --noEmit"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "^0.4.10",
-    "@astrojs/mdx": "^8.1.6",
+    "@astrojs/markdown-satteri": "^0.5.0",
+    "@astrojs/mdx": "^8.2.0",
     "@astrojs/prism": "^4.1.2",
-    "@astrojs/sitemap": "^3.7.6",
-    "@lucide/astro": "^1.84.0",
+    "@astrojs/sitemap": "^3.7.8",
+    "@lucide/astro": "^1.94.0",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@virtool/changelog": "workspace:*",
     "@virtool/contracts": "workspace:*",
-    "astro": "^7.4.13",
+    "astro": "^7.5.2",
     "micromark": "^4.0.3",
     "micromark-extension-gfm": "^3.0.0",
     "node-cache": "^5.1.2",
     "prismjs": "^1.30.0",
     "satteri": "^0.11.7",
     "sharp": "^0.35.6",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "pagefind": "^1.6.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.3",
     "vitest": "^5.1.2",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.176.0"
   }
 }

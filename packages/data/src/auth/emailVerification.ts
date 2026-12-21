@@ -33,6 +33,9 @@ export class EmailVerificationRateLimitedError extends AppError {}
 /** The mail service could not accept the verification challenge. */
 export class EmailVerificationUnavailableError extends AppError {}
 
+/** An address-change link belongs to an account other than the signed-in one. */
+export class EmailChangeAccountMismatchError extends AppError {}
+
 /** Inputs for issuing and mailing a verification challenge in a transaction. */
 export type QueueEmailVerificationInput = {
 	userId: number;
@@ -230,11 +233,13 @@ export async function completeEmailVerification(
 				),
 			)
 			.limit(1);
-		if (
-			!target ||
-			(expectedUserId !== undefined && expectedUserId !== target.userId)
-		) {
+		if (!target) {
 			throw new SetupCredentialError();
+		}
+		// Thrown before the token is consumed, so the link still works for the
+		// account that requested the change.
+		if (expectedUserId !== undefined && expectedUserId !== target.userId) {
+			throw new EmailChangeAccountMismatchError();
 		}
 		await lockUserSetupCredentials(tx, target.userId);
 		const [challenge] = await tx

@@ -129,7 +129,7 @@ describe("PERIODIC_TASKS", () => {
 			evict_caches_lru: 3600,
 			cleanup_setup_state: 3600,
 			cleanup_auth_verifications: 3600,
-			reap_orphaned_uploads: 86400,
+			reap_orphaned_uploads: 3600,
 		});
 	});
 

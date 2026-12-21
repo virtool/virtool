@@ -9,6 +9,9 @@ import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { seedReference } from "../indexes/test/fixtures";
 import type { OtuDocument } from "../otus/data";
 import {
+	findUnbuiltByReference,
+	getMostRecentChange,
+	listByOtu,
 	MissingHistoryDiffError,
 	otuSpecifierKey,
 	patchOtusToVersions,
@@ -94,6 +97,7 @@ async function seedChange(values: {
 	otuVersion: string | null;
 	methodName: string;
 	referenceId?: number;
+	userId?: number;
 }): Promise<number> {
 	const row = takeFirstOrThrow(
 		await db
@@ -103,7 +107,7 @@ async function seedChange(values: {
 				created_at: new Date(),
 				description: "a change",
 				method_name: values.methodName,
-				user_id: userId,
+				user_id: values.userId ?? userId,
 				otu: values.otu,
 				otu_name: values.otu,
 				otu_version: values.otuVersion,
@@ -170,6 +174,44 @@ async function seedRenamedOtu(): Promise<void> {
 		renameDiff("Alpha", "Beta", 1),
 	);
 }
+
+describe("change attribution", () => {
+	it("gives the kind of the principal that made each change", async () => {
+		const systemId = await seedUser(db, {
+			kind: "system",
+			username: "system-principal",
+		});
+
+		await seedOtu({
+			_id: "otu_one",
+			name: "Gamma",
+			version: 0,
+			reference: { id: referenceId },
+			isolates: [],
+		});
+		await seedChange({
+			otu: "otu_one",
+			otuVersion: "0",
+			methodName: "create",
+			userId: systemId,
+		});
+
+		const expected = {
+			id: systemId,
+			username: "system-principal",
+			kind: "system",
+		};
+
+		const [listed] = await listByOtu(db, "otu_one");
+		expect(listed?.user).toEqual(expected);
+
+		const unbuilt = await findUnbuiltByReference(db, referenceId, 1, 25);
+		expect(unbuilt.items[0]?.user).toEqual(expected);
+
+		const latest = await getMostRecentChange(db, "otu_one");
+		expect(latest?.user).toEqual(expected);
+	});
+});
 
 describe("patchOtusToVersions", () => {
 	it("returns an empty map for no specifiers without querying", async () => {

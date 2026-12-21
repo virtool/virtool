@@ -1,12 +1,8 @@
+import { UploadCreateRequest } from "@virtool/contracts";
 import { requireAuthenticatedRequest } from "../auth/middleware";
 import { hasPermission } from "../auth/policy";
 import { getUploadErrorResponse } from "./errors";
-import {
-	cancelUpload,
-	finalizeUpload,
-	initializeUpload,
-	uploadInitSchema,
-} from "./service";
+import { cancelUpload, finalizeUpload, initializeUpload } from "./service";
 
 function jsonResponse(body: unknown, status: number): Response {
 	return Response.json(body, { status });
@@ -47,7 +43,7 @@ export async function handleUploadInitialize(
 		return jsonResponse({ message: "A JSON body is required." }, 400);
 	}
 
-	const parsed = uploadInitSchema.safeParse(input);
+	const parsed = UploadCreateRequest.safeParse(input);
 	if (!parsed.success) {
 		return jsonResponse({ message: "Invalid upload initialization." }, 422);
 	}

@@ -6,23 +6,29 @@ import { ViewHeader, ViewHeaderTitle } from "@base/View";
 import type { JobState } from "@virtool/contracts";
 import { Cog, SearchX } from "lucide-react";
 import { useSuspenseJobs } from "../queries";
-import { JobFilters } from "./Filters/JobFilters";
 import JobItem from "./JobItem";
+import JobsFilterBar from "./JobsFilterBar";
 
 const initialState: JobState[] = ["pending", "running"];
 
 type JobsListProps = {
 	page?: number;
-	setSearch?: (next: { page?: number; state?: JobState[] }) => void;
+	setSearch?: (next: {
+		page?: number;
+		state?: JobState[];
+		users?: number[];
+	}) => void;
 	states?: JobState[];
+	users?: number[];
 };
 
 export default function JobsList({
 	page = 1,
 	setSearch = () => {},
 	states = initialState,
+	users = [],
 }: JobsListProps) {
-	const { data } = useSuspenseJobs(page, 25, states);
+	const { data } = useSuspenseJobs(page, 25, states, users);
 
 	const {
 		items,
@@ -41,39 +47,39 @@ export default function JobsList({
 			<ViewHeader title="Jobs">
 				<ViewHeaderTitle>Jobs</ViewHeaderTitle>
 			</ViewHeader>
-			<div className="flex gap-4">
-				<ContainerNarrow>
-					{isEmpty ? (
-						<ListEmpty
-							icon={isFiltered ? SearchX : Cog}
-							title="No jobs found"
-							description={
-								isFiltered
-									? "No jobs match your filters."
-									: "No jobs have been run yet."
-							}
-						/>
-					) : (
-						<Pagination
-							storedPage={storedPage}
-							currentPage={page}
-							pageCount={pageCount}
-							onPageChange={(page) => setSearch({ page })}
-						>
-							<BoxGroup as="ul">
-								{items.map((item) => (
-									<JobItem key={item.id} as="li" {...item} />
-								))}
-							</BoxGroup>
-						</Pagination>
-					)}
-				</ContainerNarrow>
-				<JobFilters
+			<ContainerNarrow>
+				<JobsFilterBar
 					counts={counts}
-					setStates={(state) => setSearch({ state })}
+					onChangeStates={(state) => setSearch({ page: 1, state })}
+					onChangeUsers={(users) => setSearch({ page: 1, users })}
 					states={states}
+					users={users}
 				/>
-			</div>
+				{isEmpty ? (
+					<ListEmpty
+						icon={isFiltered ? SearchX : Cog}
+						title="No jobs found"
+						description={
+							isFiltered
+								? "No jobs match your filters."
+								: "No jobs have been run yet."
+						}
+					/>
+				) : (
+					<Pagination
+						storedPage={storedPage}
+						currentPage={page}
+						pageCount={pageCount}
+						onPageChange={(page) => setSearch({ page })}
+					>
+						<BoxGroup as="ul">
+							{items.map((item) => (
+								<JobItem key={item.id} as="li" {...item} />
+							))}
+						</BoxGroup>
+					</Pagination>
+				)}
+			</ContainerNarrow>
 		</>
 	);
 }

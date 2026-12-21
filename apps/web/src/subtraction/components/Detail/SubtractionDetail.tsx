@@ -1,6 +1,7 @@
 import { useCheckAdminRoleOrPermission } from "@administration/hooks";
 import { toGcContent } from "@app/format";
 import Alert from "@base/Alert";
+import Attribution from "@base/Attribution";
 import { BoxGroup, BoxGroupSection } from "@base/Box";
 import Link from "@base/Link";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
@@ -15,7 +16,6 @@ import {
 	type NucleotideComposition,
 } from "@virtool/contracts";
 import { TriangleAlert } from "lucide-react";
-import { SubtractionAttribution } from "../Attribution";
 import DeleteSubtraction from "./DeleteSubtraction";
 import EditSubtraction from "./EditSubtraction";
 
@@ -71,12 +71,7 @@ export default function SubtractionDetail() {
 								</ViewHeaderIcons>
 							)}
 						</ViewHeaderTitle>
-						{data.user ? (
-							<SubtractionAttribution
-								username={data.user.username}
-								time={data.createdAt}
-							/>
-						) : null}
+						<Attribution user={data.user} time={data.createdAt} />
 					</ViewHeader>
 					<Alert color="red" icon={TriangleAlert} level>
 						<span>
@@ -118,12 +113,7 @@ export default function SubtractionDetail() {
 						</ViewHeaderIcons>
 					)}
 				</ViewHeaderTitle>
-				{data.user ? (
-					<SubtractionAttribution
-						username={data.user.username}
-						time={data.createdAt}
-					/>
-				) : null}
+				<Attribution user={data.user} time={data.createdAt} />
 			</ViewHeader>
 			<BoxGroup>
 				<BoxGroupSection className="flex items-center justify-between">

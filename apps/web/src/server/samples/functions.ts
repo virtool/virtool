@@ -1,68 +1,38 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import {
-	SAMPLE_SORT_FIELDS,
+	perPageSchema,
+	rowIdSchema,
 	SampleCreateRequest,
+	SampleSearchRequest,
 	SampleUpdateRequest,
-	SORT_DIRECTIONS,
 } from "@virtool/contracts";
 import {
-	checkSampleRight,
-	createSample,
 	deleteSample,
 	findRecentlyViewedSamples,
-	findSamples,
 	getSample,
 	getSampleOwnerId,
 	listSampleGroups,
 	recordSampleView,
 	resolveSampleActor,
-	SampleFileDuplicateError,
-	SampleGroupNotFoundError,
-	SampleGroupRequiredError,
-	SampleLabelsNotFoundError,
-	SampleNameConflictError,
-	SampleNotFoundError,
 	type SampleRight,
-	SampleSubtractionsNotFoundError,
 	updateSample,
 	updateSampleRights,
 } from "@virtool/data/samples/data";
-import {
-	UploadNotFoundError,
-	UploadReservedError,
-} from "@virtool/data/uploads/data";
 import { z } from "zod";
 import { ForbiddenError } from "../auth/middleware";
 import { authenticated, permission } from "../auth/policy";
 import { db, storage } from "../composition";
 import { ClientError } from "../errors";
 import { logger } from "../logger";
+import { getSampleErrorResponse } from "./errors";
 import {
-	calendarDateSchema,
-	pageSchema,
-	perPageSchema,
-	rowIdSchema,
-	searchTermSchema,
-} from "../validation";
+	createSampleForUser,
+	findSamplesForUser,
+	hasSampleRight,
+} from "./service";
 
 const sampleIdSchema = z.object({
 	sampleId: rowIdSchema,
-});
-
-const findSamplesSchema = z.object({
-	page: pageSchema,
-	perPage: perPageSchema,
-	term: searchTermSchema,
-	labels: z.array(rowIdSchema).max(100).default([]),
-	workflows: z.array(z.string().max(100)).max(100).default([]),
-	users: z.array(rowIdSchema).max(100).default([]),
-	groups: z.array(rowIdSchema).max(100).default([]),
-	createdAfter: calendarDateSchema.optional(),
-	createdBefore: calendarDateSchema.optional(),
-	// A direction without a column falls back to the creation date below, so a
-	// shareable ``direction`` URL still orders the implicit column it marks.
-	sort: z.enum(SAMPLE_SORT_FIELDS).optional(),
-	direction: z.enum(SORT_DIRECTIONS).default("descending"),
 });
 
 // The group id (or legacy string), or null when none applies. `""` and `"none"`
@@ -84,99 +54,35 @@ const updateRightsSchema = sampleIdSchema.extend({
 const DELETABLE_JOB_STATES = new Set(["cancelled", "failed", "succeeded"]);
 
 function rethrowAsHttp(err: unknown): never {
-	if (err instanceof SampleNotFoundError) {
-		throw new ClientError("Sample not found.", 404);
-	}
-	if (err instanceof SampleNameConflictError) {
-		throw new ClientError("Sample name is already in use.", 400);
-	}
-	if (
-		err instanceof SampleLabelsNotFoundError ||
-		err instanceof SampleSubtractionsNotFoundError ||
-		err instanceof SampleGroupNotFoundError ||
-		err instanceof SampleGroupRequiredError ||
-		err instanceof SampleFileDuplicateError
-	) {
-		throw new ClientError(err.message, 400);
-	}
-	if (err instanceof UploadNotFoundError) {
-		throw new ClientError("File does not exist.", 400);
-	}
-	if (err instanceof UploadReservedError) {
-		throw new ClientError("File is already reserved.", 400);
+	const response = getSampleErrorResponse(err);
+	if (response) {
+		throw new ClientError(response.message, response.status);
 	}
 	throw err;
 }
 
 // The `authenticated()` floor guarantees a signed-in caller; this enforces the
-// per-sample right the operation needs on top of it. A lookup for a nonexistent
-// sample returns "allowed", so the subsequent fetch surfaces the 404 rather than
-// a misleading 403.
+// per-sample right the operation needs on top of it.
 const authorizeSample = createServerOnlyFn(
 	async (
 		sampleId: number,
 		userId: number,
 		right: SampleRight,
 	): Promise<void> => {
-		const actor = await resolveSampleActor(db, userId);
-
-		if (!(await checkSampleRight(db, sampleId, actor, right))) {
+		if (!(await hasSampleRight(sampleId, userId, right))) {
 			throw new ForbiddenError();
 		}
 	},
 );
 
-// A date filter names calendar days, but `created_at` is stored as a UTC
-// instant. Both bounds resolve against UTC midnight so that a filtered month
-// holds the same samples whatever timezone the viewer picked it in.
-function startOfUtcDay(date: string): Date {
-	return new Date(`${date}T00:00:00.000Z`);
-}
-
-// The upper bound covers the whole of its own day, so it resolves to the start
-// of the day after — the exclusive bound `findSamples` expects.
-function startOfNextUtcDay(date: string): Date {
-	const start = startOfUtcDay(date);
-	start.setUTCDate(start.getUTCDate() + 1);
-	return start;
-}
-
-function coerceGroup(group: string | number | null | undefined): number | null {
-	if (group == null || group === "" || group === "none") {
-		return null;
-	}
-	return typeof group === "number" ? group : Number(group);
-}
-
 export const findSamplesFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
-	.validator(findSamplesSchema)
-	.handler(async ({ context, data }) => {
-		const actor = await resolveSampleActor(db, context.principal.userId);
+	.validator(SampleSearchRequest)
+	.handler(({ context, data }) =>
+		findSamplesForUser(data, context.principal.userId),
+	);
 
-		return findSamples(
-			db,
-			{
-				page: data.page,
-				perPage: data.perPage,
-				term: data.term,
-				labels: data.labels,
-				users: data.users,
-				workflows: data.workflows,
-				groups: data.groups,
-				createdAfter: data.createdAfter
-					? startOfUtcDay(data.createdAfter)
-					: null,
-				createdBefore: data.createdBefore
-					? startOfNextUtcDay(data.createdBefore)
-					: null,
-				sort: { direction: data.direction, field: data.sort ?? "createdAt" },
-			},
-			actor,
-		);
-	});
-
-export const findRecentlyViewedSamplesFn = createServerFn({ method: "GET" })
+export const findRecentlyViewedSamplesFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(z.object({ perPage: perPageSchema }))
 	.handler(async ({ context, data }) => {
@@ -205,14 +111,14 @@ export const recordSampleViewFn = createServerFn({ method: "POST" })
 		}
 	});
 
-export const listSampleGroupsFn = createServerFn({ method: "GET" })
+export const listSampleGroupsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async ({ context }) => {
 		const actor = await resolveSampleActor(db, context.principal.userId);
 		return listSampleGroups(db, actor);
 	});
 
-export const getSampleFn = createServerFn({ method: "GET" })
+export const getSampleFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(sampleIdSchema)
 	.handler(async ({ context, data }) => {
@@ -229,20 +135,7 @@ export const createSampleFn = createServerFn({ method: "POST" })
 	.validator(SampleCreateRequest)
 	.handler(async ({ context, data }) => {
 		try {
-			const sample = await createSample(db, {
-				name: data.name,
-				host: data.host,
-				isolate: data.isolate,
-				locale: data.locale,
-				notes: data.notes,
-				libraryType: data.libraryType,
-				group: coerceGroup(data.group),
-				subtractions: data.subtractions,
-				labels: data.labels,
-				files: data.files,
-				userId: context.principal.userId,
-			});
-			return sample;
+			return await createSampleForUser(data, context.principal.userId);
 		} catch (err) {
 			return rethrowAsHttp(err);
 		}

@@ -84,14 +84,14 @@ describe("<Dashboard />", () => {
 		mockFindRecentlyViewedSamples([
 			createFakeSampleMinimal({
 				name: "Foo sample",
-				user: { username: "sample-owner", id: 1 },
+				user: { username: "sample-owner", id: 1, kind: "human" },
 			}),
 		]);
 		mockFindRecentlyViewedAnalyses([
 			createFakeAnalysisMinimal({
 				id: 12,
 				sample: { id: sample.id, name: sample.name },
-				user: { username: "analysis-owner", id: 2 },
+				user: { username: "analysis-owner", id: 2, kind: "human" },
 				workflow: "pathoscope",
 			}),
 		]);
@@ -192,7 +192,7 @@ describe("<Dashboard />", () => {
 		});
 		expect(
 			screen.getByRole("link", { name: "View 13 more samples of yours" }),
-		).toHaveAttribute("href", `/samples?users=%5B${account.id}%5D`);
+		).toHaveAttribute("href", `/samples?users=${account.id}`);
 	});
 
 	it("contains a failed card without taking down the rest of the dashboard", async () => {

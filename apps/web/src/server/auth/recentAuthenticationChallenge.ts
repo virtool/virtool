@@ -12,11 +12,7 @@ import {
 	hasPasskey,
 	setPasskeyCounter,
 } from "@virtool/data/auth/passkeys";
-import {
-	clearRateLimit,
-	getRateLimitKey,
-	spendRateLimit,
-} from "@virtool/data/auth/rateLimits";
+import { getRateLimitKey, spendRateLimit } from "@virtool/data/auth/rateLimits";
 import { hasVerifiedTotp } from "@virtool/data/auth/twoFactor";
 import type { Db } from "@virtool/data/db/pg";
 import type { BetterAuthPlugin } from "better-auth";
@@ -27,6 +23,10 @@ import {
 } from "better-auth/api";
 import { generateRandomString } from "better-auth/crypto";
 import { z } from "zod";
+import {
+	clearProofAttempts,
+	spendProofAttempt,
+} from "./recentAuthenticationBudget";
 
 export const RECENT_AUTHENTICATION_PATH = "/virtool-session/challenge";
 
@@ -35,9 +35,6 @@ const PASSKEY_CHALLENGE_COOKIE = "step_up_passkey";
 const PASSKEY_CHALLENGE_MAX_AGE_SECONDS = 300;
 
 const PASSKEY_CHALLENGE_TYPE = "step-up";
-
-// Matches the lockout that Better Auth applies to TOTP at sign-in.
-const FAILURE_RULE = { window: 900, max: 10 };
 
 // A code stays valid for about 90 seconds on the clock of the web instance
 // that checks it. The margin covers an instance whose clock runs behind.
@@ -122,10 +119,6 @@ function getSessionUserId(user: { id: string | number }): number {
 		throw new APIError("UNAUTHORIZED");
 	}
 	return userId;
-}
-
-function getFailureKey(userId: number): string {
-	return getRateLimitKey("step-up", "user", String(userId));
 }
 
 function getUsedCodeKey(userId: number, code: string): string {
@@ -272,8 +265,7 @@ export function recentAuthenticationPlugin({
 					}
 
 					if (ctx.body.method !== "passkey") {
-						const failureKey = getFailureKey(userId);
-						if (!(await spendRateLimit(db, failureKey, FAILURE_RULE))) {
+						if (!(await spendProofAttempt(db, userId))) {
 							throw new APIError("TOO_MANY_REQUESTS", {
 								code: "STEP_UP_LOCKED",
 								message: "Too many failed attempts",
@@ -296,7 +288,7 @@ export function recentAuthenticationPlugin({
 							}
 						}
 
-						await clearRateLimit(db, failureKey);
+						await clearProofAttempts(db, userId);
 						return ctx.json({ status: true });
 					}
 

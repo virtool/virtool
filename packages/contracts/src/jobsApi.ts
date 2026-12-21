@@ -31,10 +31,10 @@
 // with the web app's `/jobs/{jobId}` route.
 //
 //   POST   /jobs/claim                         CreateJobClaimRequest -> JobClaimed     (200 | 404 no job available | 422 unclaimable workflow)
-//   GET    /jobs/{jobId}                       -                     -> JobsApiJob     (200 | 401 | 403 | 404)
+//   GET    /jobs/{jobId}                       -                     -> WorkflowJob    (200 | 401 | 403 | 404)
 //   POST   /jobs/{jobId}/steps/{stepId}/start  StartJobStepRequest   -> JobStepStarted (200 | 401 | 403 | 404 | 409)
 //   PUT    /jobs/{jobId}/ping                  -                     -> JobPing        (200 | 401 terminal | 403 | 404)
-//   POST   /jobs/{jobId}/finish                -                     -> JobsApiJob     (200 | 401 | 403 | 404 | 409)
+//   POST   /jobs/{jobId}/finish                -                     -> WorkflowJob    (200 | 401 | 403 | 404 | 409)
 //   PATCH  /samples/{id}                       FinalizeSampleRequest      -> Sample
 //   PATCH  /subtractions/{id}                  FinalizeSubtractionRequest -> Subtraction
 //   PATCH  /analyses/{id}                      FinalizeAnalysisRequest    -> Analysis
@@ -116,39 +116,17 @@ export const CreateJobClaimRequest = JobClaim.extend({
 export type CreateJobClaimRequest = z.infer<typeof CreateJobClaimRequest>;
 
 /**
- * Read a job's user from a jobs API that sends `handle`, `username`, or both.
+ * The user that started a job, as a runner reads them.
  *
- * Runners built before the rename to `username` require `handle`, so the jobs
- * API sends both names for one release. This accepts either, so new runners
- * work against an old jobs API too.
+ * Omits `kind`. Workflow images and the jobs API deploy in any order, and a
+ * runner refuses a response that lacks a required field.
  */
-const JobsApiUser = z.preprocess(function readLegacyHandle(value) {
-	if (
-		typeof value === "object" &&
-		value !== null &&
-		!("username" in value) &&
-		"handle" in value
-	) {
-		return { ...value, username: value.handle };
-	}
-	return value;
-}, UserNested);
+const JobUser = UserNested.omit({ kind: true });
 
-/** A job's user as the jobs API sends it, with `handle` beside `username`. */
-export type JobsApiUserResponse = UserNested & { handle: string };
+/** A job as the jobs API serves it to its runner. */
+export const WorkflowJob = Job.extend({ user: JobUser });
 
-/** Get the user the jobs API sends, carrying `handle` for runners built before the rename. */
-export function toJobsApiUserResponse(user: UserNested): JobsApiUserResponse {
-	return { ...user, handle: user.username };
-}
-
-/** Response to `GET /jobs/{jobId}` and `POST /jobs/{jobId}/finish`, read by a runner. */
-export const JobsApiJob = Job.extend({ user: JobsApiUser });
-
-/** The job the jobs API sends, with the user's `handle` beside the `username`. */
-export type JobsApiJobResponse = Omit<Job, "user"> & {
-	user: JobsApiUserResponse;
-};
+export type WorkflowJob = z.infer<typeof WorkflowJob>;
 
 /** Response to `POST /jobs/claim` — the claimed job and its one-time runner key. */
 export const JobClaimed = z.object({
@@ -170,16 +148,11 @@ export const JobClaimed = z.object({
 
 	state: JobState,
 	steps: z.array(JobStep),
-	user: JobsApiUser,
+	user: JobUser,
 	workflow: JobWorkflow,
 });
 
 export type JobClaimed = z.infer<typeof JobClaimed>;
-
-/** The claim response the jobs API sends, with the user's `handle` beside the `username`. */
-export type JobClaimedResponse = Omit<JobClaimed, "user"> & {
-	user: JobsApiUserResponse;
-};
 
 /**
  * Response to `PUT /jobs/{jobId}/ping`.
@@ -397,9 +370,9 @@ export type WorkflowSampleRead = z.infer<typeof WorkflowSampleRead>;
  * carry `sample_id` and nothing else, and an uploads route of its own would be
  * a second round trip for two columns.
  *
- * The order is `sample_uploads.index` — the position the upload held in the
- * create request — which is what decides whether it becomes `reads_1.fq.gz` or
- * `reads_2.fq.gz`. Nothing else links the two, so a run must not reorder them.
+ * The order is the position the upload held in the create request, which is what
+ * decides whether it becomes `reads_1.fq.gz` or `reads_2.fq.gz`. Nothing else
+ * links the two, so a run must not reorder them.
  *
  * Every field but the id is nullable because every column behind it is:
  * `uploads.name`, `uploads.size` and `uploads.storage_key` are all open. A

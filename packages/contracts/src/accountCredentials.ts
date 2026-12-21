@@ -1,11 +1,11 @@
 import { INVALID_EMAIL_MESSAGE, isValidEmail } from "./emailAddress";
-import { checkPasswordLength } from "./passwordPolicy";
+import { checkNewPassword } from "./passwordCheck";
 import {
+	getReservedUsernameMessage,
 	INVALID_USERNAME_MESSAGE,
 	isReservedUsername,
 	isValidUsername,
 	normalizeUsername,
-	RESERVED_USERNAME_MESSAGE,
 } from "./username";
 
 /** The username, email, and password for a new account. */
@@ -19,6 +19,8 @@ export type AccountCredentials = {
  * Check new account credentials against the username, email, and password
  * rules.
  *
+ * Server-only, because the password rules include the common-password list.
+ *
  * The username is checked in its normalized form, so the caller may pass it in
  * any case. Throws an `Error` with a message that a form can show to the user.
  */
@@ -31,10 +33,10 @@ export function checkAccountCredentials(
 		throw new Error(INVALID_USERNAME_MESSAGE);
 	}
 	if (isReservedUsername(username)) {
-		throw new Error(RESERVED_USERNAME_MESSAGE);
+		throw new Error(getReservedUsernameMessage(username));
 	}
 	if (!isValidEmail(credentials.email)) {
 		throw new Error(INVALID_EMAIL_MESSAGE);
 	}
-	checkPasswordLength(credentials.password, minimumPasswordLength);
+	checkNewPassword(credentials.password, minimumPasswordLength);
 }

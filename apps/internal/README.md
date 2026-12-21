@@ -1,6 +1,6 @@
 # @virtool/internal
 
-Virtool's internal service. One image, `ghcr.io/virtool/internal`, carries five
+Virtool's internal service. One image, `ghcr.io/virtool/internal`, carries six
 processes. The first argument selects the process
 (`node dist/index.mjs <command>`). See [Images](../../README.md#images) for the
 shared image pipeline.
@@ -12,13 +12,14 @@ shared image pipeline.
 | `migrate`          | Applies pending Drizzle migrations, then exits. Run as an init Job.               |
 | `data-migrations`  | Inspects recorded audits and backfills. Run as a Job.                             |
 | `auth-remediation` | Reports how many accounts have not completed email remediation.                   |
+| `upload-sweep`     | Reports how many objects and rows the upload sweep would delete.                  |
 
 Run `serve` and `run` as separate containers.
 
 `serve`, `run`, `migrate`, and `data-migrations` report errors to Sentry,
 tagged `service: jobs-api`, `service: tasks`, `service: migrate`, and
-`service: data-migrations`. `auth-remediation` logs failures and exits non-zero
-without sending them to Sentry.
+`service: data-migrations`. `auth-remediation` and `upload-sweep` log failures
+and exit non-zero without sending them to Sentry.
 
 When `migrate` runs a data migration, an attempt that errors is reported as an
 exception. An attempt that fails with findings is reported as one issue per key
@@ -35,6 +36,39 @@ Unmigrated users do not block the cutover, because they can still complete
 email remediation after it. Unmigrated users do not change the exit code. The
 command exits non-zero only when it fails, for example when it can't read the
 database.
+
+## `upload-sweep`: dry run of the upload sweep
+
+Each hour, `run` spawns a `reap_orphaned_uploads` task. The task deletes
+unfinished uploads that are older than the age limit. It then finishes the
+removal of uploads that are marked as deleted: it deletes each object, clears the
+`storage_key`, and deletes each row that no sample, subtraction, or reference
+names. If an object deletion fails, the key and the row stay, and the next task
+tries again. A deletion of an object that is already gone is not a failure.
+
+The task works in batches of 100 rows. If it is interrupted, the next task
+continues with the rows that remain. Administrators stop the deletion with
+**Clean up uploads** on the **Uploads** page in **Administration**. The task still
+runs each hour and records the usage for the charts.
+
+A deleted row can't be recovered. Run
+`node dist/index.mjs upload-sweep report` against the production database
+before the first sweep. It writes one JSON document and changes nothing:
+
+```json
+{
+	"objects": 1200,
+	"rows": 35
+}
+```
+
+`objects` is the number of object deletions the sweep would try. `rows` is the
+number of upload rows it would delete. Almost every finalized sample that
+predates this sweep has an upload with a storage key, so the first sweep tries
+to delete those objects again.
+
+To review the report before any row is deleted, turn **Clean up uploads** off before the
+deploy, and turn it on after the review.
 
 ## `serve`: the jobs API
 
@@ -157,6 +191,67 @@ ORDER BY id;
 This query works only on a database that hasn't reached the migration that drops
 the `handle` column.
 
+`upload_claims@1` soft-deletes each reserved upload that no sample upload
+row names. These uploads are already hidden from users. Their files stay in
+object storage until the upload sweep deletes them. Before deploy, list them with their storage keys:
+
+```sql
+SELECT id, storage_key FROM public.uploads u
+WHERE reserved AND NOT removed AND deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM public.sample_uploads su WHERE su.upload_id = u.id)
+ORDER BY id;
+```
+
+This query works only on a database that hasn't reached the migration that drops
+the `sample_uploads` table.
+
+`ownerless_rows@1` makes the `unknown` principal the owner of each sample,
+subtraction, and banner that has no owner. Users then see "Unknown user" as the
+owner. Banners without an owner were hidden before, so an active one shows to
+all users after the deploy. Before deploy, find it:
+
+```sql
+SELECT id, message FROM public.banners WHERE active AND user_id IS NULL;
+```
+
+`sample_read_uploads@1` links each read to its sample and to the upload it came
+from. It makes only the repairs that the sample upload rows support. It fails on
+each row that it can't repair, but keeps the repairs that it made. Read and
+remediate the findings by code:
+
+| Code                      | Subject              | Problem                                                                                 |
+| ------------------------- | -------------------- | --------------------------------------------------------------------------------------- |
+| `unknown_read_sample`     | `sample-read:<id>`   | The read has no sample ID, and its text key doesn't identify one sample.                |
+| `duplicate_read_name`     | `sample-read:<id>`   | The read has no sample ID, and its sample already has a read with the same name.        |
+| `shared_upload`           | `upload:<id>`        | More than one read names the upload, and no sample upload row shows which one is wrong. |
+| `unmatched_sample_upload` | `sample-upload:<id>` | A finished sample names the upload, but none of its reads do.                           |
+
+Before deploy, list the uploads that more than one read names. The data
+migration can repair some of them:
+
+```sql
+SELECT upload, array_agg(id ORDER BY id) AS read_ids FROM public.sample_reads
+WHERE upload IS NOT NULL GROUP BY upload HAVING count(*) > 1 ORDER BY upload;
+```
+
+`retired_upload_state@1` gives each removed upload a deletion time, and each
+unfinished sample the pending reads that it doesn't have. It fails with the
+`unmatched_sample_upload` code if a sample upload row of an existing sample still
+has no read. The subject is `sample-upload:<id>`. Before you deploy it, make sure
+that every server creates pending reads with each sample. Otherwise, an older
+server can create samples that the data migration doesn't see.
+
+`dropped_upload_state@1` checks that no data is lost when the next migration drops
+the `sample_uploads` table and the `reserved`, `removed`, and `removed_at` columns
+of `uploads`. It changes nothing. Before you deploy it, make sure that every
+server runs version 42.74.0 or later. Earlier servers fail when the table and
+columns are gone. Read and remediate the findings by code:
+
+| Code                         | Subject              | Problem                                                                 |
+| ---------------------------- | -------------------- | ----------------------------------------------------------------------- |
+| `removed_upload_not_deleted` | `upload:<id>`        | The upload is marked as removed, but it has no deletion time.           |
+| `unmatched_sample_upload`    | `sample-upload:<id>` | An existing sample names the upload, but none of the sample's reads do. |
+
 ## Metrics
 
 `serve` exposes `GET /metrics` on port 9950 and `run` on port 9900. Set
@@ -186,7 +281,7 @@ for file-backed values and key rotation. `serve` and `run` also need
 
 `migrate` reads only `VT_POSTGRES_URL`, `VT_MIGRATIONS_PATH`, and
 `VT_SENTRY_DSN`. `data-migrations` reads only `VT_POSTGRES_URL` and
-`VT_SENTRY_DSN`. `auth-remediation` reads only `VT_POSTGRES_URL`.
+`VT_SENTRY_DSN`. `auth-remediation` and `upload-sweep` read only `VT_POSTGRES_URL`.
 
 | Variable                       | Type                       | Default            | Use                                                                                                                                                                                                  |
 | ------------------------------ | -------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

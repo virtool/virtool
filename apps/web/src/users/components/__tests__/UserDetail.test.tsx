@@ -15,14 +15,14 @@ import {
 	mockUpdateUser,
 	userServerFnMocks,
 } from "@tests/server-fn/users";
-import { renderWithProviders } from "@tests/setup";
+import { renderWithRouter } from "@tests/setup";
 import UserDetail from "@users/components/UserDetail";
 import type { Group, User } from "@virtool/contracts";
 import { beforeEach, describe, expect, it } from "vitest";
 
 function renderUserDetail(target: User, twoFactorEnabled = false) {
 	mockGetUser(target.id, target, twoFactorEnabled);
-	return renderWithProviders(<UserDetail userId={target.id} />);
+	return renderWithRouter(<UserDetail userId={target.id} />);
 }
 
 async function submitUsername(username: string) {
@@ -61,14 +61,14 @@ describe("<UserDetail />", () => {
 				groups,
 			});
 
-			renderUserDetail(userDetail);
+			await renderUserDetail(userDetail);
 
 			expect(await screen.findByText(userDetail.username)).toBeInTheDocument();
 			expect(screen.getByLabelText("Administrator")).toBeInTheDocument();
 		});
 
 		it("should render correctly when [administratorRole=null] and canModifyUser=false", async () => {
-			renderUserDetail(user);
+			await renderUserDetail(user);
 
 			expect(await screen.findByText("Group 4")).toBeInTheDocument();
 			expect(screen.queryByLabelText("Administrator")).not.toBeInTheDocument();
@@ -80,7 +80,7 @@ describe("<UserDetail />", () => {
 			mockGetAccount(createFakeAccount({ administratorRole: "users" }));
 			const adminUser = createFakeUser({ administratorRole: "full" });
 
-			renderUserDetail(adminUser);
+			await renderUserDetail(adminUser);
 
 			expect(
 				await screen.findByText(
@@ -95,7 +95,7 @@ describe("<UserDetail />", () => {
 
 		it("should handle user deactivation", async () => {
 			const updateUser = mockUpdateUser(user.id, 200, { active: false });
-			renderUserDetail(user);
+			await renderUserDetail(user);
 
 			await userEvent.click(
 				await screen.findByRole("button", { name: "Deactivate" }),
@@ -109,7 +109,7 @@ describe("<UserDetail />", () => {
 			const updateUser = mockUpdateUser(inactiveUser.id, 200, {
 				active: true,
 			});
-			renderUserDetail(inactiveUser);
+			await renderUserDetail(inactiveUser);
 
 			await userEvent.click(
 				await screen.findByRole("button", { name: "Activate" }),
@@ -119,11 +119,26 @@ describe("<UserDetail />", () => {
 		});
 	});
 
+	it("doesn't offer deactivation on the administrator's own page", async () => {
+		const self = createFakeUser({ active: true, administratorRole: "full" });
+		mockGetAccount(
+			createFakeAccount({ id: self.id, administratorRole: "full" }),
+		);
+
+		await renderUserDetail(self);
+
+		expect(await screen.findByText("Change Username")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Deactivate" }),
+		).not.toBeInTheDocument();
+		expect(screen.queryByText("Danger Zone")).not.toBeInTheDocument();
+	});
+
 	describe("<RevokeUserAccess />", () => {
 		it("lets an administrator revoke a user's access", async () => {
 			const revokeUserAccess = mockRevokeUserAccess(user);
 
-			renderUserDetail(user);
+			await renderUserDetail(user);
 
 			await userEvent.click(
 				await screen.findByRole("button", { name: "Revoke" }),
@@ -143,7 +158,7 @@ describe("<UserDetail />", () => {
 			const enrolled = createFakeUser();
 			const resetUserTotp = mockResetUserTotp(enrolled);
 
-			renderUserDetail(enrolled, true);
+			await renderUserDetail(enrolled, true);
 
 			await userEvent.click(
 				await screen.findByRole("button", { name: "Reset" }),
@@ -164,7 +179,7 @@ describe("<UserDetail />", () => {
 				username: "new_username",
 			});
 
-			renderUserDetail(user);
+			await renderUserDetail(user);
 
 			expect(await screen.findByText("Change Username")).toBeInTheDocument();
 			expect(screen.getByLabelText("Username")).toHaveValue(user.username);
@@ -183,7 +198,7 @@ describe("<UserDetail />", () => {
 				.mockRejectedValueOnce(new Error("User already exists."))
 				.mockRejectedValueOnce(new Error("Reserved username: virtool"));
 
-			renderUserDetail(user);
+			await renderUserDetail(user);
 
 			await submitUsername("taken_username");
 			expect(
@@ -208,7 +223,7 @@ describe("<UserDetail />", () => {
 				upload_file: false,
 			};
 
-			renderUserDetail(createFakeUser({ permissions }));
+			await renderUserDetail(createFakeUser({ permissions }));
 
 			expect(await screen.findByText("Permissions")).toBeInTheDocument();
 			expect(
@@ -230,7 +245,9 @@ describe("<UserDetail />", () => {
 		});
 
 		it("shows the role selector when managing another user", async () => {
-			renderUserDetail(createFakeUser({ id: 2, administratorRole: null }));
+			await renderUserDetail(
+				createFakeUser({ id: 2, administratorRole: null }),
+			);
 
 			expect(await screen.findByText("Administrator Role")).toBeInTheDocument();
 			expect(screen.getByText("Select administrator role")).toBeInTheDocument();
@@ -240,7 +257,7 @@ describe("<UserDetail />", () => {
 			const target = createFakeUser({ id: 2, administratorRole: "users" });
 			const setAdministratorRole = mockSetAdministratorRole(target);
 
-			renderUserDetail(target);
+			await renderUserDetail(target);
 
 			await userEvent.click(
 				await screen.findByRole("button", {
@@ -254,7 +271,7 @@ describe("<UserDetail />", () => {
 		it("is hidden for a full administrator viewing their own account", async () => {
 			const self = createFakeUser({ id: 1, administratorRole: "full" });
 
-			renderUserDetail(self);
+			await renderUserDetail(self);
 
 			expect(await screen.findByText(self.username)).toBeInTheDocument();
 			expect(screen.queryByText("Administrator Role")).not.toBeInTheDocument();

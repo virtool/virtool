@@ -20,10 +20,9 @@ import type { CreateSampleStep } from "./types";
  * One call, carrying the quality data and the manifest together, so a run
  * cannot end with the sample flipped ready and its reads rows missing.
  *
- * The reads are processed in `sample_uploads.index` order and named by
- * position, which is the only thing linking an upload to the reads file it
- * becomes: `finalizeSample` pairs the rows it writes with the uploads by that
- * same order.
+ * The reads are processed in the order the jobs API served the uploads and named
+ * by position. `finalizeSample` completes the pending read of the same name, so
+ * a different order would link each file to the wrong upload.
  *
  * **There is no delete on failure.** A failed run leaves an unfinalized row for
  * the user to remove, and the jobs API exposes no destructive route a job key

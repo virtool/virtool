@@ -1,3 +1,71 @@
+## 42.61.16 (2026-12-21)
+
+### Maintenance
+
+- Correct the description of the order of sample uploads ([#4323](https://github.com/virtool/virtool/pull/4323))
+
+#### Update development dependencies ([#4328](https://github.com/virtool/virtool/pull/4328))
+
+The `virtool` release lists each bump.
+
+#### Update production dependencies ([#4329](https://github.com/virtool/virtool/pull/4329))
+
+The `virtool` release lists each bump.
+
+## 42.61.15 (2026-12-18)
+
+### Maintenance
+
+- Describe the public API request fields in the shared contracts package ([#4314](https://github.com/virtool/virtool/pull/4314))
+
+## 42.61.14 (2026-12-18)
+
+### Maintenance
+
+- Update the shared job contract ([#4308](https://github.com/virtool/virtool/pull/4308))
+
+## 42.61.13 (2026-12-14)
+
+### Maintenance
+
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+
+#### Update development dependencies ([#4289](https://github.com/virtool/virtool/pull/4289))
+
+The `virtool` release lists each bump.
+
+#### Update production dependencies ([#4290](https://github.com/virtool/virtool/pull/4290))
+
+The `virtool` release lists each bump.
+
+## 42.61.12 (2026-12-07)
+
+### Maintenance
+
+- Add the analysis create request to the shared contracts package ([#4275](https://github.com/virtool/virtool/pull/4275))
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+- Refresh the lockfile ([#4280](https://github.com/virtool/virtool/pull/4280))
+
+#### Update development dependencies ([#4278](https://github.com/virtool/virtool/pull/4278))
+
+The `virtool` release lists each bump.
+
+#### Update production dependencies ([#4279](https://github.com/virtool/virtool/pull/4279))
+
+The `virtool` release lists each bump.
+
+## 42.61.11 (2026-12-04)
+
+### Maintenance
+
+- Export the permission list from the shared contracts package ([#4271](https://github.com/virtool/virtool/pull/4271))
+
+## 42.61.10 (2026-12-04)
+
+### Maintenance
+
+- Remove the handle field from the jobs API ([#4263](https://github.com/virtool/virtool/pull/4263))
+
 ## 42.61.9 (2026-12-02)
 
 ### Maintenance

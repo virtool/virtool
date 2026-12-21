@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
 	afterAll,
@@ -13,6 +14,7 @@ import {
 import { hashPassword, verifyPassword } from "../auth/password";
 import { issueSetupTokenInTransaction } from "../auth/setup";
 import { seedSession, seedUser } from "../auth/test/fixtures";
+import { createKeyring } from "../crypto/keyring";
 import type { Db, PgClient } from "../db/pg";
 import { authSessions } from "../db/schema/auth";
 import { groups, userGroups } from "../db/schema/groups";
@@ -23,9 +25,12 @@ import { createEmitter } from "../events/emit";
 import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { seedSettings } from "../settings/test/fixtures";
 import { testLogger } from "../test/logger";
+import { LastFullAdministratorError } from "./administrators";
 import {
 	changePassword,
+	createFirstAdministrator,
 	createUser,
+	FirstAdministratorExistsError,
 	findAdministeredUsers,
 	findUsers,
 	GroupMembershipError,
@@ -678,8 +683,8 @@ describe("changePassword", () => {
 		expect(
 			await verifyPassword("new_password_123", after?.password as Buffer),
 		).toBe(true);
-		expect(after?.lastPasswordChange.getTime()).toBeGreaterThanOrEqual(
-			before?.lastPasswordChange.getTime() ?? 0,
+		expect(after?.lastPasswordChange?.getTime()).toBeGreaterThanOrEqual(
+			before?.lastPasswordChange?.getTime() ?? 0,
 		);
 		expect(account.id).toBe(userId);
 	});
@@ -765,11 +770,43 @@ describe("changePassword", () => {
 });
 
 describe("getUserCount", () => {
-	it("counts every user row", async () => {
+	it("counts human users and ignores principals", async () => {
+		await seedUser(db, { username: "unknown", kind: "unknown" });
+		await seedUser(db, { username: "virtool", kind: "system" });
 		expect(await getUserCount(db)).toBe(0);
 		await seedUser(db, { username: "alice" });
 		await seedUser(db, { username: "bob" });
 		expect(await getUserCount(db)).toBe(2);
+	});
+});
+
+describe("createFirstAdministrator", () => {
+	const input = {
+		username: "ada",
+		email: "ada@example.com",
+		password: "a long enough password",
+		deliveryAvailable: false,
+		getVerificationUrl: (token: string) => `https://virtool.test/${token}`,
+		keyring: createKeyring(randomBytes(32).toString("base64"), undefined),
+		lastSeenChangelogAt: new Date("2026-01-01T00:00:00Z"),
+	};
+
+	it("creates the administrator when only principals exist", async () => {
+		await seedUser(db, { username: "unknown", kind: "unknown" });
+		await seedUser(db, { username: "virtool", kind: "system" });
+
+		const { user } = await createFirstAdministrator(db, input);
+
+		expect(user.username).toBe("ada");
+		expect(user.administratorRole).toBe("full");
+	});
+
+	it("refuses once a human user exists", async () => {
+		await seedUser(db, { username: "alice" });
+
+		await expect(createFirstAdministrator(db, input)).rejects.toBeInstanceOf(
+			FirstAdministratorExistsError,
+		);
 	});
 });
 
@@ -778,17 +815,17 @@ describe("listUsers", () => {
 		await seedUser(db, { username: "charlie" });
 		await seedUser(db, { username: "alice" });
 		await seedUser(db, { username: "bob", active: false });
+		await seedUser(db, { kind: "service", username: "dave" });
 
 		const result = await listUsers(db);
 
 		expect(result).toEqual([
-			{ id: expect.any(Number), username: "alice" },
-			{ id: expect.any(Number), username: "charlie" },
+			{ id: expect.any(Number), username: "alice", kind: "human" },
+			{ id: expect.any(Number), username: "charlie", kind: "human" },
+			{ id: expect.any(Number), username: "dave", kind: "service" },
 		]);
 	});
 
-	// This answers "who can something be assigned to", and an account that
-	// cannot sign in yet is not an answer to it.
 	it("leaves out a pending account", async () => {
 		await seedUser(db, { username: "alice" });
 		await seedUser(db, { username: "bob", lifecycleState: "pending" });
@@ -885,6 +922,19 @@ describe("findUsers", () => {
 
 		expect(active.items.map((user) => user.username)).toEqual(["alice"]);
 		expect(inactive.items.map((user) => user.username)).toEqual(["bob"]);
+	});
+
+	it("fills each page and counts without excluded users", async () => {
+		const a = await seedUser(db, { username: "a" });
+		const b = await seedUser(db, { username: "b" });
+		await seedUser(db, { username: "c" });
+		await seedUser(db, { username: "d" });
+
+		const result = await findUsers(db, { perPage: 2, excludeIds: [a, b] });
+
+		expect(result.items.map((user) => user.username)).toEqual(["c", "d"]);
+		expect(result.foundCount).toBe(2);
+		expect(result.pageCount).toBe(1);
 	});
 
 	it("paginates and reports the page count", async () => {
@@ -1121,6 +1171,7 @@ describe("createUser", () => {
 
 describe("setAdministratorRole", () => {
 	it("assigns and clears the administrator role", async () => {
+		await seedUser(db, { administratorRole: "full", username: "bob" });
 		const userId = await seedUser(db);
 
 		const promoted = await setAdministratorRole(db, userId, "full");
@@ -1128,6 +1179,15 @@ describe("setAdministratorRole", () => {
 
 		const demoted = await setAdministratorRole(db, userId, null);
 		expect(demoted.administratorRole).toBeNull();
+	});
+
+	it("refuses to demote the last full administrator", async () => {
+		const userId = await seedUser(db, { administratorRole: "full" });
+
+		await expect(
+			setAdministratorRole(db, userId, "users"),
+		).rejects.toBeInstanceOf(LastFullAdministratorError);
+		expect(await getAdministratorRole(db, userId)).toBe("full");
 	});
 
 	it("throws when the user does not exist", async () => {
@@ -1160,6 +1220,21 @@ describe("listAdministratorRoles", () => {
 			"users",
 			"base",
 		]);
+	});
+});
+
+describe("updateUser deactivation", () => {
+	it("refuses to deactivate the last full administrator", async () => {
+		const userId = await seedUser(db, { administratorRole: "full" });
+
+		await expect(
+			updateUser(db, userId, { active: false }),
+		).rejects.toBeInstanceOf(LastFullAdministratorError);
+		const [row] = await db
+			.select({ active: users.active })
+			.from(users)
+			.where(eq(users.id, userId));
+		expect(row?.active).toBe(true);
 	});
 });
 
@@ -1203,4 +1278,69 @@ describe("changePassword on a pending account", () => {
 			}),
 		).rejects.toBeInstanceOf(InvalidPasswordError);
 	});
+});
+
+describe("principal kinds", () => {
+	async function seedPrincipals() {
+		const alice = await seedUser(db, { username: "alice" });
+		const service = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+		const system = await seedUser(db, { kind: "system", username: "virtool" });
+		const unknown = await seedUser(db, {
+			kind: "unknown",
+			username: "unknown",
+		});
+		return { alice, service, system, unknown };
+	}
+
+	it("lists humans and services as owners", async () => {
+		await seedPrincipals();
+
+		expect((await listUsers(db)).map((user) => user.username)).toEqual([
+			"alice",
+			"uploader",
+		]);
+	});
+
+	it("searches and counts only humans", async () => {
+		await seedPrincipals();
+
+		const result = await findUsers(db, {});
+
+		expect(result.items.map((user) => user.username)).toEqual(["alice"]);
+		expect(result.foundCount).toBe(1);
+		expect(result.totalCount).toBe(1);
+	});
+
+	it("lists and counts only humans for administration", async () => {
+		await seedPrincipals();
+
+		const result = await findAdministeredUsers(db, {});
+
+		expect(result.items.map((user) => user.username)).toEqual(["alice"]);
+		expect(result.foundCount).toBe(1);
+		expect(result.totalCount).toBe(1);
+	});
+
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses to read or edit a %s principal as a user",
+		async (kind) => {
+			const ids = await seedPrincipals();
+			const userId = ids[kind];
+
+			await expect(getUser(db, userId)).rejects.toBeInstanceOf(
+				UserNotFoundError,
+			);
+			await expect(
+				updateUser(db, userId, { active: false }),
+			).rejects.toBeInstanceOf(UserNotFoundError);
+			await expect(
+				setAdministratorRole(db, userId, "full"),
+			).rejects.toBeInstanceOf(UserNotFoundError);
+			expect((await readUser(userId))?.administratorRole).toBeNull();
+			expect((await readUser(userId))?.active).toBe(true);
+		},
+	);
 });

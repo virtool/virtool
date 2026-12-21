@@ -261,7 +261,7 @@ describe("listAnalysisUsers", () => {
 				sampleId,
 				workflows: ["pathoscope"],
 			}),
-		).toEqual([{ id: matchingUser, username: "matching" }]);
+		).toEqual([{ id: matchingUser, username: "matching", kind: "human" }]);
 	});
 });
 

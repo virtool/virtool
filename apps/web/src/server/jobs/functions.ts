@@ -8,6 +8,7 @@ import {
 	type JobSearchResult,
 	JobState,
 	JobWorkflow,
+	rowIdSchema,
 } from "@virtool/contracts";
 import {
 	findJobs,
@@ -21,12 +22,12 @@ import { z } from "zod";
 import { authenticated } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import { rowIdSchema } from "../validation";
 
 const findJobsSchema = z.object({
 	page: z.number().int().min(1).default(1),
 	perPage: z.number().int().min(1).max(100).default(25),
 	states: z.array(JobState).default([]),
+	users: z.array(rowIdSchema).max(100).default([]),
 });
 
 const jobIdSchema = z.object({
@@ -113,7 +114,7 @@ function toWireJobCounts(
 	};
 }
 
-export const findJobsFn = createServerFn({ method: "GET" })
+export const findJobsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findJobsSchema)
 	.handler(async ({ data }): Promise<JobSearchResult> => {
@@ -135,7 +136,7 @@ export const getJobsFn = createServerFn({ method: "POST" })
 		return found.map(toWireJob);
 	});
 
-export const getJobFn = createServerFn({ method: "GET" })
+export const getJobFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(jobIdSchema)
 	.handler(async ({ data }): Promise<Job> => {

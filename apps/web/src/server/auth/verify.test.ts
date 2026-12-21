@@ -92,6 +92,25 @@ describe("verifyBrowserPrincipal", () => {
 		).resolves.toBeNull();
 	});
 
+	it.each(["service", "system", "unknown"] as const)(
+		"rejects a live session held by a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			const seeded = await seedSession(db, userId);
+
+			await expect(
+				verifyBrowserPrincipal(
+					db,
+					new Request("https://virtool.test/"),
+					vi.fn().mockResolvedValue({
+						session: { id: String(seeded.sessionId) },
+						user: { id: String(userId) },
+					}),
+				),
+			).resolves.toBeNull();
+		},
+	);
+
 	it("propagates provider failures", async () => {
 		await expect(
 			verifyBrowserPrincipal(
@@ -134,6 +153,30 @@ describe("verifyApiKey", () => {
 			userId,
 		});
 	});
+
+	it("accepts a service principal's key", async () => {
+		const userId = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+		const key = await seedApiKey(db, userId, { upload_file: true });
+
+		await expect(verifyApiKey(db, "uploader", key)).resolves.toMatchObject({
+			kind: "api_key",
+			userId,
+			permissions: { ...emptyPermissions(), upload_file: true },
+		});
+	});
+
+	it.each(["system", "unknown"] as const)(
+		"rejects a key held by a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			const key = await seedApiKey(db, userId);
+
+			expect(await verifyApiKey(db, "alice", key)).toBeNull();
+		},
+	);
 
 	it("rejects invalid, inactive, and job-prefixed callers", async () => {
 		const userId = await seedUser(db, { active: false });

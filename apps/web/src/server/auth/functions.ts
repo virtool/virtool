@@ -7,9 +7,14 @@ import {
 	INVALID_EMAIL_MESSAGE,
 	isValidEmail,
 	normalizeEmail,
-	PasswordTooShortError,
+	PasswordPolicyError,
 } from "@virtool/contracts";
-import { upgradePasswordHash } from "@virtool/data/auth/credential";
+import {
+	getStoredPassword,
+	type StoredPassword,
+	setPasswordChangeRequired,
+	upgradePasswordHash,
+} from "@virtool/data/auth/credential";
 import {
 	AccountSetupUsernameInUseError,
 	cancelEmailRemediation,
@@ -62,7 +67,7 @@ import { UnauthorizedError } from "./middleware";
 import { authenticated, open, setupOnly } from "./policy";
 import { safeRedirect } from "./redirect";
 import { resolveRestrictedSetup } from "./restricted";
-import { checkConfiguredPasswordLength } from "./service";
+import { checkConfiguredPassword, isPasswordAllowed } from "./service";
 import {
 	createReplacementSession,
 	signInUsername,
@@ -136,7 +141,7 @@ function rethrowAsHttp(err: unknown): never {
 			429,
 		);
 	}
-	if (err instanceof PasswordTooShortError) {
+	if (err instanceof PasswordPolicyError) {
 		throw new ClientError(err.message, 400);
 	}
 	if (err instanceof FirstUserExistsError) {
@@ -168,6 +173,7 @@ export const loginFn = createServerFn({ method: "POST" })
 				secret: config.authSecret,
 			};
 			const budget = await checkLoginBudget(db, attempt);
+			const stored = await getStoredPassword(db, data.username);
 
 			const legacy = await loginLegacyIdentity(db, realCookies, {
 				username: data.username,
@@ -177,7 +183,7 @@ export const loginFn = createServerFn({ method: "POST" })
 			if (legacy) {
 				await Promise.all([
 					settleLoginBudget(attempt, budget),
-					upgradeLoginPasswordHash(data.username, data.password),
+					settleLoginPassword(stored, data.username, data.password),
 				]);
 				return legacy;
 			}
@@ -185,7 +191,7 @@ export const loginFn = createServerFn({ method: "POST" })
 			const result = await signInUsername(data.username, data.password);
 			await Promise.all([
 				settleLoginBudget(attempt, budget),
-				upgradeLoginPasswordHash(data.username, data.password),
+				settleLoginPassword(stored, data.username, data.password),
 			]);
 
 			if ("twoFactorRedirect" in result) {
@@ -197,6 +203,24 @@ export const loginFn = createServerFn({ method: "POST" })
 			rethrowAsHttp(err);
 		}
 	});
+
+// Sign-in is the only time the server has the plaintext of a stored password,
+// so this is where a password that breaks the current policy is found. Unlike
+// the hash upgrade, a failure here fails the sign-in.
+async function settleLoginPassword(
+	stored: StoredPassword | null,
+	username: string,
+	password: string,
+) {
+	if (stored) {
+		await setPasswordChangeRequired(
+			db,
+			stored,
+			!(await isPasswordAllowed(db, password)),
+		);
+	}
+	await upgradeLoginPasswordHash(username, password);
+}
 
 // A hash that stays outdated still verifies, so a failed upgrade must not fail
 // the sign-in that the password has already passed.
@@ -274,7 +298,7 @@ export const createFirstUserFn = createServerFn({ method: "POST" })
 		if (!isValidEmail(email)) {
 			throw new ClientError(INVALID_EMAIL_MESSAGE, 400);
 		}
-		await checkConfiguredPasswordLength(db, data.password).catch(rethrowAsHttp);
+		await checkConfiguredPassword(db, data.password).catch(rethrowAsHttp);
 
 		try {
 			const result = await createFirstUser(db, {
@@ -316,7 +340,7 @@ export const acceptAccountSetupFn = createServerFn({ method: "POST" })
 	.handler(async ({ data }) => {
 		checkUsername(data.username);
 		checkReservedUsername(data.username);
-		await checkConfiguredPasswordLength(db, data.password).catch(rethrowAsHttp);
+		await checkConfiguredPassword(db, data.password).catch(rethrowAsHttp);
 
 		try {
 			const completed = await completeAccountSetup(db, {
@@ -417,7 +441,7 @@ async function finishEmailRemediation(
 }
 
 /** Read resumable state for the restricted email-remediation wall. */
-export const getEmailRemediationFn = createServerFn({ method: "GET" })
+export const getEmailRemediationFn = createServerFn({ method: "POST" })
 	.middleware([setupOnly("email_remediation")])
 	.handler(async ({ context }) => {
 		try {

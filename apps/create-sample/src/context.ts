@@ -32,8 +32,8 @@ export type CreateSampleData = {
 	sampleName: string;
 
 	/**
-	 * The recorded key each upload was read from, in `sample_uploads.index`
-	 * order — the order that decides which becomes `reads_1.fq.gz`.
+	 * The recorded key each upload was read from, in the order the sample names
+	 * them — the order that decides which becomes `reads_1.fq.gz`.
 	 */
 	uploadStorageKeys: string[];
 
@@ -122,15 +122,15 @@ type ResolvedUpload = { name: string; storageKey: string };
 /**
  * Locate the uploads holding the raw reads.
  *
- * A sample this workflow is running has no `sample_reads` rows yet — it writes
- * them at finalize — so the uploads are the only files it has, and a run that
+ * A sample this workflow is running has only pending reads, which have no file
+ * until finalize, so the uploads are the only files it has, and a run that
  * cannot reach them has nothing to do. Both the name and the key are nullable
  * wherever their columns are, and there is no fallback that finds the object:
  * nothing composes a key from row identity on either side.
  *
  * **Neither `sample.paired` nor `sample.reads` decides the count.** `getSample`
- * derives `paired` from the reads rows, which do not exist until finalize, so a
- * running job is always served `paired: false`. The uploads are the only
+ * derives `paired` from the completed reads, and there are none until finalize,
+ * so a running job is always served `paired: false`. The uploads are the only
  * statement of how many files there are.
  */
 function resolveUploads(sample: WorkflowSample): ResolvedUpload[] {

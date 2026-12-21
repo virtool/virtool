@@ -4,13 +4,11 @@ import {
 	fromStoredJobClaim,
 	fromStoredJobStep,
 	getJobTerminalRefusal,
-	Job,
-	type JobClaimedResponse,
+	type JobClaimed,
 	type JobPing,
 	type JobStepStarted,
-	type JobsApiJobResponse,
-	toJobsApiUserResponse,
 	toStoredJobClaim,
+	WorkflowJob,
 } from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import {
@@ -64,12 +62,9 @@ export type JobHandlerDeps = {
  * Only the two job shapes are parsed on the way out. A blanket
  * response-validation layer would tax every response in the service for a
  * looseness that exists on this one column.
- *
- * The user's `handle` is sent beside `username` because runners built before
- * the rename require it.
  */
-function toJob(record: JobRecord): JobsApiJobResponse {
-	const parsed = Job.safeParse({
+function toJob(record: JobRecord): WorkflowJob {
+	const parsed = WorkflowJob.safeParse({
 		id: record.id,
 		args: record.args,
 		claim: record.claim ? fromStoredJobClaim(record.claim) : null,
@@ -93,20 +88,17 @@ function toJob(record: JobRecord): JobsApiJobResponse {
 		);
 	}
 
-	return { ...parsed.data, user: toJobsApiUserResponse(parsed.data.user) };
+	return parsed.data;
 }
 
 // `workflow` is the claim's own parsed query parameter rather than the claimed
 // row's `string`, so nothing here re-narrows a value the handler already holds
 // correctly typed. Every other field is either a literal or already narrow, so
 // this shape needs no parse of its own.
-//
-// The user's `handle` is sent beside `username` because runners built before
-// the rename require it.
 function toJobClaimed(
 	claimed: ClaimedJob,
 	workflow: ClaimableJobWorkflow,
-): JobClaimedResponse {
+): JobClaimed {
 	return {
 		id: claimed.id,
 		acquired: true,
@@ -116,7 +108,7 @@ function toJobClaimed(
 		key: claimed.key,
 		state: "running",
 		steps: claimed.steps.map(fromStoredJobStep),
-		user: toJobsApiUserResponse(claimed.user),
+		user: claimed.user,
 		workflow,
 	};
 }

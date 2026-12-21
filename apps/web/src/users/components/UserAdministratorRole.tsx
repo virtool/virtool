@@ -5,6 +5,7 @@ import { useGetAdministratorRoles } from "@administration/queries";
 import Field, { FieldLabel } from "@base/Field";
 import { IconButton } from "@base/Icon";
 import { useSetAdministratorRole } from "@users/queries";
+import { canManageUser } from "@users/utils";
 import type { AdministratorRoleName } from "@virtool/contracts";
 import { Trash } from "lucide-react";
 
@@ -31,7 +32,11 @@ export default function UserAdministratorRole({
 	const { data: roles } = useGetAdministratorRoles();
 	const mutation = useSetAdministratorRole();
 
-	if (!canManageRoles || !account || account.id === id || !roles) {
+	if (
+		!canManageRoles ||
+		!canManageUser(account, { id, administratorRole: role }, "role_set") ||
+		!roles
+	) {
 		return null;
 	}
 

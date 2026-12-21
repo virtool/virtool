@@ -134,6 +134,7 @@ export function useDeleteSubtraction() {
 	const queryClient = useQueryClient();
 
 	return useMutation<null, Error, { subtractionId: number }>({
+		meta: { errorToast: false },
 		mutationFn: ({ subtractionId }) =>
 			deleteSubtractionFn({
 				data: { subtractionId },

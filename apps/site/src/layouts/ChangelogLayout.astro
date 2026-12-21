@@ -20,33 +20,28 @@ const { title, heading, sections } = Astro.props;
   <div class="mb-8 flex items-center justify-between gap-4">
     <h1 class="mb-0">{heading}</h1>
     <label class="not-prose flex shrink-0 items-center gap-2 text-stone-600">
-      <Switch id="show-maintenance" autocomplete="off" />
-      Show maintenance
+      <Switch id="expand-maintenance" autocomplete="off" />
+      Expand maintenance
     </label>
   </div>
   <script is:inline>
-    document.getElementById("show-maintenance").checked =
-      localStorage.getItem("show-maintenance") === "true";
+    document.getElementById("expand-maintenance").checked =
+      localStorage.getItem("expand-maintenance") === "true";
   </script>
   <slot />
 </SidebarLayout>
 
 <style is:global>
-  body:not(:has(#show-maintenance:checked)) {
-    [data-maintenance]:not(:has([aria-current])),
-    [data-sidebar]
-      li:has(> ul):not(:has(li:not([data-maintenance]))):not(
-        :has([aria-current])
-      ) {
-      display: none;
-    }
+  body:not(:has(#expand-maintenance:checked)) [data-maintenance],
+  body:has(#expand-maintenance:checked) [data-maintenance-label] {
+    display: none;
   }
 </style>
 
 <script>
   const menu = document.querySelector<HTMLElement>("[data-sidebar]");
   const current = menu?.querySelector<HTMLElement>("[aria-current]");
-  const toggle = document.querySelector<HTMLInputElement>("#show-maintenance");
+  const toggle = document.querySelector<HTMLInputElement>("#expand-maintenance");
 
   function revealLink(link: HTMLElement, container: HTMLElement) {
     const bottom = link.offsetTop + link.offsetHeight;
@@ -64,6 +59,6 @@ const { title, heading, sections } = Astro.props;
   }
 
   toggle?.addEventListener("change", () => {
-    localStorage.setItem("show-maintenance", String(toggle.checked));
+    localStorage.setItem("expand-maintenance", String(toggle.checked));
   });
 </script>

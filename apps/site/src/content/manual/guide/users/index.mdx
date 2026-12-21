@@ -217,7 +217,7 @@ authentication here.
 Virtool removes the authenticator and recovery codes of the user and signs the user out
 everywhere. If your instance
 [requires two-factor authentication](/docs/guide/administration#security) and the user
-has no passkey, the user must set it up again at the next sign-in.
+has no passkey, the user must set it up again or add a passkey at the next sign-in.
 
 ## Revoke a user's access
 
@@ -233,6 +233,69 @@ longer verified. Virtool does not tell the user.
 
 To restore access, create a [password reset link](#help-a-user-recover-access) and send
 it to the user through a channel that you trust.
+
+## Manage service accounts
+
+A service account lets a remote service, such as a data management system, use the
+[Virtool API](/docs/api/access). It has no password, passkey, or email address, and
+nobody can sign in with it. It uses only API keys.
+
+Permissions work in the same way as for users. A key can do an action only when both the
+key and the groups of the service account allow it. A service account can't have an
+administrator role.
+
+To open service accounts, go to **Administration**, then click **Services** in the
+sidebar. You must have the Users, Settings, or Full administrator role.
+
+Work that a service account did shows a robot icon beside its username.
+
+### Create a service account
+
+1. Click **Create**.
+2. Type a **Username**. It has the same rules as the username of a user, and it can't
+   start with `job`.
+3. Optional: under **Groups**, add the service account to groups.
+4. Click **Save**.
+
+Virtool opens the details of the new service account. Create an API key for it there.
+
+### Manage the API keys of a service account
+
+1. Open the details of the service account.
+2. Under **API Keys**, click **Create**.
+3. Type a name, and select only the permissions that the service needs. You can select
+   only permissions that the groups of the service account give.
+4. Click **Save**.
+5. Copy the key. Virtool shows it only one time.
+
+To change the permissions of a key, click **Edit** beside it. To stop a key, click
+**Delete**.
+
+### Deactivate a service account
+
+1. Open the details of the service account.
+2. Under **Danger Zone**, click **Deactivate**.
+
+All of its API keys stop working. To let them work again, click **Activate**.
+
+### Convert a user to a service account
+
+If a remote service uses the account of a user, convert the account. You can't undo the
+conversion. You can't convert your own account, and only a full administrator can
+convert an administrator.
+
+1. Open the details of the user.
+2. Under **Danger Zone**, click **Convert**.
+3. Read the message, then click **Convert**.
+4. Create an API key, and set up the service to use it.
+
+Virtool signs the user out everywhere, and nobody can sign in with the account again.
+The password, API keys, passkeys, two-factor authentication, email address, and
+administrator role are removed. The groups and the earlier work stay with the account.
+The old API keys stop working immediately.
+
+You can't convert a username that starts with `job`.
+[Change the username](#change-a-users-username) first.
 
 ## Manage groups
 

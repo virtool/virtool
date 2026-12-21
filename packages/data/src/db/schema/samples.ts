@@ -87,7 +87,7 @@ export const legacySamples = pgTable(
 		group_write: boolean("group_write")
 			.$defaultFn(() => false)
 			.notNull(),
-		user_id: integer("user_id"),
+		user_id: integer("user_id").notNull(),
 		job_id: integer("job_id"),
 	},
 	(table) => [
@@ -184,8 +184,9 @@ export const sampleReads = pgTable(
 		name: varchar("name", { length: 13 }).notNull(),
 		name_on_disk: text("name_on_disk").notNull(),
 		size: bigint("size", { mode: "number" }),
-		// The reads file's complete object-storage key.
-		storage_key: text("storage_key").notNull(),
+		// The reads file's complete object-storage key. Null while the read is
+		// pending: its row exists before the file does.
+		storage_key: text("storage_key"),
 		upload: integer("upload"),
 		uploaded_at: timestamp("uploaded_at"),
 	},
@@ -203,35 +204,9 @@ export const sampleReads = pgTable(
 			name: "sample_reads_upload_fkey",
 		}),
 		unique("sample_reads_storage_key_key").on(table.storage_key),
+		unique("sample_reads_upload_key").on(table.upload),
 		unique("sample_reads_sample_id_name_key").on(table.sample_id, table.name),
 		unique("sample_reads_sample_name_key").on(table.sample, table.name),
-	],
-);
-
-// Join table linking a sample to its input uploads, ordered by `index`.
-export const sampleUploads = pgTable(
-	"sample_uploads",
-	{
-		id: bigint("id", { mode: "number" })
-			.primaryKey()
-			.generatedAlwaysAsIdentity(),
-		sample: text("sample").notNull(),
-		sample_id: bigint("sample_id", { mode: "number" }),
-		upload_id: integer("upload_id").notNull(),
-		index: integer("index").notNull(),
-	},
-	(table) => [
-		foreignKey({
-			columns: [table.sample_id],
-			foreignColumns: [legacySamples.id],
-			name: "sample_uploads_sample_id_fkey",
-		}),
-		foreignKey({
-			columns: [table.upload_id],
-			foreignColumns: [uploads.id],
-			name: "sample_uploads_upload_id_fkey",
-		}),
-		unique("sample_uploads_upload_id_key").on(table.upload_id),
 	],
 );
 

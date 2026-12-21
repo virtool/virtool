@@ -394,6 +394,7 @@ export function useArchiveReference(refId: number) {
 	const queryClient = useQueryClient();
 
 	return useMutation<Reference, Error, void>({
+		meta: { errorToast: false },
 		mutationFn: () =>
 			archiveReferenceFn({
 				data: { referenceId: refId },
@@ -418,6 +419,7 @@ export function useUnarchiveReference(refId: number) {
 	const queryClient = useQueryClient();
 
 	return useMutation<Reference, Error, void>({
+		meta: { errorToast: false },
 		mutationFn: () =>
 			unarchiveReferenceFn({
 				data: { referenceId: refId },

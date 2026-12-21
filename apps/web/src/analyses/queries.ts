@@ -146,6 +146,7 @@ export function useRecordAnalysisView(analysisId: number) {
 	const queryClient = useQueryClient();
 
 	const { mutate } = useMutation<null, Error, number>({
+		meta: { errorToast: false },
 		mutationFn: (id) => recordAnalysisViewFn({ data: { analysisId: id } }),
 		onSuccess: () => {
 			queryClient.invalidateQueries({
@@ -170,6 +171,7 @@ export function useDeleteAnalysis() {
 	const queryClient = useQueryClient();
 
 	return useMutation<null, Error, { analysisId: number }>({
+		meta: { errorToast: false },
 		mutationFn: ({ analysisId }) => deleteAnalysisFn({ data: { analysisId } }),
 
 		onSuccess: (_data, { analysisId }) => {

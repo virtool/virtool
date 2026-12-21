@@ -1,3 +1,4 @@
+import Attribution from "@base/Attribution";
 import { BoxGroupSection } from "@base/Box";
 import Link from "@base/Link";
 import ProgressCircle from "@base/ProgressCircle";
@@ -7,7 +8,6 @@ import {
 	isJobStateUnsuccessful,
 	type SubtractionMinimal,
 } from "@virtool/contracts";
-import { SubtractionAttribution } from "./Attribution";
 
 /**
  * A condensed subtraction item for use in a list of subtractions
@@ -39,10 +39,7 @@ export function SubtractionItem({
 				{name}
 			</Link>
 			<div className="col-span-2 flex justify-start">
-				<SubtractionAttribution
-					username={user?.username ?? ""}
-					time={createdAt}
-				/>
+				<Attribution user={user} time={createdAt} />
 			</div>
 			{!ready && status && (
 				<span className="flex items-center justify-end gap-1 font-medium">

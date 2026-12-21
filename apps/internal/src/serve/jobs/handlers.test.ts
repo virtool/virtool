@@ -181,8 +181,7 @@ describe("handleClaimJob", () => {
 		expect(body.id).toBe(pending.id);
 		expect(body.acquired).toBe(true);
 		expect(body.state).toBe("running");
-		// Runners built before the rename to `username` read `handle`.
-		expect(body.user).toEqual({ id: userId, username: "bob", handle: "bob" });
+		expect(body.user).toEqual({ id: userId, username: "bob" });
 
 		// The key is returned in plaintext exactly once, and it has to work. A
 		// claim that answered with a key the guard then refuses would strand the
@@ -398,8 +397,7 @@ describe("handleReadJob", () => {
 
 		expect(body.id).toBe(job.id);
 		expect(body.state).toBe("running");
-		// Runners built before the rename to `username` read `handle`.
-		expect(body.user).toEqual({ id: userId, username: "bob", handle: "bob" });
+		expect(body.user).toEqual({ id: userId, username: "bob" });
 		expect(body.steps).toEqual(
 			STEPS.map((step) => ({ ...step, startedAt: null })),
 		);
@@ -685,7 +683,7 @@ describe("handleFinishJob", () => {
 		const body = await response.json();
 
 		expect(body.state).toBe("succeeded");
-		expect(body.user).toEqual({ id: userId, username: "bob", handle: "bob" });
+		expect(body.user).toEqual({ id: userId, username: "bob" });
 
 		const [row] = await db
 			.select({ state: jobs.state, finished_at: jobs.finished_at })

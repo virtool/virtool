@@ -1,5 +1,4 @@
 import { useFetchAccount } from "@account/account";
-import { useCheckAdminRole } from "@administration/hooks";
 import Alert from "@base/Alert";
 import { InitialIcon, UserAvatar } from "@base/Icon";
 import Label from "@base/Label";
@@ -10,8 +9,9 @@ import {
 	useSuspenseUser,
 	useUpdateUser,
 } from "@users/queries";
-import { checkCanResetTotp, checkCanRevokeAccess } from "@users/utils";
+import { canEditUser, canManageUser, canResetTotp } from "@users/utils";
 import { CircleAlert, MailClock, ShieldUserIcon } from "lucide-react";
+import { ConvertToServiceAccount } from "./ConvertToServiceAccount";
 import { DeletePendingUser } from "./DeletePendingUser";
 import { InvitationControls } from "./InvitationControls";
 import RecoveryLink from "./RecoveryLink";
@@ -34,20 +34,27 @@ type UserDetailProps = {
 export default function UserDetail({ userId }: UserDetailProps) {
 	const { data } = useSuspenseUser(userId);
 	const { data: account } = useFetchAccount();
-	const { hasPermission: canEdit } = useCheckAdminRole(
-		data.administratorRole === null ? "users" : "full",
-	);
+	const canEdit = canEditUser(account, data);
 
 	const isInvited = data.lifecycleState === "pending";
 	const { data: invitation } = useQuery({
 		...invitationQueryOptions(userId),
-		enabled: isInvited && Boolean(canEdit),
+		enabled: isInvited && canEdit,
 	});
 
 	const mutation = useUpdateUser();
 
-	const canResetTotp = checkCanResetTotp(account, data);
-	const canRevokeAccess = checkCanRevokeAccess(account, userId);
+	const showResetTotp = canResetTotp(account, data);
+	const showRevokeAccess = canManageUser(account, data, "access_revoke");
+	const showConvert = canManageUser(account, data, "service_account_convert");
+	const showActivation =
+		!data.active || canManageUser(account, data, "deactivate");
+	const showDangerZone =
+		isInvited ||
+		showResetTotp ||
+		showRevokeAccess ||
+		showConvert ||
+		showActivation;
 
 	if (!canEdit) {
 		return (
@@ -115,32 +122,39 @@ export default function UserDetail({ userId }: UserDetailProps) {
 				<UserPermissions permissions={permissions} />
 			</div>
 
-			<section>
-				<SectionHeader level={3}>
-					<h3>Danger Zone</h3>
-				</SectionHeader>
-				{isInvited ? (
-					<DeletePendingUser userId={id} email={invitation?.email} />
-				) : (
-					<>
-						{canResetTotp && (
-							<ResetUserTotp userId={id} username={data.username} />
-						)}
-						{canRevokeAccess && (
-							<RevokeUserAccess userId={id} username={data.username} />
-						)}
-						<UserActivationBanner
-							onClick={() =>
-								mutation.mutate({
-									userId: id,
-									update: { active: !data.active },
-								})
-							}
-							verb={data.active ? "deactivate" : "activate"}
-						/>
-					</>
-				)}
-			</section>
+			{showDangerZone && (
+				<section>
+					<SectionHeader level={3}>
+						<h3>Danger Zone</h3>
+					</SectionHeader>
+					{isInvited ? (
+						<DeletePendingUser userId={id} email={invitation?.email} />
+					) : (
+						<>
+							{showResetTotp && (
+								<ResetUserTotp userId={id} username={data.username} />
+							)}
+							{showRevokeAccess && (
+								<RevokeUserAccess userId={id} username={data.username} />
+							)}
+							{showConvert && (
+								<ConvertToServiceAccount userId={id} username={data.username} />
+							)}
+							{showActivation && (
+								<UserActivationBanner
+									onClick={() =>
+										mutation.mutate({
+											userId: id,
+											update: { active: !data.active },
+										})
+									}
+									verb={data.active ? "deactivate" : "activate"}
+								/>
+							)}
+						</>
+					)}
+				</section>
+			)}
 		</div>
 	);
 }

@@ -12,6 +12,7 @@ import type { Db } from "@virtool/data/db/pg";
 import { authPasskeys, authSessions } from "@virtool/data/db/schema/auth";
 import { cacheUsageSnapshots } from "@virtool/data/db/schema/cacheUsageSnapshots";
 import { settings } from "@virtool/data/db/schema/settings";
+import { uploadUsageSnapshots } from "@virtool/data/db/schema/uploadUsageSnapshots";
 import { users } from "@virtool/data/db/schema/users";
 import {
 	createTestDatabase,
@@ -105,6 +106,7 @@ beforeEach(async () => {
 	vi.clearAllMocks();
 	keyring = createKeyring(activeKey, undefined);
 	await db.delete(cacheUsageSnapshots);
+	await db.delete(uploadUsageSnapshots);
 	await db.delete(authSessions);
 	await db.delete(settings);
 	await db.delete(users);
@@ -139,6 +141,44 @@ describe("getCacheUsage", () => {
 
 		await expect(call("getCacheUsageFn")).resolves.toEqual([
 			{ cacheCount: 4, recordedAt, totalSize: 50 },
+		]);
+	});
+});
+
+describe("getUploadUsage", () => {
+	it("refuses an unauthenticated caller", async () => {
+		await expect(call("getUploadUsageFn")).rejects.toBeInstanceOf(
+			UnauthorizedError,
+		);
+	});
+
+	it("refuses a caller without the settings role", async () => {
+		await signIn(db, getRequest, { administratorRole: "base" });
+		await expect(call("getUploadUsageFn")).rejects.toBeInstanceOf(
+			ForbiddenError,
+		);
+	});
+
+	it("returns upload usage to a settings administrator", async () => {
+		await signIn(db, getRequest, { administratorRole: "settings" });
+		const recordedAt = new Date("2026-09-11T12:00:00Z");
+		await db.insert(uploadUsageSnapshots).values({
+			task_id: 1,
+			recorded_at: recordedAt,
+			pending_count: 2,
+			kept_count: 5,
+			pending_size: 20,
+			kept_size: 50,
+		});
+
+		await expect(call("getUploadUsageFn")).resolves.toEqual([
+			{
+				keptCount: 5,
+				keptSize: 50,
+				pendingCount: 2,
+				pendingSize: 20,
+				recordedAt,
+			},
 		]);
 	});
 });
@@ -293,6 +333,45 @@ describe("updateSettings", () => {
 		await expect(
 			call("updateSettingsFn", { sampleGroup: "everyone" }),
 		).rejects.toThrow();
+	});
+
+	it.each([7, 65])(
+		"rejects a minimum password length of %i",
+		async (minimumPasswordLength) => {
+			await signIn(db, getRequest, { administratorRole: "settings" });
+			await expect(
+				call("updateSettingsFn", { minimumPasswordLength }),
+			).rejects.toThrow();
+		},
+	);
+
+	it.each([8, 64])(
+		"accepts a minimum password length of %i",
+		async (minimumPasswordLength) => {
+			await signIn(db, getRequest, { administratorRole: "settings" });
+			await expect(
+				call("updateSettingsFn", { minimumPasswordLength }),
+			).resolves.toMatchObject({ minimumPasswordLength });
+		},
+	);
+
+	it.each([6, 366, 7.5])(
+		"rejects an upload sweep age of %d days",
+		async (uploadSweepAgeDays) => {
+			await signIn(db, getRequest, { administratorRole: "settings" });
+			await expect(
+				call("updateSettingsFn", { uploadSweepAgeDays }),
+			).rejects.toThrow();
+		},
+	);
+
+	it("updates the upload sweep settings", async () => {
+		await signIn(db, getRequest, { administratorRole: "settings" });
+		const update = { uploadSweepAgeDays: 60, uploadSweepEnabled: false };
+
+		await expect(call("updateSettingsFn", update)).resolves.toMatchObject(
+			update,
+		);
 	});
 
 	it("rejects an empty patch", async () => {

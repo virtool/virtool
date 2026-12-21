@@ -6,6 +6,7 @@ import {
 import Alert from "@base/Alert";
 import { BoxGroup, BoxGroupSection } from "@base/Box";
 import Button from "@base/Button";
+import DeleteDialog from "@base/DeleteDialog";
 import ExternalLink from "@base/ExternalLink";
 import Field, { FieldError, FieldLabel } from "@base/Field";
 import { InputPassword } from "@base/Input";
@@ -100,14 +101,26 @@ export default function NcbiApiKey() {
 						</Field>
 						<div className="flex justify-end gap-2">
 							{data.hasNcbiApiKey ? (
-								<Button
-									onClick={() => {
-										clearKey.mutate(undefined, { onSuccess: () => reset() });
+								<DeleteDialog
+									message={
+										<>
+											Removing the key returns GenBank lookups to the rate limit
+											NCBI applies without one. The key cannot be recovered
+											afterwards.
+										</>
+									}
+									name="the stored NCBI API key"
+									noun="API Key"
+									onConfirm={async () => {
+										await clearKey.mutateAsync();
+										reset();
 									}}
-									type="button"
-								>
-									Remove
-								</Button>
+									trigger={
+										<Button color="red" type="button">
+											Remove
+										</Button>
+									}
+								/>
 							) : null}
 							<SaveButton />
 						</div>

@@ -96,6 +96,13 @@ successful sign-in, Virtool replaces an outdated hash. Users don't have to reset
 their passwords. If the replacement fails, Virtool logs the failure and the
 sign-in continues.
 
+Each password sign-in checks the password against the current policy. A user
+whose password is too short or too common can reach only `/password-change`
+until they set a new one. This applies to all of the user's browser sessions,
+also those that a passkey started. If an administrator raises the minimum
+length, the rule applies to each user at their next password sign-in. Sessions
+that are already open continue until then. API keys are never restricted.
+
 ### Rate limits
 
 Budgets are shared across web instances. A refused request gets a 429.
@@ -118,8 +125,8 @@ gives the browser a `login_device` cookie for 30 days. That browser then spends
 its own budget, so failures from other browsers can't lock the owner out. A
 password change invalidates these devices.
 
-A failed password or authenticator code at a recent-authentication challenge
-spends the account budget. A correct one gives it back, and a passkey works
+A failed password or authenticator code at a recent-authentication challenge, or
+a failed current password on `/password-change`, spends the account budget. A correct one gives it back, and a passkey works
 while the budget is spent. An authenticator code that a challenge already
 accepted is refused for two minutes.
 
@@ -151,6 +158,20 @@ new link always replaces older links, and a copyable link appears only once.
 
 The first user at `/setup` becomes the first full administrator. Bootstrap
 doesn't need email delivery.
+
+An administrator can't deactivate their own account or change their own role.
+Only a full administrator can act on another administrator.
+
+A service account is for a remote service. It has no password, passkey, invitation,
+or administrator role, and it authenticates only with API keys. Administrators
+with the `users` role manage service accounts, their groups, and their keys on the
+**Administration › Services** page. A username that starts with `job` is
+refused, because API key authentication reserves that prefix for jobs.
+
+An administrator can convert a user to a service account, but not their own
+account. Conversion is permanent. It removes every credential, including API
+keys, and the email address and administrator role. The account keeps its id,
+groups, and attribution.
 
 An email change keeps the current address until the new mailbox proves control.
 Links are single use and rate limited. A change supersedes outstanding recovery
@@ -188,7 +209,8 @@ open:
 | `/recover`                                        | Recovery request and recovery-link consumption                        |
 | `/verify-email`                                   | Email verification links                                              |
 | `/email-remediation`, `/email-remediation-verify` | Legacy email remediation                                              |
-| `/mfa-enrollment`                                 | TOTP enrollment under the `required` MFA policy                       |
+| `/mfa-enrollment`                                 | TOTP or passkey enrollment under the `required` MFA policy            |
+| `/password-change`                                | Replacement of a password that breaks the password policy             |
 
 ### Two-factor authentication
 
@@ -202,15 +224,15 @@ A full administrator with recent authentication sets the MFA policy to `optional
 or `required` on the **Administration › Security** page. Virtool refuses
 `required` until that administrator has confirmed TOTP or added a passkey. The
 policy applies to live sessions immediately: a user with no confirmed TOTP and no
-passkey can reach only `/mfa-enrollment`, which enrolls TOTP only. A user without
-a passkey who turns off TOTP, or a user without TOTP who removes their last
-passkey, goes back to `/mfa-enrollment`. API keys are never challenged or
-restricted.
+passkey can reach only `/mfa-enrollment`, which enrolls TOTP or adds a passkey.
+A passkey there needs recent authentication. A user without a passkey who turns
+off TOTP, or a user without TOTP who removes their last passkey, goes back to
+`/mfa-enrollment`. API keys are never challenged or restricted.
 
 A full administrator with recent authentication can reset the TOTP of a user who
 has lost both the authenticator and the recovery codes, but not their own. The
 reset ends the user's sessions. Under `required`, a user without a passkey must
-then enroll TOTP again.
+then enroll TOTP again or add a passkey.
 
 An administrator with recent authentication can revoke the access of a
 compromised account, but not their own. A target that is an administrator needs
@@ -273,6 +295,9 @@ Conventions with no single home in code follow. Follow
   SSR.
 - Put invalidation in `useMutation` callbacks, and put navigation and toasts in
   `mutate` callbacks.
+- A failed mutation shows a shared error toast. Turn the toast off for a
+  mutation whose callers all show the error, or that runs without the user
+  asking for it.
 - Resolve search defaults in `validateSearch`, and strip them from URLs with
   `stripSearchParams`.
 - Give `<title>` one string child, also inside SVG. Turn off SSR only at the

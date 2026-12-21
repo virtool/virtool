@@ -17,6 +17,7 @@ import {
 	updateSequenceFn,
 } from "@server/otus/functions";
 import {
+	type MutationMeta,
 	queryOptions,
 	useMutation,
 	useQuery,
@@ -45,6 +46,7 @@ import { otuQueryKeys } from "./keys";
  */
 export function useGetGenbank() {
 	return useMutation<Genbank, Error, string>({
+		meta: { errorToast: false },
 		mutationFn: (accession) =>
 			getGenbankFn({ data: { accession } }) as Promise<Genbank>,
 	});
@@ -143,6 +145,7 @@ export function useCreateOtu(refId: number) {
 	const queryClient = useQueryClient();
 
 	return useMutation<Otu, Error, { name: string; acronym: string }>({
+		meta: { errorToast: false },
 		mutationFn: ({ name, acronym }) =>
 			createOtuFn({
 				data: { referenceId: refId, name, acronym, schema: [] },
@@ -170,10 +173,11 @@ export type UpdateOtuProps = {
  *
  * @returns A mutator for editing an OTU
  */
-export function useUpdateOtu(otuId: string) {
+export function useUpdateOtu(otuId: string, meta?: MutationMeta) {
 	const queryClient = useQueryClient();
 
 	return useMutation<Otu, Error, UpdateOtuProps, { previousOtu?: Otu }>({
+		meta,
 		mutationFn: ({ otuId, name, acronym, schema }) =>
 			updateOtuFn({
 				data: { otuId, name, acronym, schema },
@@ -225,6 +229,7 @@ export function useDeleteOtu() {
 	const queryClient = useQueryClient();
 
 	return useMutation<null, Error, { otuId: string }>({
+		meta: { errorToast: false },
 		mutationFn: ({ otuId }) =>
 			deleteOtuFn({ data: { otuId } }) as Promise<null>,
 		onSuccess: (_, { otuId }) => {
@@ -305,6 +310,7 @@ export function useUpdateIsolate() {
 			sourceName: string;
 		}
 	>({
+		meta: { errorToast: false },
 		mutationFn: ({ otuId, isolateId, sourceType, sourceName }) =>
 			updateIsolateFn({
 				data: { otuId, isolateId, sourceType, sourceName },
@@ -328,6 +334,7 @@ export function useDeleteIsolate() {
 	const queryClient = useQueryClient();
 
 	return useMutation<null, Error, { otuId: string; isolateId: string }>({
+		meta: { errorToast: false },
 		mutationFn: ({ otuId, isolateId }) =>
 			deleteIsolateFn({ data: { otuId, isolateId } }) as Promise<null>,
 		onSuccess: (_, { otuId }) => {
@@ -454,6 +461,7 @@ export function useDeleteSequence(otuId: string) {
 		Error,
 		{ otuId: string; isolateId: string; sequenceId: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn: ({ otuId, isolateId, sequenceId }) =>
 			deleteSequenceFn({
 				data: { otuId, isolateId, sequenceId },

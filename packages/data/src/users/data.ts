@@ -10,6 +10,7 @@ import {
 	AVATAR_SOURCES,
 	type AvatarSource,
 	emptyPermissions,
+	isJobUsername,
 	normalizeEmail,
 	normalizeUsername,
 	PATHOSCOPE_COLUMNS,
@@ -42,6 +43,7 @@ import {
 	isNotNull,
 	isNull,
 	lt,
+	notInArray,
 	or,
 	type SQL,
 	sql,
@@ -73,6 +75,8 @@ import { type UserRow, users as usersTable } from "../db/schema/users";
 import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { assertFullAdministratorRemains } from "./administrators";
+import { grantablePrincipalFilter, humanPrincipalFilter } from "./principals";
 import { getUserIdentity, selectSetUpUsername } from "./username";
 
 /**
@@ -177,6 +181,8 @@ export type FindUsersFilters = {
 	perPage?: number;
 	administrator?: boolean;
 	active?: boolean;
+	/** User ids to leave out of the results and counts. */
+	excludeIds?: readonly number[];
 };
 
 /** Values accepted when creating a user. */
@@ -223,6 +229,19 @@ export class InvalidPasswordError extends AppError {}
 
 /** Thrown when a username conflicts with an existing user. */
 export class UserConflictError extends AppError {}
+
+/**
+ * Thrown when a service account would get a username that API key
+ * authentication refuses, which would leave it no way to authenticate.
+ */
+export class ServiceUsernameError extends AppError {}
+
+/** Throw {@link ServiceUsernameError} if a service can't use `username`. */
+export function assertServiceUsername(username: string): void {
+	if (isJobUsername(username)) {
+		throw new ServiceUsernameError();
+	}
+}
 
 /** Thrown when a user's group assignment names an invalid group. */
 export class GroupMembershipError extends AppError {}
@@ -329,7 +348,8 @@ function buildUser(row: UserRow, memberships: GroupMembershipRow[]): User {
 	};
 }
 
-async function assembleUsers(db: Db, rows: UserRow[]): Promise<User[]> {
+/** Build users from rows, in order, with their groups and permissions. */
+export async function assembleUsers(db: Db, rows: UserRow[]): Promise<User[]> {
 	const memberships = await fetchGroupMemberships(
 		db,
 		rows.map((row) => row.id),
@@ -350,40 +370,53 @@ export function listAdministratorRoles(): AdministratorRole[] {
 	return ADMINISTRATOR_ROLES;
 }
 
-/** Count all user rows. Used to detect the first-user setup bootstrap. */
+/**
+ * Count human users. Used to detect the first-user setup bootstrap.
+ *
+ * Every database is seeded with non-human principals, so a fresh instance
+ * still has user rows.
+ */
 export async function getUserCount(db: Db): Promise<number> {
-	const [row] = await db.select({ value: count() }).from(usersTable);
+	const [row] = await db
+		.select({ value: count() })
+		.from(usersTable)
+		.where(eq(usersTable.kind, "human"));
 	return row?.value ?? 0;
 }
 
 /**
- * List every usable user, for populating selectors and filters.
+ * List every usable user, for populating owner filters.
  *
- * Pending accounts are left out. This answers "who can something be assigned
- * to", and an account that cannot sign in yet is not an answer to that.
+ * Pending accounts are left out, because they own nothing yet. Service
+ * accounts stay in, because they can own samples and jobs.
  */
 export async function listUsers(db: Db): Promise<UserNested[]> {
 	return db
 		.select({
 			id: usersTable.id,
 			username: selectSetUpUsername(usersTable.username),
+			kind: usersTable.kind,
 		})
 		.from(usersTable)
 		.where(
-			and(eq(usersTable.active, true), eq(usersTable.lifecycleState, "normal")),
+			and(
+				eq(usersTable.active, true),
+				eq(usersTable.lifecycleState, "normal"),
+				grantablePrincipalFilter(),
+			),
 		)
 		.orderBy(asc(usersTable.username));
 }
 
-// The query already leaves out pending rows; this narrows the type to match.
-function isSetUpUser(user: User): user is SetUpUser {
+/** Narrow a user to one that has completed setup. */
+export function isSetUpUser(user: User): user is SetUpUser {
 	return user.lifecycleState === "normal";
 }
 
 /**
- * Search set-up users by username.
+ * Search set-up human users by username.
  *
- * Pending accounts are never returned. The user administration list reads
+ * Pending accounts and non-human principals are never returned. The user administration list reads
  * them through {@link findAdministeredUsers} instead.
  */
 export async function findUsers(
@@ -396,9 +429,11 @@ export async function findUsers(
 		perPage = 25,
 		administrator,
 		active = true,
+		excludeIds = [],
 	} = filters;
 
 	const conditions = [
+		humanPrincipalFilter(),
 		eq(usersTable.active, active),
 		eq(usersTable.lifecycleState, "normal"),
 	];
@@ -411,10 +446,16 @@ export async function findUsers(
 	if (term) {
 		conditions.push(ilike(usersTable.username, toSearchPattern(term)));
 	}
+	if (excludeIds.length) {
+		conditions.push(notInArray(usersTable.id, [...excludeIds]));
+	}
 	const filter = and(...conditions);
 
 	const [[totalRow], [foundRow], rows] = await Promise.all([
-		db.select({ value: count() }).from(usersTable),
+		db
+			.select({ value: count() })
+			.from(usersTable)
+			.where(humanPrincipalFilter()),
 		db.select({ value: count() }).from(usersTable).where(filter),
 		db
 			.select()
@@ -506,7 +547,8 @@ function getSortExpressions(sort: UserSortField, direction: SortDirection) {
 }
 
 /**
- * Find users for the user administration list, with their email addresses.
+ * Find human users for the user administration list, with their email
+ * addresses.
  *
  * Unlike {@link findUsers}, this returns pending and deactivated accounts, so
  * only administrators may call it.
@@ -526,6 +568,7 @@ export async function findAdministeredUsers(
 	} = options;
 
 	const filter = and(
+		humanPrincipalFilter(),
 		term
 			? or(
 					ilike(usersTable.username, toSearchPattern(term)),
@@ -536,7 +579,10 @@ export async function findAdministeredUsers(
 		roles.length ? getRoleCondition(roles) : undefined,
 	);
 	const [[totalRow], [foundRow], rows] = await Promise.all([
-		db.select({ value: count() }).from(usersTable),
+		db
+			.select({ value: count() })
+			.from(usersTable)
+			.where(humanPrincipalFilter()),
 		db.select({ value: count() }).from(usersTable).where(filter),
 		db
 			.select()
@@ -567,7 +613,10 @@ export async function findAdministeredUsers(
 	};
 }
 
-/** Read a user for the administrator detail view, with their TOTP state. */
+/**
+ * Read a human user for the administrator detail view, with their TOTP state.
+ * Throws {@link UserNotFoundError} for a non-human principal.
+ */
 export async function getUser(
 	db: Db,
 	userId: number,
@@ -575,7 +624,7 @@ export async function getUser(
 	const [row] = await db
 		.select()
 		.from(usersTable)
-		.where(eq(usersTable.id, userId))
+		.where(and(eq(usersTable.id, userId), humanPrincipalFilter()))
 		.limit(1);
 
 	if (!row) {
@@ -645,13 +694,15 @@ export async function getAccount(db: Db, userId: number): Promise<Account> {
 
 	const user = takeFirstOrThrow(await assembleUsers(db, [row]));
 
-	// Only a set-up account can sign in, so a pending one has no account view.
-	if (user.lifecycleState === "pending") {
+	// Only a set-up human can sign in. A pending account or a non-human
+	// principal, which has no password change date, has no account view.
+	if (user.lifecycleState === "pending" || user.lastPasswordChange === null) {
 		throw new UserNotFoundError();
 	}
 
 	return {
 		...user,
+		lastPasswordChange: user.lastPasswordChange,
 		email: row.email,
 		lastSeenChangelogAt: row.lastSeenChangelogAt,
 		settings: fromStoredAccountSettings(row.settings),
@@ -848,6 +899,7 @@ export async function changePassword(
 			.update(usersTable)
 			.set({
 				password: hashed,
+				passwordChangeRequired: false,
 				lastPasswordChange: new Date(),
 			})
 			.where(
@@ -891,6 +943,40 @@ export async function getAdministratorRole(
 }
 
 /**
+ * Add a new user to its groups.
+ *
+ * Throws {@link GroupMembershipError} for an unknown group, or for a primary
+ * group that is not one of `groups`.
+ */
+export async function insertGroupMemberships(
+	tx: DbOrTx,
+	userId: number,
+	{
+		groups = [],
+		primaryGroup = null,
+	}: { groups?: number[]; primaryGroup?: number | null },
+): Promise<void> {
+	const groupIds = Array.from(new Set(groups));
+
+	if (primaryGroup !== null && !groupIds.includes(primaryGroup)) {
+		throw new GroupMembershipError();
+	}
+
+	if (groupIds.length > 0) {
+		await tx
+			.insert(userGroupsTable)
+			.values(
+				groupIds.map((groupId) => ({
+					userId,
+					groupId,
+					primary: groupId === primaryGroup,
+				})),
+			)
+			.catch(mapUnknownGroup);
+	}
+}
+
+/**
  * Create an account that exists but cannot yet be signed in as.
  *
  * The administrator role and group memberships are set here. The username
@@ -912,25 +998,6 @@ export async function createPendingUserInTransaction(
 	tx: DbOrTx,
 	values: CreatePendingUserValues,
 ): Promise<number> {
-	const groupIds = Array.from(new Set(values.groups ?? []));
-	if (
-		values.primaryGroup !== undefined &&
-		values.primaryGroup !== null &&
-		!groupIds.includes(values.primaryGroup)
-	) {
-		throw new GroupMembershipError();
-	}
-
-	if (groupIds.length > 0) {
-		const existing = await tx
-			.select({ id: groupsTable.id })
-			.from(groupsTable)
-			.where(inArray(groupsTable.id, groupIds));
-		if (existing.length !== groupIds.length) {
-			throw new GroupMembershipError();
-		}
-	}
-
 	const email = normalizeEmail(values.email);
 	const now = new Date();
 	await claimEmail(tx, 0, email);
@@ -959,18 +1026,7 @@ export async function createPendingUserInTransaction(
 		updatedAt: now,
 	});
 
-	if (groupIds.length > 0) {
-		await tx
-			.insert(userGroupsTable)
-			.values(
-				groupIds.map((groupId) => ({
-					userId: row.id,
-					groupId,
-					primary: groupId === values.primaryGroup,
-				})),
-			)
-			.catch(mapUnknownGroup);
-	}
+	await insertGroupMemberships(tx, row.id, values);
 
 	return row.id;
 }
@@ -1060,6 +1116,7 @@ export async function createFirstAdministrator(
 	const [anyUser] = await db
 		.select({ id: usersTable.id })
 		.from(usersTable)
+		.where(eq(usersTable.kind, "human"))
 		.limit(1);
 	if (anyUser) {
 		throw new FirstAdministratorExistsError();
@@ -1070,7 +1127,10 @@ export async function createFirstAdministrator(
 		await tx.execute(
 			sql`select pg_advisory_xact_lock(hashtext('first_instance_bootstrap'))`,
 		);
-		const [existing] = await tx.select({ value: count() }).from(usersTable);
+		const [existing] = await tx
+			.select({ value: count() })
+			.from(usersTable)
+			.where(eq(usersTable.kind, "human"));
 		if ((existing?.value ?? 0) > 0) {
 			throw new FirstAdministratorExistsError();
 		}
@@ -1110,18 +1170,39 @@ export async function createFirstAdministrator(
 	};
 }
 
+/** Update a human user. Throws {@link UserNotFoundError} for any other kind. */
 export async function updateUser(
 	db: Db,
 	userId: number,
 	values: UserUpdateValues,
 ): Promise<User> {
+	await updatePrincipal(db, userId, "human", values);
+
+	return getUser(db, userId);
+}
+
+/**
+ * Update a user row that holds a principal of `kind`.
+ *
+ * Throws {@link UserNotFoundError} if `userId` is a principal of another kind.
+ */
+export async function updatePrincipal(
+	db: Db,
+	userId: number,
+	kind: "human" | "service",
+	values: UserUpdateValues,
+): Promise<void> {
+	if (kind === "service" && values.username !== undefined) {
+		assertServiceUsername(values.username);
+	}
+
 	const [existing] = await db
 		.select({
 			id: usersTable.id,
 			lifecycleState: usersTable.lifecycleState,
 		})
 		.from(usersTable)
-		.where(eq(usersTable.id, userId))
+		.where(and(eq(usersTable.id, userId), eq(usersTable.kind, kind)))
 		.limit(1);
 
 	if (!existing) {
@@ -1144,6 +1225,7 @@ export async function updateUser(
 	await db.transaction(async (tx) => {
 		if (values.active === false) {
 			await lockUserSetupCredentials(tx, userId);
+			await assertFullAdministratorRemains(tx, userId);
 		}
 		if (Object.keys(patch).length > 0) {
 			try {
@@ -1228,8 +1310,6 @@ export async function updateUser(
 	});
 
 	await emit("users", userId, "update");
-
-	return getUser(db, userId);
 }
 
 export async function setAdministratorRole(
@@ -1239,10 +1319,13 @@ export async function setAdministratorRole(
 ): Promise<User> {
 	await db.transaction(async (tx) => {
 		await lockUserSetupCredentials(tx, userId);
+		if (role !== "full") {
+			await assertFullAdministratorRemains(tx, userId);
+		}
 		const [row] = await tx
 			.update(usersTable)
 			.set({ administratorRole: role })
-			.where(eq(usersTable.id, userId))
+			.where(and(eq(usersTable.id, userId), humanPrincipalFilter()))
 			.returning({ id: usersTable.id });
 		if (!row) {
 			throw new UserNotFoundError();

@@ -7,12 +7,7 @@ import {
 	PATHOSCOPE_COLUMNS,
 } from "@virtool/contracts";
 import { createFakePermissions } from "./permissions";
-import { createFakeUser, type FakeNormalUser } from "./user";
-
-type AccountOnlyFields = Omit<Account, keyof FakeNormalUser>;
-
-/** A signed-in account, which always has a username. */
-type FakeAccount = FakeNormalUser & AccountOnlyFields;
+import { createFakeUser } from "./user";
 
 const defaultSettings: AccountSettings = {
 	avatarSource: "initials",
@@ -42,16 +37,22 @@ export function createFakeAccountSecurity(
 }
 
 export function createFakeAccount(
-	overrides?: Partial<Omit<FakeAccount, "lifecycleState">>,
-): FakeAccount {
-	const { settings, email, lastSeenChangelogAt, ...userProps } =
-		overrides || {};
+	overrides?: Partial<Omit<Account, "lifecycleState">>,
+): Account {
+	const {
+		settings,
+		email,
+		lastPasswordChange,
+		lastSeenChangelogAt,
+		...userProps
+	} = overrides || {};
 
 	return {
+		...createFakeUser(userProps),
 		email: email ?? faker.internet.email(),
+		lastPasswordChange: lastPasswordChange ?? faker.date.past(),
 		lastSeenChangelogAt: lastSeenChangelogAt ?? faker.date.past(),
 		settings: { ...defaultSettings, ...settings },
-		...createFakeUser(userProps),
 	};
 }
 

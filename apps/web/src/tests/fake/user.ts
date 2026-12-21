@@ -19,10 +19,14 @@ type FakeUserFields = Omit<
  *
  * @returns a UserNested object with fake data
  */
-export function createFakeUserNested(): UserNested {
+export function createFakeUserNested(
+	overrides?: Partial<UserNested>,
+): UserNested {
 	return {
 		id: faker.number.int(),
 		username: faker.internet.username().toLowerCase(),
+		kind: "human",
+		...overrides,
 	};
 }
 

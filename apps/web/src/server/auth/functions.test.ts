@@ -1,5 +1,5 @@
 import { CLIENT_ERROR_NAME } from "@virtool/contracts";
-import { verifyPassword } from "@virtool/data/auth/password";
+import { hashPassword, verifyPassword } from "@virtool/data/auth/password";
 import {
 	seedSession,
 	seedSetupSession,
@@ -787,4 +787,83 @@ it("ignores a tampered device", async () => {
 	cookies.set("login_device", `${userId}.${Number(expiresAt) + 1000}.${mac}`);
 	clientIp = "192.0.2.2";
 	await expectRateLimited("alice", password);
+});
+
+async function seedPasswordUser(value: string, passwordChangeRequired = false) {
+	const hashed = await hashPassword(value);
+	const now = new Date();
+	const userId = await seedUser(db, {
+		authMigratedAt: now,
+		email: "alice@virtool.test",
+		password: hashed,
+	});
+	await db
+		.update(users)
+		.set({ passwordChangeRequired })
+		.where(eq(users.id, userId));
+	await db.insert(authAccounts).values({
+		accountId: String(userId),
+		providerId: "credential",
+		userId,
+		password: hashed.toString("utf8"),
+		createdAt: now,
+		updatedAt: now,
+	});
+	return userId;
+}
+
+async function isPasswordChangeRequired(userId: number) {
+	const [user] = await db.select().from(users).where(eq(users.id, userId));
+	return user?.passwordChangeRequired;
+}
+
+it.each([
+	["short", "tiny-pass", 15],
+	["common", "password123", 8],
+])(
+	"requires a change of a %s password at sign-in",
+	async (_kind, value, minimumPasswordLength) => {
+		await seedSettings(db, { minimumPasswordLength });
+		const userId = await seedPasswordUser(value);
+
+		expect(
+			await callServerFn(handlers, "loginFn", {
+				username: "alice",
+				password: value,
+			}),
+		).toEqual({ login: true });
+
+		expect(await isPasswordChangeRequired(userId)).toBe(true);
+	},
+);
+
+it("does not mark a user whose sign-in fails", async () => {
+	const userId = await seedPasswordUser(password);
+
+	await expect(
+		callServerFn(handlers, "loginFn", { username: "alice", password: "tiny" }),
+	).rejects.toThrow();
+
+	expect(await isPasswordChangeRequired(userId)).toBe(false);
+});
+
+it("lifts the requirement when the password obeys the current policy", async () => {
+	const userId = await seedPasswordUser(password, true);
+
+	await callServerFn(handlers, "loginFn", { username: "alice", password });
+
+	expect(await isPasswordChangeRequired(userId)).toBe(false);
+});
+
+it("marks an unmigrated user and still replaces the outdated hash", async () => {
+	await seedSettings(db, { minimumPasswordLength: 64 });
+	const userId = await seedUser(db, { password: Buffer.from(hash) });
+
+	expect(
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ remediation: true });
+
+	expect(await isPasswordChangeRequired(userId)).toBe(true);
+	const [user] = await db.select().from(users).where(eq(users.id, userId));
+	expect(user?.password?.toString("utf8").startsWith("$argon2id$")).toBe(true);
 });

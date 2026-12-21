@@ -23,10 +23,13 @@ describe("<FirstUser />", () => {
 		});
 	}
 
-	async function fillForm(confirmPassword = "supersecret") {
+	async function fillForm(confirmPassword = "super secret phrase") {
 		await userEvent.type(await screen.findByLabelText("Username"), "alice");
 		await userEvent.type(screen.getByLabelText("Email"), "alice@example.com");
-		await userEvent.type(screen.getByLabelText("Password"), "supersecret");
+		await userEvent.type(
+			screen.getByLabelText("Password"),
+			"super secret phrase",
+		);
 		await userEvent.type(
 			screen.getByLabelText("Confirm password"),
 			confirmPassword,
@@ -59,7 +62,7 @@ describe("<FirstUser />", () => {
 			data: {
 				username: "alice",
 				email: "alice@example.com",
-				password: "supersecret",
+				password: "super secret phrase",
 			},
 		});
 	});

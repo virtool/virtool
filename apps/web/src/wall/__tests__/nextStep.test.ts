@@ -4,6 +4,7 @@ import { createFakeAccount } from "@tests/fake/account";
 import { mockGetAccount, userServerFnMocks } from "@tests/server-fn/users";
 import {
 	MFA_ENROLLMENT_REQUIRED_ERROR_NAME,
+	PASSWORD_CHANGE_REQUIRED_ERROR_NAME,
 	SETUP_REQUIRED_ERROR_NAME,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
@@ -25,6 +26,7 @@ describe("getAuthNextStep", () => {
 	it.each([
 		[UNAUTHORIZED_ERROR_NAME, undefined, "login"],
 		[MFA_ENROLLMENT_REQUIRED_ERROR_NAME, undefined, "mfa_enrollment"],
+		[PASSWORD_CHANGE_REQUIRED_ERROR_NAME, undefined, "password_change"],
 		[SETUP_REQUIRED_ERROR_NAME, "email_remediation", "email_remediation"],
 		[SETUP_REQUIRED_ERROR_NAME, "account_completion", "login"],
 	])("maps %s (%s) to %s", (name, purpose, type) => {
@@ -48,6 +50,9 @@ describe("getAuthNextStepRoute", () => {
 		expect(
 			getAuthNextStepRoute({ type: "mfa_enrollment" }, "/samples"),
 		).toEqual({ to: "/mfa-enrollment", search: { redirect: "/samples" } });
+		expect(
+			getAuthNextStepRoute({ type: "password_change" }, "/samples"),
+		).toEqual({ to: "/password-change", search: { redirect: "/samples" } });
 		expect(
 			getAuthNextStepRoute({ type: "email_remediation" }, "/samples"),
 		).toEqual({ to: "/email-remediation", search: { redirect: "/samples" } });

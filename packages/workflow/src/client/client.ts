@@ -1,9 +1,4 @@
-import {
-	type Job,
-	JobPing,
-	JobsApiJob,
-	type JsonValue,
-} from "@virtool/contracts";
+import { JobPing, type JsonValue, WorkflowJob } from "@virtool/contracts";
 import type { Logger } from "@virtool/logger";
 import { Agent, fetch } from "undici";
 import type { ZodType } from "zod";
@@ -83,7 +78,7 @@ export type JobsApiClient = {
 	 * than each hand-rolling auth, retry and error mapping.
 	 */
 	request: <T>(options: RequestOptions<T>) => Promise<T>;
-	getJob: () => Promise<Job>;
+	getJob: () => Promise<WorkflowJob>;
 	/**
 	 * Heartbeat.
 	 *
@@ -216,7 +211,7 @@ export function createJobsApiClient({
 		request,
 
 		getJob: () =>
-			request({ method: "GET", path: `/jobs/${jobId}`, schema: JobsApiJob }),
+			request({ method: "GET", path: `/jobs/${jobId}`, schema: WorkflowJob }),
 
 		// Retries are disabled so the ping loop owns the give-up window end to
 		// end. A ping that retried internally would spend minutes of hidden

@@ -46,6 +46,7 @@ export function useMarkChangelogSeen() {
 	const queryClient = useQueryClient();
 
 	return useMutation<null, Error, Date, { previous: Account | undefined }>({
+		meta: { errorToast: false },
 		mutationFn: (newestPostDate) =>
 			markChangelogSeenFn({ data: { newestPostDate } }),
 		onMutate: async (newestPostDate) => {

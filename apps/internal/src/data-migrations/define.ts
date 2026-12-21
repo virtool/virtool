@@ -71,8 +71,7 @@ export type BackfillDefinition<C> = Definition & {
 
 /** A registered audit or backfill with its cursor type erased. */
 export type RegisteredDataMigration =
-	| AuditDefinition
-	| BackfillDefinition<unknown>;
+	AuditDefinition | BackfillDefinition<unknown>;
 
 /** Data migration implementations indexed by stable key, independent of execution order. */
 export type DataMigrationRegistry = Record<string, RegisteredDataMigration>;

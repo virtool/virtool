@@ -9,14 +9,17 @@ import { APIError } from "better-auth/api";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "../composition";
 import { ClientError } from "../errors";
+import {
+	BrowserRestrictionError,
+	getBrowserRestrictionByCode,
+} from "./browserRestrictions";
 import { getSessionFreshRemainingMs } from "./freshness";
 import { attributePrincipal, UnauthorizedError } from "./middleware";
-import { authenticated } from "./policy";
+import { authenticatedOrEnrolling } from "./policy";
 import {
 	RECENT_AUTHENTICATION_PATH,
 	recentAuthenticationChallengeSchema,
 } from "./recentAuthenticationChallenge";
-import { MfaEnrollmentRequiredError } from "./restricted";
 
 // Each message names only the method that the user chose, so it tells them
 // nothing that the choice did not.
@@ -46,8 +49,10 @@ async function checkChallengeResponse(response: Response): Promise<void> {
 	if (response.status === 401 && code === "UNAUTHORIZED") {
 		throw new UnauthorizedError();
 	}
-	if (response.status === 403 && code === "MFA_ENROLLMENT_REQUIRED") {
-		throw new MfaEnrollmentRequiredError();
+	const restriction =
+		response.status === 403 ? getBrowserRestrictionByCode(code) : null;
+	if (restriction) {
+		throw new BrowserRestrictionError(restriction);
 	}
 	throw new ClientError(
 		(code && CHALLENGE_MESSAGES.get(code)) ??
@@ -80,9 +85,9 @@ function rethrowReplacementError(err: unknown): never {
 
 /** Return how many milliseconds the current browser session remains fresh. */
 export const getRecentAuthenticationRemainingFn = createServerFn({
-	method: "GET",
+	method: "POST",
 })
-	.middleware([authenticated()])
+	.middleware([authenticatedOrEnrolling()])
 	.handler(async ({ context }) => {
 		const session = await resolveBrowserSession(
 			db,
@@ -101,9 +106,9 @@ export const getRecentAuthenticationRemainingFn = createServerFn({
  * The password is offered only to an account without TOTP or a passkey.
  */
 export const getRecentAuthenticationMethodsFn = createServerFn({
-	method: "GET",
+	method: "POST",
 })
-	.middleware([authenticated()])
+	.middleware([authenticatedOrEnrolling()])
 	.handler(async ({ context }) => {
 		const [passwordAccount, totp, passkey] = await Promise.all([
 			db
@@ -132,7 +137,7 @@ export const getRecentAuthenticationMethodsFn = createServerFn({
 export const challengeRecentAuthenticationFn = createServerFn({
 	method: "POST",
 })
-	.middleware([authenticated()])
+	.middleware([authenticatedOrEnrolling()])
 	.validator(recentAuthenticationChallengeSchema)
 	.handler(async ({ context, data }) => {
 		const [{ auth, handleAuthRequest }, request] = await Promise.all([
@@ -167,9 +172,7 @@ export const challengeRecentAuthenticationFn = createServerFn({
 			}
 
 			attributePrincipal({
-				kind: "browser",
-				userId: context.principal.userId,
-				username: context.principal.username,
+				...context.principal,
 				sessionId,
 				createdAt: replacement.createdAt,
 			});

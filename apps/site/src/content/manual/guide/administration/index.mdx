@@ -23,6 +23,7 @@ The sidebar shows only the pages that your
 | ----------------- | -------------- | ------------ |
 | General           | Banners        | Settings     |
 | Access            | Users          | Users        |
+| Access            | Services       | Users        |
 | Access            | Groups         | Users        |
 | Access            | Security       | Full         |
 | Storage           | Caching        | Settings     |
@@ -30,7 +31,7 @@ The sidebar shows only the pages that your
 | Communication     | Email Delivery | Full         |
 | External Services | NCBI           | Settings     |
 
-To manage users and groups, see the [users guide](/docs/guide/users).
+To manage users, service accounts, and groups, see the [users guide](/docs/guide/users).
 
 ## Banners
 
@@ -71,12 +72,22 @@ If the banner is shown, users see the change.
 
 ## Security
 
-Use the **Security** page to make two-factor authentication necessary for all users. You
-must be a full administrator.
+Use the **Security** page to set the minimum password length and to make two-factor
+authentication necessary for all users. You must be a full administrator.
 
-By default, two-factor authentication is optional.
+### Set the minimum password length
+
+1. In the sidebar, click **Security**.
+2. Under **Minimum Password Length**, type a number from 8 to 64.
+3. Click **Save**.
+
+The default is 15. The minimum applies when a user next sets a password. Existing
+passwords continue to work. Virtool also refuses common passwords. You can't turn off
+this check. See [password rules](/docs/guide/sign-in#password-rules).
 
 ### Require two-factor authentication
+
+By default, two-factor authentication is optional. To make it necessary:
 
 1. Turn on two-factor authentication or add a passkey for your own account. See
    [your account](/docs/guide/account#two-factor-authentication).
@@ -95,8 +106,8 @@ authentication**.
 ### What users see
 
 A passkey or two-factor authentication satisfies the requirement. Users who have neither
-must set up two-factor authentication before they can use Virtool. Virtool shows them
-the
+must set up an authenticator app or add a passkey before they can use Virtool. Virtool
+shows them the
 [**Set up two-factor authentication**](/docs/guide/sign-in#set-up-two-factor-authentication)
 screen.
 
@@ -157,6 +168,34 @@ uploaded.
 
 Virtool refuses a file that is larger than the maximum before the transfer starts. The
 **Files** page shows the maximum size and the names of the files that it refused.
+
+### Upload cleanup
+
+Each hour, Virtool deletes the uploads that are pending deletion. An upload is pending
+deletion in two cases:
+
+- It is unfinished, and it is older than the age limit. Virtool does not delete an
+  upload that a sample uses.
+- It is deleted, but it still has a file or a record that nothing uses. The age limit
+  does not apply to these uploads.
+
+All other uploads are kept.
+
+The **Usage** section on the **Uploads** page shows two charts: the number of uploads,
+and the total size of uploads. Each chart splits the uploads into **Kept** and **Pending
+deletion**. The charts show 30 days, with one point for each hour.
+
+The default age limit is 30 days. The minimum is 7 days, and the maximum is 365 days.
+The age limit applies only to unfinished uploads.
+
+To change the age limit:
+
+1. In the sidebar, click **Uploads**.
+2. Type the number of days under **Age limit (days)**.
+3. Click **Save**.
+
+To stop the deletion, clear **Clean up uploads**. The change saves immediately. The
+charts continue to show the uploads each hour.
 
 ## Email delivery
 

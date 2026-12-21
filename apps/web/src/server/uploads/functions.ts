@@ -1,8 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
+	pageSchema,
+	perPageSchema,
+	rowIdSchema,
 	SORT_DIRECTIONS,
 	UPLOAD_SORT_FIELDS,
 	UPLOAD_TYPES,
+	UploadCreateRequest,
 	type UploadPolicy,
 } from "@virtool/contracts";
 import { getSettings } from "@virtool/data/settings/data";
@@ -12,14 +16,8 @@ import { authenticated, permission } from "../auth/policy";
 import { db, storage } from "../composition";
 import { ClientError } from "../errors";
 import { logger } from "../logger";
-import { pageSchema, perPageSchema, rowIdSchema } from "../validation";
 import { getUploadErrorResponse } from "./errors";
-import {
-	cancelUpload,
-	finalizeUpload,
-	initializeUpload,
-	uploadInitSchema,
-} from "./service";
+import { cancelUpload, finalizeUpload, initializeUpload } from "./service";
 
 const findUploadsSchema = z
 	.object({
@@ -46,7 +44,7 @@ function rethrowAsHttp(err: unknown): never {
 	throw err;
 }
 
-export const findUploadsFn = createServerFn({ method: "GET" })
+export const findUploadsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findUploadsSchema)
 	.handler(async ({ data }) =>
@@ -75,7 +73,7 @@ export const deleteUploadFn = createServerFn({ method: "POST" })
 /** Begin a direct upload for the browser client. */
 export const initUploadFn = createServerFn({ method: "POST" })
 	.middleware([permission("upload_file")])
-	.validator(uploadInitSchema)
+	.validator(UploadCreateRequest)
 	.handler(async ({ data, context }) => {
 		try {
 			return await initializeUpload(data, context.principal.userId);
@@ -85,7 +83,7 @@ export const initUploadFn = createServerFn({ method: "POST" })
 	});
 
 /** Expose the upload limit to authenticated users without exposing other settings. */
-export const getUploadPolicyFn = createServerFn({ method: "GET" })
+export const getUploadPolicyFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async (): Promise<UploadPolicy> => {
 		const { maxUploadSize } = await getSettings(db);

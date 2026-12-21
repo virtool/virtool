@@ -1,5 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
-import { permissionsSchema } from "@virtool/contracts";
+import {
+	pageSchema,
+	permissionsSchema,
+	perPageSchema,
+	rowIdSchema,
+	searchTermSchema,
+} from "@virtool/contracts";
 import {
 	createGroup,
 	deleteGroup,
@@ -14,12 +20,7 @@ import { z } from "zod";
 import { adminRole, authenticated } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import {
-	pageSchema,
-	perPageSchema,
-	rowIdSchema,
-	searchTermSchema,
-} from "../validation";
+import { excludeIdsSchema } from "../validation";
 
 const groupIdSchema = z.object({
 	groupId: rowIdSchema,
@@ -30,6 +31,7 @@ const findGroupsSchema = z
 		term: searchTermSchema,
 		page: pageSchema,
 		perPage: perPageSchema,
+		excludeIds: excludeIdsSchema,
 	})
 	.optional();
 
@@ -54,7 +56,7 @@ function rethrowAsHttp(err: unknown): never {
 
 // Ordinary users need the group list to set sample rights and to pick a primary
 // group, so the reads are open to any signed-in user.
-export const listGroupsFn = createServerFn({ method: "GET" })
+export const listGroupsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async () => listGroups(db));
 
@@ -62,10 +64,16 @@ export const findGroupsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findGroupsSchema)
 	.handler(async ({ data }) =>
-		findGroups(db, data?.term ?? "", data?.page ?? 1, data?.perPage ?? 25),
+		findGroups(
+			db,
+			data?.term ?? "",
+			data?.page ?? 1,
+			data?.perPage ?? 25,
+			data?.excludeIds ?? [],
+		),
 	);
 
-export const getGroupFn = createServerFn({ method: "GET" })
+export const getGroupFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(groupIdSchema)
 	.handler(async ({ data }) => {

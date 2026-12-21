@@ -11,10 +11,10 @@ import type {
 	FinalizeAnalysisRequest,
 	FinalizeSampleRequest,
 	FinalizeSubtractionRequest,
-	Job,
 	RegisterCacheRequest,
 	WorkflowAnalysis,
 	WorkflowIndex,
+	WorkflowJob,
 	WorkflowSample,
 	WorkflowSettings,
 	WorkflowSubtraction,
@@ -39,7 +39,7 @@ export type JobsApiState = {
 	 * await expect(client.ping()).rejects.toThrow(UnauthorizedError);
 	 * await expect(client.ping()).rejects.toThrow("Job is cancelled.");
 	 */
-	job: Job;
+	job: WorkflowJob;
 
 	/** The runner key `POST /jobs/claim` hands out and every call authenticates with. */
 	key: string;

@@ -32,8 +32,9 @@ export default function AddReferenceUser({
 }: AddReferenceUserProps) {
 	const mutation = useAddReferenceMember(refId, "user");
 	const [term, setTerm] = useState("");
+	const userIds = users.map((u) => u.id);
 	const { data, isPending, isError, isFetchingNextPage, fetchNextPage } =
-		useInfiniteFindUsers(25, term);
+		useInfiniteFindUsers(25, term, userIds);
 
 	function onOpenChange() {
 		onHide();
@@ -55,9 +56,7 @@ export default function AddReferenceUser({
 		return null;
 	}
 
-	const userIds = users.map((u) => u.id);
 	const items = data.pages.flatMap((page) => page.items);
-	const filteredItems = items.filter((item) => !userIds.includes(item.id));
 
 	// CompactScrollList types its rows as `unknown`; the items are set-up users.
 	function renderRow(item: unknown) {
@@ -91,13 +90,13 @@ export default function AddReferenceUser({
 					placeholder="Username"
 					value={term}
 				/>
-				{filteredItems.length ? (
+				{items.length ? (
 					<CompactScrollList
 						className="border border-gray-300 rounded overflow-y-auto h-80"
 						fetchNextPage={fetchNextPage}
 						isFetchingNextPage={isFetchingNextPage}
 						isPending={isPending}
-						items={filteredItems}
+						items={items}
 						renderRow={renderRow}
 					/>
 				) : (

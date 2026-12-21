@@ -3,6 +3,7 @@
 import type {
 	AccountLifecycleState,
 	AdministratorRoleName,
+	UserKind,
 } from "@virtool/contracts";
 import { sql } from "drizzle-orm";
 import {
@@ -29,6 +30,9 @@ export const users = pgTable(
 	"users",
 	{
 		id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+		// Set when an administrator revokes the user's access and cleared when
+		// they complete recovery. Nobody can sign in as the user in between.
+		accessRevokedAt: timestamp("access_revoked_at"),
 		active: boolean("active")
 			.$defaultFn(() => true)
 			.notNull(),
@@ -43,7 +47,11 @@ export const users = pgTable(
 			.notNull(),
 		emailVerified: boolean("email_verified").notNull().default(false),
 		image: text("image"),
-		lastPasswordChange: timestamp("last_password_change").notNull(),
+		// A real database default, so that the migration that adds the column
+		// makes every existing row human.
+		kind: text("kind").$type<UserKind>().notNull().default("human"),
+		// Null for a non-human principal, which never has a password.
+		lastPasswordChange: timestamp("last_password_change"),
 		// Holds the date of the newest changelog entry the user has seen, not the
 		// time they saw it. Defaults to now so that no user starts with a backlog.
 		lastSeenChangelogAt: timestamp("last_seen_changelog_at")
@@ -66,6 +74,12 @@ export const users = pgTable(
 		// as it yet. Every reader treats null as "no credential" and answers the
 		// same way it answers a wrong password.
 		password: bytea("password"),
+		// Set at sign-in, the only time the server has the plaintext, when the
+		// password breaks the password policy. It restricts every browser session
+		// of the user until the password changes.
+		passwordChangeRequired: boolean("password_change_required")
+			.notNull()
+			.default(false),
 		settings: jsonb("settings").$type<Record<string, unknown>>().notNull(),
 		twoFactorEnabled: boolean("two_factor_enabled"),
 		updatedAt: timestamp("updated_at")
@@ -111,6 +125,28 @@ export const users = pgTable(
 		check(
 			"lifecycle_state_valid",
 			sql`${table.lifecycleState} in ('pending', 'normal')`,
+		),
+		check(
+			"kind_valid",
+			sql`${table.kind} in ('human', 'service', 'system', 'unknown')`,
+		),
+		// A non-human principal never signs in, so it holds no credential and
+		// never waits on setup.
+		check(
+			"non_human_has_no_password",
+			sql`${table.kind} = 'human' or ${table.password} is null`,
+		),
+		check(
+			"non_human_has_no_two_factor",
+			sql`${table.kind} = 'human' or ${table.twoFactorEnabled} is not true`,
+		),
+		check(
+			"non_human_is_normal",
+			sql`${table.kind} = 'human' or ${table.lifecycleState} = 'normal'`,
+		),
+		check(
+			"human_has_last_password_change",
+			sql`${table.kind} <> 'human' or ${table.lastPasswordChange} is not null`,
 		),
 		// A pending account holds no credential. Stated as a database rule
 		// because a pending row carrying a password is a row that can sign in

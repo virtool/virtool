@@ -1,9 +1,15 @@
+import { droppedUploadState } from "./bodies/dropped-upload-state";
 import { forcedPasswordReset } from "./bodies/forced-password-reset";
 import { legacyIdentities } from "./bodies/legacy-identities";
+import { ownerlessRows } from "./bodies/ownerless-rows";
 import { passkeyCredentialUniqueness } from "./bodies/passkey-credential-uniqueness";
 import { primaryGroupUniqueness } from "./bodies/primary-group-uniqueness";
+import { principalSeed } from "./bodies/principal-seed";
+import { retiredUploadState } from "./bodies/retired-upload-state";
 import { sampleNameUniqueness } from "./bodies/sample-name-uniqueness";
+import { sampleReadUploads } from "./bodies/sample-read-uploads";
 import { totpEnrollmentSetupState } from "./bodies/totp-enrollment-setup-state";
+import { uploadClaims } from "./bodies/upload-claims";
 import { usernameBackfill } from "./bodies/username-backfill";
 import type { DataMigrationRegistry } from "./define";
 
@@ -21,4 +27,10 @@ export const DATA_MIGRATIONS: DataMigrationRegistry = {
 	[sampleNameUniqueness.key]: sampleNameUniqueness,
 	[totpEnrollmentSetupState.key]: totpEnrollmentSetupState,
 	[usernameBackfill.key]: usernameBackfill,
+	[uploadClaims.key]: uploadClaims,
+	[principalSeed.key]: principalSeed,
+	[ownerlessRows.key]: ownerlessRows,
+	[sampleReadUploads.key]: sampleReadUploads,
+	[retiredUploadState.key]: retiredUploadState,
+	[droppedUploadState.key]: droppedUploadState,
 };

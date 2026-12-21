@@ -36,8 +36,7 @@ underscores (`_`), and periods (`.`). You can type it in any case. Virtool keeps
 lowercase, and shows it in lowercase. You can't use the username `virtool` or a username
 that another account uses.
 
-By default, your password must contain at least 8 characters. An administrator can set a
-different minimum.
+Your password must follow the [password rules](#password-rules).
 
 When you click **Create account**, Virtool signs you in. Then it does one of these
 actions:
@@ -55,6 +54,19 @@ If the link expired, was replaced, or was used, the page shows **Invitation
 unavailable**. Ask an administrator to
 [reissue the invitation](/docs/guide/users#reissue-an-invitation). Use the new link. The
 old link does not work again.
+
+### Password rules
+
+These rules apply each time you set a password:
+
+- By default, a password must contain at least 15 characters. An administrator can set a
+  minimum from 8 to 64 characters.
+- Virtool refuses a common password. It shows the message **This password is too common.
+  Choose a different one.**
+- You can use all characters, including spaces. A long phrase of words is a good
+  password.
+
+A password that you set before a rule changed continues to work.
 
 ## Sign in
 
@@ -166,19 +178,31 @@ shows **Your email setup expired. Sign in again to continue.**
 
 If your Virtool instance requires two-factor authentication, you must set it up before
 you can use Virtool. Virtool shows this step if your account has no authenticator app
-and no passkey.
+and no passkey. You can use an authenticator app or add a passkey.
 
-1. Type your password, then click **Continue**.
-2. Scan the QR code with your authenticator app, or enter the setup key.
-3. Under **Code**, type the code that the app shows, then click **Turn on**.
-4. Save your recovery codes. Click **Copy all** or **Download**.
-5. Select **I have saved these codes**, then click **Done**.
+To use an authenticator app:
 
-You see the recovery codes only once. To leave before you turn on two-factor
-authentication, click **Cancel and sign out**.
+1. Click **Use an authenticator app**.
+2. Type your password, then click **Continue**.
+3. Scan the QR code with your authenticator app, or enter the setup key.
+4. Under **Code**, type the code that the app shows, then click **Turn on**.
+5. Save your recovery codes. Click **Copy all** or **Download**.
+6. Select **I have saved these codes**, then click **Done**.
 
-A passkey also meets this requirement. If you add a passkey, you do not need an
-authenticator app.
+You see the recovery codes only once.
+
+To add a passkey:
+
+1. Click **Add a passkey**.
+2. If Virtool asks you to confirm your identity, type your password and click
+   **Continue**. Then click **Add a passkey** again.
+3. Follow the steps that your browser shows.
+
+If you add a passkey, you do not need an authenticator app. If your browser can't use
+passkeys, Virtool shows only the steps for an authenticator app.
+
+To leave before you finish, click **Sign out**. If you do not see this button, click
+**Back** first.
 
 Virtool shows this step again if you turn off two-factor authentication and you have no
 passkey. It also shows this step if you remove your last passkey and you have no
@@ -211,7 +235,8 @@ If you do not get an email, ask an administrator to
 4. Click **Change password**.
 
 The link works one time. A link that Virtool sends by email expires 7 hours after
-Virtool creates it. Your new password must be different from your current password.
+Virtool creates it. Your new password must be different from your current password and
+must follow the [password rules](#password-rules).
 
 When your password changes, Virtool signs out all your browsers. Your other recovery and
 verification links stop working. If email delivery is set up, Virtool sends an email

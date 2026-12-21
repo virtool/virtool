@@ -1,4 +1,8 @@
-import { type AccountLifecycleState, AUTH_BASE_PATH } from "@virtool/contracts";
+import {
+	type AccountLifecycleState,
+	AUTH_BASE_PATH,
+	type UserKind,
+} from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import {
 	authAccounts,
@@ -99,6 +103,7 @@ async function seedMigratedUser(
 	hash = LEGACY_HASH,
 	state: {
 		active?: boolean;
+		kind?: UserKind;
 		lifecycleState?: AccountLifecycleState;
 	} = {},
 ): Promise<number> {
@@ -107,15 +112,21 @@ async function seedMigratedUser(
 	// constraints refuse them — so the credential exists only on the Better
 	// Auth side, which is the state a half-finished completion would leave
 	// behind.
+	//
+	// A non-human row carries no password or password change date, which the
+	// constraints by kind refuse. Its credential exists only on the Better
+	// Auth side, so only the kind check stands between it and a session.
 	const pending = state.lifecycleState === "pending";
+	const human = (state.kind ?? "human") === "human";
 	const [user] = await db
 		.insert(users)
 		.values({
 			username: pending ? null : "alice",
 			name: "Alice",
 			email: "alice@virtool.test",
-			password: pending ? null : Buffer.from(hash, "utf8"),
-			lastPasswordChange: new Date(),
+			kind: state.kind ?? "human",
+			password: pending || !human ? null : Buffer.from(hash, "utf8"),
+			lastPasswordChange: human ? new Date() : null,
 			settings: {},
 			active: state.active ?? true,
 			lifecycleState: state.lifecycleState ?? "normal",
@@ -286,6 +297,47 @@ describe("legacy bcrypt credentials", () => {
 	});
 });
 
+describe("principal kinds", () => {
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses a password sign-in for a %s principal",
+		async (kind) => {
+			silenceLogs();
+			await seedMigratedUser(LEGACY_HASH, { kind });
+
+			const response = await auth.handler(
+				post("/sign-in/username", {
+					username: "alice",
+					password: LEGACY_PASSWORD,
+				}),
+			);
+
+			expect(response.status).toBe(401);
+			expect(await db.select().from(authSessions)).toHaveLength(0);
+		},
+	);
+
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses a server-minted session for a %s principal",
+		async (kind) => {
+			silenceLogs();
+			const userId = await seedMigratedUser(LEGACY_HASH, { kind });
+
+			await expect(
+				auth.api.createRemediationSession({ body: { userId } }),
+			).rejects.toThrow();
+			expect(await db.select().from(authSessions)).toHaveLength(0);
+		},
+	);
+
+	it("mints a server-minted session for a human", async () => {
+		const userId = await seedMigratedUser();
+
+		await auth.api.createRemediationSession({ body: { userId } });
+
+		expect(await db.select().from(authSessions)).toHaveLength(1);
+	});
+});
+
 describe("the mounted handler", () => {
 	it.each([
 		["POST", "/sign-in/username"],
@@ -446,6 +498,38 @@ describe("the mounted handler", () => {
 		expect(await db.select().from(authTwoFactors)).toEqual(factors);
 	});
 
+	it("blocks every endpoint until a required password change", async () => {
+		await seedMigratedUser();
+		const signIn = await auth.handler(
+			post("/sign-in/username", {
+				username: "alice",
+				password: LEGACY_PASSWORD,
+			}),
+		);
+		const cookie = signIn.headers.get("set-cookie")?.split(";", 1)[0] ?? "";
+		await db.update(users).set({ passwordChangeRequired: true });
+
+		const response = await createAuthRequestHandler(
+			db,
+			auth,
+		)(
+			new Request(`${ORIGIN}${AUTH_BASE_PATH}/two-factor/enable`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					cookie,
+					origin: ORIGIN,
+				},
+				body: JSON.stringify({ password: LEGACY_PASSWORD }),
+			}),
+		);
+
+		expect(response.status).toBe(403);
+		expect(await response.json()).toMatchObject({
+			code: "PASSWORD_CHANGE_REQUIRED",
+		});
+	});
+
 	describe("under the required MFA policy", () => {
 		async function signInUnenrolled(): Promise<string> {
 			await seedSettings(db, { mfaPolicy: "required" });
@@ -480,13 +564,16 @@ describe("the mounted handler", () => {
 			const handler = createAuthRequestHandler(db, auth);
 
 			const response = await handler(
-				authRequest("/passkey/verify-registration", cookie, {}),
+				new Request(
+					`${ORIGIN}${AUTH_BASE_PATH}/passkey/generate-authenticate-options`,
+					{ headers: { cookie } },
+				),
 			);
 
 			expect(response.status).toBe(403);
 			expect(await response.json()).toEqual({
 				code: "MFA_ENROLLMENT_REQUIRED",
-				message: "TOTP enrollment required",
+				message: "MFA enrollment required",
 			});
 		});
 
@@ -517,7 +604,10 @@ describe("the mounted handler", () => {
 			await db.update(users).set({ twoFactorEnabled: true });
 
 			const response = await handler(
-				authRequest("/passkey/verify-registration", cookie, {}),
+				new Request(
+					`${ORIGIN}${AUTH_BASE_PATH}/passkey/generate-authenticate-options`,
+					{ headers: { cookie } },
+				),
 			);
 
 			expect(response.status).not.toBe(403);
@@ -540,7 +630,10 @@ describe("the mounted handler", () => {
 			});
 
 			const response = await handler(
-				authRequest("/passkey/verify-registration", cookie, {}),
+				new Request(
+					`${ORIGIN}${AUTH_BASE_PATH}/passkey/generate-authenticate-options`,
+					{ headers: { cookie } },
+				),
 			);
 
 			expect(response.status).not.toBe(403);

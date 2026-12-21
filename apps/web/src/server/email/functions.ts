@@ -74,7 +74,7 @@ function toEmailSettings(settings: EmailDeliverySettings): EmailSettings {
 }
 
 /** @public */
-export const getEmailSettingsFn = createServerFn({ method: "GET" })
+export const getEmailSettingsFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("full")])
 	.handler(
 		async (): Promise<EmailSettings> =>

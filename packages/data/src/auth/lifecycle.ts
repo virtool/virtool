@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
-
 import {
 	type AccountSetupInspection,
 	EMAIL_REMEDIATION_RESEND_DELAY_SECONDS,
 	EMAIL_REMEDIATION_TOKEN_LIFETIME_HOURS,
 	type EmailRemediationState,
+	getUserOperationRefusal,
 	isReservedUsername,
 	isValidEmail,
 	isValidUsername,
@@ -31,7 +31,9 @@ import { nowUtc } from "../db/time";
 import { enqueueLinkEmail } from "../email/outbox";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { assertFullAdministratorRemains } from "../users/administrators";
 import { getUser, PendingAccountError, UserNotFoundError } from "../users/data";
+import { humanPrincipalFilter } from "../users/principals";
 import { claimEmail, EmailInUseError } from "./email";
 import { queueEmailVerificationInTransaction } from "./emailVerification";
 import { CREDENTIAL_PROVIDER_ID } from "./identity";
@@ -417,8 +419,7 @@ export type StartEmailRemediationInput = PrepareEmailRemediationInput & {
 
 /** Whether remediation now waits for mail or can finish under offline policy. */
 export type EmailRemediationStart =
-	| { status: "verification_required" }
-	| { status: "offline"; token: string };
+	{ status: "verification_required" } | { status: "offline"; token: string };
 
 /** Read the staged address for an eligible restricted remediation holder. */
 export async function getEmailRemediationState(
@@ -933,7 +934,7 @@ export async function resetUserTotp(db: Db, userId: number): Promise<User> {
 		const [user] = await tx
 			.select({ twoFactorEnabled: users.twoFactorEnabled })
 			.from(users)
-			.where(eq(users.id, userId))
+			.where(and(eq(users.id, userId), humanPrincipalFilter()))
 			.for("update");
 
 		if (!user) {
@@ -959,6 +960,46 @@ export async function resetUserTotp(db: Db, userId: number): Promise<User> {
 }
 
 /**
+ * Delete everything that lets someone act as a user except their password:
+ * sessions, setup sessions and links, API keys, passkeys, TOTP, and trusted
+ * devices.
+ *
+ * Call it in a transaction that holds the lock from
+ * `lockUserSetupCredentials`. The caller decides what happens to the password.
+ */
+export async function deleteUserCredentials(
+	tx: DbOrTx,
+	userId: number,
+): Promise<void> {
+	await Promise.all([
+		tx.delete(authSessions).where(eq(authSessions.userId, userId)),
+		invalidateUserSetupSessions(tx, userId),
+		invalidateUserSetupTokens(tx, userId),
+		tx.delete(apiKeys).where(eq(apiKeys.userId, userId)),
+		tx.delete(authPasskeys).where(eq(authPasskeys.userId, userId)),
+		tx.delete(authTwoFactors).where(eq(authTwoFactors.userId, userId)),
+		// Better Auth holds trusted devices and pending two-factor sign-ins here
+		// with the user id as the value. Its attempt and OTP rows share the
+		// `2fa-` prefix but hold a count or a code, which can equal a user id.
+		tx
+			.delete(authVerifications)
+			.where(
+				and(
+					eq(authVerifications.value, String(userId)),
+					or(
+						like(authVerifications.identifier, "trust-device-%"),
+						and(
+							like(authVerifications.identifier, "2fa-%"),
+							notLike(authVerifications.identifier, "2fa-attempts-%"),
+							notLike(authVerifications.identifier, "2fa-otp-%"),
+						),
+					),
+				),
+			),
+	]);
+}
+
+/**
  * Remove every credential and session a user holds, in one transaction.
  *
  * The administrator response to a compromised account. Afterward only an
@@ -978,8 +1019,9 @@ export async function resetUserTotp(db: Db, userId: number): Promise<User> {
  * A deactivated user is eligible, because their API keys and passkeys remain
  * until an administrator removes them. Throws {@link UserNotFoundError} for an
  * unknown user, {@link PendingAccountError} for an account that has not
- * completed setup, and {@link AccessRevocationForbiddenError} for an issuer
- * without the required role.
+ * completed setup, {@link AccessRevocationForbiddenError} for an issuer
+ * who targets themselves or lacks the required role, and {@link LastFullAdministratorError} for the
+ * last full administrator.
  */
 export async function revokeUserAccess(
 	db: Db,
@@ -992,6 +1034,7 @@ export async function revokeUserAccess(
 
 	await db.transaction(async (tx) => {
 		await lockUserSetupCredentials(tx, userId);
+		await assertFullAdministratorRemains(tx, userId);
 
 		const [user] = await tx
 			.select({
@@ -999,7 +1042,7 @@ export async function revokeUserAccess(
 				lifecycleState: users.lifecycleState,
 			})
 			.from(users)
-			.where(eq(users.id, userId))
+			.where(and(eq(users.id, userId), humanPrincipalFilter()))
 			.for("update");
 
 		if (!user) {
@@ -1008,42 +1051,26 @@ export async function revokeUserAccess(
 		if (user.lifecycleState === "pending") {
 			throw new PendingAccountError();
 		}
-		if (user.administratorRole !== null) {
-			const [issuer] = await tx
-				.select({ administratorRole: users.administratorRole })
-				.from(users)
-				.where(eq(users.id, issuerUserId))
-				.limit(1);
-			if (issuer?.administratorRole !== "full") {
-				throw new AccessRevocationForbiddenError();
-			}
+
+		const [issuer] = await tx
+			.select({ administratorRole: users.administratorRole })
+			.from(users)
+			.where(eq(users.id, issuerUserId))
+			.limit(1);
+		const refusal = getUserOperationRefusal(
+			{
+				id: issuerUserId,
+				administratorRole: issuer?.administratorRole ?? null,
+			},
+			{ id: userId, administratorRole: user.administratorRole },
+			"access_revoke",
+		);
+		if (refusal) {
+			throw new AccessRevocationForbiddenError();
 		}
 
 		await Promise.all([
-			tx.delete(authSessions).where(eq(authSessions.userId, userId)),
-			invalidateUserSetupSessions(tx, userId),
-			invalidateUserSetupTokens(tx, userId),
-			tx.delete(apiKeys).where(eq(apiKeys.userId, userId)),
-			tx.delete(authPasskeys).where(eq(authPasskeys.userId, userId)),
-			tx.delete(authTwoFactors).where(eq(authTwoFactors.userId, userId)),
-			// Better Auth holds trusted devices and pending two-factor sign-ins here
-			// with the user id as the value. Its attempt and OTP rows share the
-			// `2fa-` prefix but hold a count or a code, which can equal a user id.
-			tx
-				.delete(authVerifications)
-				.where(
-					and(
-						eq(authVerifications.value, String(userId)),
-						or(
-							like(authVerifications.identifier, "trust-device-%"),
-							and(
-								like(authVerifications.identifier, "2fa-%"),
-								notLike(authVerifications.identifier, "2fa-attempts-%"),
-								notLike(authVerifications.identifier, "2fa-otp-%"),
-							),
-						),
-					),
-				),
+			deleteUserCredentials(tx, userId),
 			tx
 				.update(authAccounts)
 				.set({ password: hashed.toString("utf8"), updatedAt: new Date() })
@@ -1056,9 +1083,11 @@ export async function revokeUserAccess(
 			tx
 				.update(users)
 				.set({
+					accessRevokedAt: new Date(),
 					emailVerified: false,
 					lastPasswordChange: new Date(),
 					password: hashed,
+					passwordChangeRequired: false,
 					twoFactorEnabled: false,
 				})
 				.where(eq(users.id, userId)),

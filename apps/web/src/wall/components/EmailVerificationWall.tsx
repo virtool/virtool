@@ -1,4 +1,5 @@
 import { accountQueryKeys } from "@account/keys";
+import { useLogout } from "@account/queries";
 import { isServiceUnavailable } from "@app/queryErrors";
 import Button from "@base/Button";
 import {
@@ -45,6 +46,7 @@ type VerificationState =
 	| { status: "verified" }
 	| { status: "unusable" }
 	| { status: "sign_in_required" }
+	| { status: "wrong_account"; token: string }
 	| {
 			status: "interrupted";
 			token: string;
@@ -56,6 +58,7 @@ type VerificationState =
 export default function EmailVerificationWall() {
 	const [state, setState] = useState<VerificationState>({ status: "loading" });
 	const queryClient = useQueryClient();
+	const logoutMutation = useLogout();
 
 	async function verify(token: string, mode: "current" | "change") {
 		setState({ status: "loading" });
@@ -64,6 +67,11 @@ export default function EmailVerificationWall() {
 				mode === "current"
 					? await verifyCurrentEmailFn({ data: { token } })
 					: await completeAccountEmailChangeFn({ data: { token } });
+			if (result.status === "wrong_account") {
+				storePendingEmailChange(token);
+				setState({ status: "wrong_account", token });
+				return;
+			}
 			clearPendingEmailChange();
 			if (result.status === "verified") {
 				queryClient.removeQueries({ queryKey: rootQueryKeys.all() });
@@ -158,6 +166,25 @@ export default function EmailVerificationWall() {
 					<Link to="/login" search={{ redirect: "/verify-email" }}>
 						Sign in
 					</Link>
+				</>
+			)}
+			{state.status === "wrong_account" && (
+				<>
+					<WallTitle
+						title="Sign in to change your email"
+						subtitle="You are signed in to a different account. Sign out, then sign in to the account that requested this change."
+					/>
+					<Button
+						color="blue"
+						disabled={logoutMutation.isPending}
+						onClick={() =>
+							logoutMutation.mutate({
+								[PENDING_EMAIL_CHANGE_KEY]: state.token,
+							})
+						}
+					>
+						Sign out
+					</Button>
 				</>
 			)}
 			{state.status === "interrupted" && (

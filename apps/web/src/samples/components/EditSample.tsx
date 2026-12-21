@@ -23,7 +23,7 @@ export default function EditSample({
 	sample,
 	setOpen = () => {},
 }: EditSampleProps) {
-	const mutation = useUpdateSample(sample.id);
+	const mutation = useUpdateSample(sample.id, { errorToast: false });
 
 	const { register, handleSubmit } = useForm({
 		defaultValues: {

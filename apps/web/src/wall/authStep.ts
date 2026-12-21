@@ -1,5 +1,6 @@
 import {
 	MFA_ENROLLMENT_REQUIRED_ERROR_NAME,
+	PASSWORD_CHANGE_REQUIRED_ERROR_NAME,
 	SETUP_REQUIRED_ERROR_NAME,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
@@ -9,7 +10,8 @@ export type AuthNextStep =
 	| { type: "application" }
 	| { type: "login" }
 	| { type: "email_remediation" }
-	| { type: "mfa_enrollment" };
+	| { type: "mfa_enrollment" }
+	| { type: "password_change" };
 
 /**
  * Read the next step from an account-fetch rejection.
@@ -27,6 +29,8 @@ export function getAuthNextStep(error: unknown): AuthNextStep | null {
 			return { type: "login" };
 		case MFA_ENROLLMENT_REQUIRED_ERROR_NAME:
 			return { type: "mfa_enrollment" };
+		case PASSWORD_CHANGE_REQUIRED_ERROR_NAME:
+			return { type: "password_change" };
 		case SETUP_REQUIRED_ERROR_NAME:
 			// The other setup purposes have no wall that a session can resume, so
 			// the holder signs in again.

@@ -5,10 +5,15 @@ import {
 	type AdministratorRoleName,
 	type AuthenticatedPrincipal,
 	type BrowserPrincipal,
+	type BrowserSessionPrincipal,
 	hasSufficientAdminRole,
 	isApiKeyPrincipal,
 	isBrowserPrincipal,
+	isMfaEnrollmentPrincipal,
+	isPasswordChangePrincipal,
 	isSetupPrincipal,
+	type MfaEnrollmentPrincipal,
+	type PasswordChangePrincipal,
 	type Permission,
 	SESSION_NOT_FRESH_ERROR_NAME,
 	type SetupPrincipal,
@@ -23,15 +28,17 @@ import { isSessionFresh, type ProtectedOperation } from "./freshness";
 import {
 	ForbiddenError,
 	requireBrowserPrincipal,
+	requireBrowserSessionPrincipal,
 	UnauthorizedError,
 } from "./middleware";
 import { resolveRestrictedSetup } from "./restricted";
+import { verifyBrowserPrincipal } from "./verify";
 
 // Every server function declares one of the policies below with `.middleware()`.
 // A policy answers *what the caller may do*; the global authentication
 // middleware has already answered *who they are*. It states a floor, resolved
 // before the handler runs — a rule that depends on the row being touched stays
-// in the handler, after the read, with `requireAdminRole`.
+// in the handler, after the read, with `assertUserOperationAllowed`.
 //
 // It cannot be a wrapper around `createServerFn` — the Vite plugin matches that
 // call syntactically at the definition site, and behind a factory it stops
@@ -44,7 +51,7 @@ import { resolveRestrictedSetup } from "./restricted";
 // The global authentication middleware has already resolved the session and put
 // it here. Reusing it keeps an authenticated call to a single session lookup.
 type UpstreamContext = {
-	principal?: BrowserPrincipal | SetupPrincipal | null;
+	principal?: BrowserSessionPrincipal | SetupPrincipal | null;
 };
 
 // Absent only in tests, which run a handler without the global middleware.
@@ -55,6 +62,21 @@ const resolveBrowser = createServerOnlyFn(
 			return principal;
 		}
 		return requireBrowserPrincipal();
+	},
+);
+
+const resolveBrowserSessionPrincipal = createServerOnlyFn(
+	async (
+		context: unknown,
+	): Promise<BrowserPrincipal | MfaEnrollmentPrincipal> => {
+		const principal = (context as UpstreamContext).principal;
+		if (
+			principal &&
+			(isBrowserPrincipal(principal) || isMfaEnrollmentPrincipal(principal))
+		) {
+			return principal;
+		}
+		return requireBrowserSessionPrincipal();
 	},
 );
 
@@ -97,6 +119,22 @@ const resolveSetup = createServerOnlyFn(
 		}
 
 		return { kind: "setup", ...restricted };
+	},
+);
+
+const resolvePasswordChange = createServerOnlyFn(
+	async (context: unknown): Promise<PasswordChangePrincipal> => {
+		const principal =
+			(context as UpstreamContext).principal ??
+			(await verifyBrowserPrincipal(db, getRequest()));
+
+		if (!principal) {
+			throw new UnauthorizedError();
+		}
+		if (!isPasswordChangePrincipal(principal)) {
+			throw new ForbiddenError();
+		}
+		return principal;
 	},
 );
 
@@ -179,6 +217,22 @@ export function authenticated() {
 	return createMiddleware({ type: "function" }).server(
 		async ({ context, next }) => {
 			const principal = await resolveBrowser(context);
+			return next({ context: { principal } });
+		},
+	);
+}
+
+/**
+ * Callable by any signed-in user, including one whom the `required` MFA policy
+ * restricts to enrollment.
+ *
+ * A function declaring this must appear in `./mfaEnrollmentExceptions`, or the
+ * global middleware refuses the restricted user first.
+ */
+export function authenticatedOrEnrolling() {
+	return createMiddleware({ type: "function" }).server(
+		async ({ context, next }) => {
+			const principal = await resolveBrowserSessionPrincipal(context);
 			return next({ context: { principal } });
 		},
 	);
@@ -281,6 +335,21 @@ export function setupOnly(purpose: SetupPurpose) {
 				forbid();
 			}
 
+			return next({ context: { principal } });
+		},
+	);
+}
+
+/**
+ * Callable only by a signed-in user who must replace their password.
+ *
+ * An ordinary user is refused, because this does not require a recent session.
+ * A function declaring this must appear in `passwordChangeEndpoints`.
+ */
+export function passwordChangeOnly() {
+	return createMiddleware({ type: "function" }).server(
+		async ({ context, next }) => {
+			const principal = await resolvePasswordChange(context);
 			return next({ context: { principal } });
 		},
 	);

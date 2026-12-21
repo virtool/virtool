@@ -22,6 +22,8 @@ export const PROTECTED_OPERATIONS = {
 	invitationLinkIssue: "invitation_link.issue",
 	setupLinkIssue: "setup_link.issue",
 	recoveryLinkIssue: "recovery_link.issue",
+	serviceAccountConvert: "service_account.convert",
+	serviceAccountCreate: "service_account.create",
 	userUpdate: "user.update",
 	administratorRoleSet: "administrator_role.set",
 	mfaPolicySet: "mfa_policy.set",

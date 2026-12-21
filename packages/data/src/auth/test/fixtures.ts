@@ -6,6 +6,7 @@ import {
 	emptyPermissions,
 	type Permissions,
 	type SetupPurpose,
+	type UserKind,
 } from "@virtool/contracts";
 
 import type { Db } from "../../db/pg";
@@ -21,6 +22,7 @@ export type SeedUserOptions = {
 	administratorRole?: AdministratorRoleName | null;
 	authMigratedAt?: Date | null;
 	email?: string;
+	kind?: UserKind;
 	username?: string;
 	lifecycleState?: AccountLifecycleState;
 	password?: Buffer | null;
@@ -48,6 +50,9 @@ export type SeededSession = {
  * `lifecycleState: "pending"` forces `password` to null, because the
  * `pending_has_no_password` constraint refuses the pair — a pending account is
  * one that has no credential at all.
+ *
+ * A non-human `kind` forces `password` and `lastPasswordChange` to null, as the
+ * constraints by kind require.
  */
 export async function seedUser(
 	db: Db,
@@ -56,6 +61,7 @@ export async function seedUser(
 		administratorRole = null,
 		authMigratedAt = null,
 		email = "",
+		kind = "human",
 		username = "alice",
 		lifecycleState = "normal",
 		password = Buffer.from("not-a-real-hash"),
@@ -69,10 +75,12 @@ export async function seedUser(
 			administratorRole,
 			authMigratedAt,
 			email,
+			kind,
 			username: lifecycleState === "pending" ? null : username,
-			lastPasswordChange: new Date(),
+			lastPasswordChange: kind === "human" ? new Date() : null,
 			lifecycleState,
-			password: lifecycleState === "pending" ? null : password,
+			password:
+				lifecycleState === "pending" || kind !== "human" ? null : password,
 			settings,
 		})
 		.returning({ id: users.id });

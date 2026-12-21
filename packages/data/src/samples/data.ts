@@ -50,7 +50,6 @@ import {
 	legacySampleSubtractions,
 	legacySamples,
 	sampleReads,
-	sampleUploads,
 } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { uploads } from "../db/schema/uploads";
@@ -61,7 +60,12 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { createJob, getJobs } from "../jobs/data";
 import { getSettings } from "../settings/data";
-import { reserveUploads } from "../uploads/data";
+import {
+	lockUnclaimedUploads,
+	purgeDeletedUploads,
+	UploadReservedError,
+	whereUploadNotDeleted,
+} from "../uploads/data";
 import { selectSetUpUsername } from "../users/username";
 
 /** A read or write right on a sample. */
@@ -139,8 +143,8 @@ export type FinalizeSampleValues = {
  * One of the uploads a sample was created from, as {@link getSampleUploads}
  * resolves it.
  *
- * Every field but the id mirrors a nullable column. A row without a
- * `storageKey` names no retrievable object, and nothing recomposes one.
+ * Every field but the id mirrors a nullable column. A null `storageKey` means
+ * the upload has no object.
  */
 export type SampleUploadFile = {
 	id: number;
@@ -168,6 +172,14 @@ function mapSampleNameConflict(error: unknown): never {
 	throw error;
 }
 
+function mapCreateConflict(error: unknown): never {
+	// Another sample claimed one of the uploads after `lockUnclaimedUploads` checked.
+	if (isUniqueViolation(error, ["sample_reads_upload_key"])) {
+		throw new UploadReservedError();
+	}
+	return mapSampleNameConflict(error);
+}
+
 /** Thrown when a create or update references a label that does not exist. */
 export class SampleLabelsNotFoundError extends AppError {}
 
@@ -184,13 +196,6 @@ export class SampleGroupRequiredError extends AppError {}
 export class SampleFileDuplicateError extends AppError {}
 
 /**
- * Thrown when a sample has no owner. `user_id` is nullable in the schema, but a
- * sample without a creating user is a data-integrity violation, not a routine
- * outcome — reading one surfaces it rather than degrading to a blank owner.
- */
-export class SampleOwnerlessError extends AppError {}
-
-/**
  * The value a sample's child rows carry in their legacy `sample` text column:
  * the Mongo `_id` for anything migrated out of Mongo, the integer primary key
  * for everything since.
@@ -204,6 +209,32 @@ export function sampleStorageId(
 	legacyId: string | null,
 ): string {
 	return legacyId || String(sampleId);
+}
+
+/**
+ * The ids of the uploads a sample claims, in the order the create request named
+ * them.
+ *
+ * A read's name gives its position. Rows may be keyed by the integer id or the
+ * legacy storage string depending on when the sample was created.
+ */
+async function getClaimedUploadIds(
+	db: DbOrTx,
+	sampleId: number,
+	storageId: string,
+): Promise<number[]> {
+	const rows = await db
+		.select({ uploadId: sampleReads.upload })
+		.from(sampleReads)
+		.where(
+			or(
+				eq(sampleReads.sample_id, sampleId),
+				eq(sampleReads.sample, storageId),
+			),
+		)
+		.orderBy(asc(sampleReads.name));
+
+	return rows.map((row) => row.uploadId).filter((id) => id !== null);
 }
 
 const WORKFLOW_CONDITIONS = ["none", "pending", "ready"] as const;
@@ -375,6 +406,7 @@ async function getReads(
 			uploadUser: {
 				id: users.id,
 				username: selectSetUpUsername(users.username),
+				kind: users.kind,
 			},
 		})
 		.from(sampleReads)
@@ -388,28 +420,36 @@ async function getReads(
 		)
 		.orderBy(asc(sampleReads.id));
 
+	// A read with no key is pending: its file does not exist yet.
+	//
 	// The download URL is the path the raw route in `./download` answers on, so
 	// it is site-relative and the client links to it unmodified.
-	return rows.map(({ read, upload, uploadUser }) => ({
-		downloadUrl: `/samples/${sampleId}/reads/${read.name}`,
-		id: read.id,
-		name: read.name,
-		nameOnDisk: read.name_on_disk,
-		sample: sampleId,
-		size: read.size ?? 0,
-		storageKey: read.storage_key,
-		upload:
-			upload == null
-				? null
-				: {
-						id: upload.id,
-						name: upload.name ?? "",
-						size: upload.size,
-						uploadedAt: upload.uploadedAt,
-						user: uploadUser?.id != null ? uploadUser : null,
-					},
-		uploadedAt: read.uploaded_at,
-	}));
+	return rows.flatMap(({ read, upload, uploadUser }) => {
+		if (read.storage_key === null) {
+			return [];
+		}
+
+		return {
+			downloadUrl: `/samples/${sampleId}/reads/${read.name}`,
+			id: read.id,
+			name: read.name,
+			nameOnDisk: read.name_on_disk,
+			sample: sampleId,
+			size: read.size ?? 0,
+			storageKey: read.storage_key,
+			upload:
+				upload == null
+					? null
+					: {
+							id: upload.id,
+							name: upload.name ?? "",
+							size: upload.size,
+							uploadedAt: upload.uploadedAt,
+							user: uploadUser?.id != null ? uploadUser : null,
+						},
+			uploadedAt: read.uploaded_at,
+		};
+	});
 }
 
 function mapMinimal(
@@ -437,18 +477,12 @@ function mapMinimal(
 	};
 }
 
-// The sample's owner, resolved from the joined `users` row. `user_id` is nullable
-// in the schema; an ownerless sample maps to the sentinel owner.
-function resolveOwner(
-	userId: number | null,
-	username: string | null,
-): UserNested {
-	if (userId == null) {
-		return { id: 0, username: "" };
-	}
-
-	return { id: userId, username: username ?? "" };
-}
+/** The sample's owner, for a query that inner-joins `users` on `user_id`. */
+const ownerSelect = {
+	id: users.id,
+	username: selectSetUpUsername(users.username),
+	kind: users.kind,
+} as const;
 
 /** Resolve a user id to the identity used for per-sample authorization. */
 export async function resolveSampleActor(
@@ -481,7 +515,7 @@ type SampleRightsRow = {
 	group_read: boolean;
 	group_write: boolean;
 	group_id: number | null;
-	user_id: number | null;
+	user_id: number;
 };
 
 /**
@@ -699,9 +733,12 @@ export async function findSamples(
 		// The owner joins onto the sample row; the collection relationships fan
 		// out below, batched by the page's sample ids.
 		db
-			.select({ sample: legacySamples, ownerUsername: users.username })
+			.select({
+				sample: legacySamples,
+				owner: ownerSelect,
+			})
 			.from(legacySamples)
-			.leftJoin(users, eq(users.id, legacySamples.user_id))
+			.innerJoin(users, eq(users.id, legacySamples.user_id))
 			.where(where)
 			.orderBy(...buildOrderBy(options.sort))
 			.offset(getPageOffset(options.page, options.perPage))
@@ -732,7 +769,7 @@ export async function findSamples(
 		page: options.page,
 		perPage: options.perPage,
 		pageCount: getPageCount(foundCount, options.perPage),
-		items: rows.map(({ sample, ownerUsername }) =>
+		items: rows.map(({ sample, owner }) =>
 			mapMinimal(
 				sample,
 				labelsBySample.get(sample.id) ?? [],
@@ -740,7 +777,7 @@ export async function findSamples(
 				sample.job_id != null
 					? (jobsById.get(sample.job_id) ?? undefined)
 					: undefined,
-				resolveOwner(sample.user_id, ownerUsername),
+				owner,
 			),
 		),
 	};
@@ -790,10 +827,13 @@ export async function findRecentlyViewedSamples(
 			.innerJoin(legacySamples, eq(legacySamples.id, sampleViews.sample_id))
 			.where(scope),
 		db
-			.select({ sample: legacySamples, ownerUsername: users.username })
+			.select({
+				sample: legacySamples,
+				owner: ownerSelect,
+			})
 			.from(sampleViews)
 			.innerJoin(legacySamples, eq(legacySamples.id, sampleViews.sample_id))
-			.leftJoin(users, eq(users.id, legacySamples.user_id))
+			.innerJoin(users, eq(users.id, legacySamples.user_id))
 			.where(scope)
 			.orderBy(desc(sampleViews.viewed_at))
 			.limit(perPage),
@@ -822,7 +862,7 @@ export async function findRecentlyViewedSamples(
 		page: 1,
 		perPage,
 		pageCount: getPageCount(totalCount, perPage),
-		items: rows.map(({ sample, ownerUsername }) =>
+		items: rows.map(({ sample, owner }) =>
 			mapMinimal(
 				sample,
 				labelsBySample.get(sample.id) ?? [],
@@ -830,7 +870,7 @@ export async function findRecentlyViewedSamples(
 				sample.job_id != null
 					? (jobsById.get(sample.job_id) ?? undefined)
 					: undefined,
-				resolveOwner(sample.user_id, ownerUsername),
+				owner,
 			),
 		),
 	};
@@ -865,11 +905,11 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 	const [row] = await db
 		.select({
 			sample: legacySamples,
-			ownerUsername: users.username,
+			owner: ownerSelect,
 			group: { id: groups.id, name: groups.name, legacyId: groups.legacyId },
 		})
 		.from(legacySamples)
-		.leftJoin(users, eq(users.id, legacySamples.user_id))
+		.innerJoin(users, eq(users.id, legacySamples.user_id))
 		.leftJoin(groups, eq(groups.id, legacySamples.group_id))
 		.where(eq(legacySamples.id, sampleId))
 		.limit(1);
@@ -878,11 +918,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		throw new SampleNotFoundError();
 	}
 
-	const { sample, ownerUsername, group: groupRow } = row;
-
-	if (sample.user_id == null) {
-		throw new SampleOwnerlessError();
-	}
+	const { sample, owner, group: groupRow } = row;
 
 	const jobIds = sample.job_id != null ? [sample.job_id] : [];
 	const storageId = sampleStorageId(sampleId, sample.legacy_id);
@@ -903,7 +939,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		sample.job_id != null
 			? (jobsById.get(sample.job_id) ?? undefined)
 			: undefined,
-		resolveOwner(sample.user_id, ownerUsername),
+		owner,
 	);
 
 	return {
@@ -929,18 +965,19 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
  * request named them.
  *
  * These are the raw reads `create_sample` normalizes, and the only files a
- * sample has before it is finalized. It is not folded into {@link getSample}:
- * an upload's `storage_key` must not be returned.
+ * sample has before it is finalized: its `sample_reads` rows are pending. It is
+ * not folded into {@link getSample}: an upload's `storage_key` must not be
+ * returned.
  *
- * **The order is the link.** `sample_uploads.index` is the position the upload
- * held in the create request, and {@link finalizeSample} pairs the reads rows it
- * writes with these by that same order. A caller that reorders them writes
- * `reads_2.fq.gz` from the first upload.
+ * **The order is the link.** The workflow names the files it writes by the
+ * position of their uploads here, and {@link createSample} named the pending
+ * reads by that same order. A caller that reorders them writes `reads_2.fq.gz`
+ * from the first upload.
  *
- * Removed uploads are excluded, so a sample finalized once resolves none of
+ * Deleted uploads are excluded, so a sample finalized once resolves none of
  * them. Every column here is nullable, so the fields are handed back as they
- * stand: a row without a `storageKey` names no retrievable object and the
- * caller must refuse it rather than compose one.
+ * stand: a row without a `storageKey` has no object, and the caller must
+ * refuse it.
  */
 export async function getSampleUploads(
 	db: DbOrTx,
@@ -956,35 +993,32 @@ export async function getSampleUploads(
 		return [];
 	}
 
-	const storageId = sampleStorageId(sampleId, sample.legacyId);
+	const uploadIds = await getClaimedUploadIds(
+		db,
+		sampleId,
+		sampleStorageId(sampleId, sample.legacyId),
+	);
 
-	// Rows may be keyed by the integer id or the legacy storage string depending
-	// on when the sample was created.
-	return await db
+	if (uploadIds.length === 0) {
+		return [];
+	}
+
+	const rows = await db
 		.select({
 			id: uploads.id,
 			name: uploads.name,
 			size: uploads.size,
 			storageKey: uploads.storageKey,
 		})
-		.from(sampleUploads)
-		.innerJoin(uploads, eq(uploads.id, sampleUploads.upload_id))
-		.where(
-			and(
-				or(
-					eq(sampleUploads.sample_id, sampleId),
-					eq(sampleUploads.sample, storageId),
-				),
-				eq(uploads.removed, false),
-			),
-		)
-		.orderBy(asc(sampleUploads.index));
+		.from(uploads)
+		.where(and(inArray(uploads.id, uploadIds), whereUploadNotDeleted()));
+
+	return rows.sort((a, b) => uploadIds.indexOf(a.id) - uploadIds.indexOf(b.id));
 }
 
 /**
  * The owner user id of a sample, or `null` when the sample does not exist — the
- * rights-mutation gate treats that as "not found". A sample that exists but has
- * no owner is an invalid state and throws {@link SampleOwnerlessError}.
+ * rights-mutation gate treats that as "not found".
  */
 export async function getSampleOwnerId(
 	db: Db,
@@ -996,15 +1030,7 @@ export async function getSampleOwnerId(
 		.where(eq(legacySamples.id, sampleId))
 		.limit(1);
 
-	if (!row) {
-		return null;
-	}
-
-	if (row.userId == null) {
-		throw new SampleOwnerlessError();
-	}
-
-	return row.userId;
+	return row?.userId ?? null;
 }
 
 /**
@@ -1180,6 +1206,13 @@ async function resolveCreateGroup(
 	return null;
 }
 
+/**
+ * Create a sample with the job that produces its reads.
+ *
+ * Each upload gets a pending `sample_reads` row, which names the upload and has
+ * no storage key until {@link finalizeSample} completes it. That row is also the
+ * sample's claim on the upload.
+ */
 export async function createSample(
 	db: Db,
 	values: CreateSampleValues,
@@ -1198,10 +1231,10 @@ export async function createSample(
 	const groupId = await resolveCreateGroup(db, values, settings.sampleGroup);
 
 	const create = db.transaction(async (tx) => {
-		// Reserve uploads and create the job inside the sample's transaction so
+		// Claim uploads and create the job inside the sample's transaction so
 		// everything commits atomically: a runner must not claim the job before
 		// the sample row it derives its arguments from exists.
-		await reserveUploads(tx, values.files);
+		await lockUnclaimedUploads(tx, values.files);
 
 		const jobId = await createJob(tx, "create_sample", values.userId);
 
@@ -1254,19 +1287,24 @@ export async function createSample(
 		}
 
 		if (values.files.length > 0) {
-			await tx.insert(sampleUploads).values(
-				values.files.map((uploadId, index) => ({
-					sample: String(sampleId),
-					sample_id: sampleId,
-					upload_id: uploadId,
-					index,
-				})),
+			await tx.insert(sampleReads).values(
+				values.files.map((uploadId, index) => {
+					const name = `reads_${index + 1}.fq.gz`;
+
+					return {
+						sample: String(sampleId),
+						sample_id: sampleId,
+						name,
+						name_on_disk: name,
+						upload: uploadId,
+					};
+				}),
 			);
 		}
 
 		return { sampleId, jobId };
 	});
-	const { sampleId, jobId } = await create.catch(mapSampleNameConflict);
+	const { sampleId, jobId } = await create.catch(mapCreateConflict);
 
 	await emit("jobs", jobId, "create");
 	await emit("samples", sampleId, "create");
@@ -1451,24 +1489,24 @@ export async function updateSampleRights(
  * in that order: gone, then not yours, then already done — a sample a job does
  * not own never reports its state.
  *
- * **A read's source upload is derived, not declared.** `sample_uploads.index` is
- * the position the upload held in the create request, and the workflow writes
- * them out in that order as `reads_1.fq.gz` and `reads_2.fq.gz` — so the link is
- * by position, and a runner has no field with which to name another sample's
- * upload. A sample with no `sample_uploads` rows leaves the column null.
+ * **A pending read is completed, not duplicated.** A read whose row already
+ * exists, matched by name, takes the file's key, size and upload time. It keeps
+ * the upload that {@link createSample} gave it, and a runner has no field with
+ * which to name another sample's upload. A read with no pending row is inserted
+ * without an upload.
  *
- * **The input uploads are removed, blobs and all.** The alternative is worse
- * than it looks: `removed = true` already means the bytes are gone everywhere
- * else, and a removed row that still names a live object is invisible to the UI
+ * **The input uploads are deleted, blobs and all.** The alternative is worse
+ * than it looks: a deleted upload already means the bytes are gone everywhere
+ * else, and a deleted row that still names a live object is invisible to the UI
  * *and* to any orphan sweep, because the object is named by a row. That leaks
  * one full duplicate of every sample's reads, permanently.
- * `reserveUploads` rejects an already-reserved upload, so an upload belongs to
- * exactly one sample and no other row can name those bytes.
+ * The unique constraint on `sample_reads.upload` lets only one sample claim an
+ * upload, so no other row can name those bytes.
  *
  * The rows are marked inside the transaction and the objects deleted after it
- * commits, so a storage failure orphans bytes rather than failing a finalize
- * that has already happened. `reserved` is deliberately left alone — `removed`
- * gates every read path.
+ * commits, so a storage failure cannot fail a finalize that has already
+ * happened. The rows stay, without a `storage_key`, until the sample is
+ * deleted. A failed object deletion keeps its key for the upload sweep.
  */
 export async function finalizeSample(
 	db: Db,
@@ -1478,7 +1516,7 @@ export async function finalizeSample(
 	jobId: number,
 	values: FinalizeSampleValues,
 ): Promise<Sample> {
-	const uploadKeys = await db.transaction(async (tx) => {
+	const uploadIds = await db.transaction(async (tx) => {
 		const [updated] = await tx
 			.update(legacySamples)
 			.set({ quality: values.quality, ready: true })
@@ -1511,30 +1549,36 @@ export async function finalizeSample(
 
 		const storageId = sampleStorageId(sampleId, updated.legacyId);
 
-		// Rows may be keyed by the integer id or the legacy storage string
-		// depending on when the sample was created.
-		const uploadRows = await tx
-			.select({ uploadId: sampleUploads.upload_id })
-			.from(sampleUploads)
-			.where(
-				or(
-					eq(sampleUploads.sample_id, sampleId),
-					eq(sampleUploads.sample, storageId),
-				),
-			)
-			.orderBy(asc(sampleUploads.index));
+		const uploadIds = await getClaimedUploadIds(tx, sampleId, storageId);
 
 		const now = new Date();
 
-		// Sorted so the first read pairs with the first upload. `name_on_disk`
-		// repeats `name`, which is what a reads file carries.
-		const files = [...values.files].sort((a, b) =>
-			a.name.localeCompare(b.name),
-		);
+		await Promise.all(
+			values.files.map(async (file) => {
+				const [pending] = await tx
+					.update(sampleReads)
+					.set({
+						name_on_disk: file.name,
+						size: file.size,
+						storage_key: file.storageKey,
+						uploaded_at: now,
+					})
+					.where(
+						and(
+							or(
+								eq(sampleReads.sample_id, sampleId),
+								eq(sampleReads.sample, storageId),
+							),
+							eq(sampleReads.name, file.name),
+						),
+					)
+					.returning({ id: sampleReads.id });
 
-		if (files.length > 0) {
-			await tx.insert(sampleReads).values(
-				files.map((file, index) => ({
+				if (pending) {
+					return;
+				}
+
+				await tx.insert(sampleReads).values({
 					// The dead legacy prefix column, still `NOT NULL`. It holds the
 					// sample's primary key and nothing reads it.
 					sample: String(sampleId),
@@ -1543,43 +1587,39 @@ export async function finalizeSample(
 					name_on_disk: file.name,
 					size: file.size,
 					storage_key: file.storageKey,
-					upload: uploadRows[index]?.uploadId ?? null,
 					uploaded_at: now,
-				})),
-			);
-		}
-
-		const uploadIds = [...new Set(uploadRows.map((row) => row.uploadId))];
+				});
+			}),
+		);
 
 		if (uploadIds.length === 0) {
 			return [];
 		}
 
-		const removed = await tx
+		await tx
 			.update(uploads)
-			.set({ removed: true, removedAt: now })
-			.where(and(inArray(uploads.id, uploadIds), eq(uploads.removed, false)))
-			.returning({ storageKey: uploads.storageKey });
+			.set({ deletedAt: now })
+			.where(and(inArray(uploads.id, uploadIds), whereUploadNotDeleted()));
 
-		return removed
-			.map(({ storageKey }) => storageKey)
-			.filter((key) => key !== null);
+		return uploadIds;
 	});
 
-	// Committed, so a storage failure only orphans bytes. A row without a key
-	// predates keys being recorded and is left for the orphan sweep.
-	for (const failure of await deleteKeys(storage, uploadKeys)) {
-		logger.error(
-			{ sampleId, key: failure.key, err: failure.error },
-			"sample input cleanup failed; file orphaned",
-		);
-	}
+	// Committed, so a storage failure cannot fail the finalize. The sample still
+	// references the rows, so only the objects and the keys go.
+	await purgeDeletedUploads(db, storage, logger, uploadIds);
 
 	await emit("samples", sampleId, "update");
 
 	return getSample(db, sampleId);
 }
 
+/**
+ * Delete a sample with its analyses, reads, and stored objects.
+ *
+ * The uploads of a finalized sample are already marked as deleted, so their
+ * rows go when the sample's references to them go. The uploads of an
+ * unfinalized sample are not deleted, so they return to the user's list.
+ */
 export async function deleteSample(
 	db: Db,
 	storage: StorageBackend,
@@ -1601,16 +1641,7 @@ export async function deleteSample(
 
 	const storageId = sampleStorageId(sampleId, row.legacy_id);
 
-	const uploadRows = await db
-		.select({ uploadId: sampleUploads.upload_id })
-		.from(sampleUploads)
-		.where(
-			or(
-				eq(sampleUploads.sample_id, sampleId),
-				eq(sampleUploads.sample, storageId),
-			),
-		);
-	const uploadIds = [...new Set(uploadRows.map((r) => r.uploadId))];
+	const uploadIds = await getClaimedUploadIds(db, sampleId, storageId);
 
 	// The FK cascade only covers two of these relationships, so every table is
 	// deleted explicitly. Rows may be keyed by the integer id or the legacy
@@ -1641,22 +1672,7 @@ export async function deleteSample(
 			.map(({ key }) => key)
 			.filter((key) => key !== null);
 
-		if (uploadIds.length > 0) {
-			await tx
-				.update(uploads)
-				.set({ reserved: false })
-				.where(inArray(uploads.id, uploadIds));
-		}
-
 		await tx.delete(analyses).where(eq(analyses.sample_id, sampleId));
-		await tx
-			.delete(sampleUploads)
-			.where(
-				or(
-					eq(sampleUploads.sample_id, sampleId),
-					eq(sampleUploads.sample, storageId),
-				),
-			);
 		await tx
 			.delete(sampleReads)
 			.where(
@@ -1687,6 +1703,8 @@ export async function deleteSample(
 			"storage cleanup failed; file orphaned",
 		);
 	}
+
+	await purgeDeletedUploads(db, storage, logger, uploadIds);
 
 	await emit("samples", sampleId, "delete");
 

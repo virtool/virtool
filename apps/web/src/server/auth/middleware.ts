@@ -2,25 +2,24 @@ import * as Sentry from "@sentry/tanstackstart-react";
 import { createMiddleware, createServerOnlyFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import {
-	type AdministratorRoleName,
 	type AuthenticatedPrincipal,
 	type AuthenticationPrincipal,
 	type BrowserPrincipal,
+	type BrowserSessionPrincipal,
 	FORBIDDEN_ERROR_NAME,
-	hasSufficientAdminRole,
+	isBrowserPrincipal,
 	isMfaEnrollmentPrincipal,
 	isSetupPrincipal,
+	type MfaEnrollmentPrincipal,
 	type SetupPrincipal,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
-import { users } from "@virtool/data/db/schema/users";
-import { eq } from "drizzle-orm";
 import { db } from "../composition";
 import {
-	MfaEnrollmentRequiredError,
-	resolveRestrictedSetup,
-	SetupRequiredError,
-} from "./restricted";
+	BROWSER_RESTRICTION_RULES,
+	BrowserRestrictionError,
+} from "./browserRestrictions";
+import { resolveRestrictedSetup, SetupRequiredError } from "./restricted";
 import {
 	parseBasicAuthHeader,
 	verifyApiKey,
@@ -44,39 +43,6 @@ export class ForbiddenError extends Error {
 }
 
 /**
- * Throw `ForbiddenError` (and 403) if the session user lacks the required
- * administrator role. Reads the user's `administrator_role` from the upstream
- * users table; users with a null role are always rejected.
- *
- * A policy states the floor a call has to clear before the handler runs. This is
- * for the rule that cannot be stated at the door because it depends on the row
- * being touched — an administrator editing another administrator needs the
- * `full` role, and that is only knowable after the target user is read.
- * `updateUserFn` is the worked example. A role check never belongs in `data.ts`,
- * which is in `@virtool/data` and has no notion of a session at all.
- */
-export const requireAdminRole = createServerOnlyFn(
-	async (
-		principal: BrowserPrincipal,
-		requiredRole: AdministratorRoleName,
-	): Promise<void> => {
-		const [row] = await db
-			.select({ administratorRole: users.administratorRole })
-			.from(users)
-			.where(eq(users.id, principal.userId))
-			.limit(1);
-
-		if (
-			!row ||
-			row.administratorRole === null ||
-			!hasSufficientAdminRole(requiredRole, row.administratorRole)
-		) {
-			throw new ForbiddenError();
-		}
-	},
-);
-
-/**
  * Resolve the session for the active server-function request or reject with
  * `UnauthorizedError`.
  *
@@ -92,12 +58,30 @@ export const requireAdminRole = createServerOnlyFn(
 // @tanstack/react-start/server in the client graph via start.ts.
 export const requireBrowserPrincipal = createServerOnlyFn(
 	async (): Promise<BrowserPrincipal> => {
+		const principal = await requireBrowserSessionPrincipal();
+		if (!isBrowserPrincipal(principal)) {
+			throw new BrowserRestrictionError(principal.kind);
+		}
+		return principal;
+	},
+);
+
+/**
+ * Resolve the session like `requireBrowserPrincipal`, but also accept a user
+ * whom the MFA policy restricts to enrollment. Every other restriction is
+ * refused.
+ */
+export const requireBrowserSessionPrincipal = createServerOnlyFn(
+	async (): Promise<BrowserPrincipal | MfaEnrollmentPrincipal> => {
 		const principal = await verifyBrowserPrincipal(db, getRequest());
 		if (!principal) {
 			throw new UnauthorizedError();
 		}
-		if (isMfaEnrollmentPrincipal(principal)) {
-			throw new MfaEnrollmentRequiredError();
+		if (
+			!isBrowserPrincipal(principal) &&
+			!isMfaEnrollmentPrincipal(principal)
+		) {
+			throw new BrowserRestrictionError(principal.kind);
 		}
 		return principal;
 	},
@@ -202,7 +186,7 @@ const loadAuthenticationExceptions = createServerOnlyFn(
  * without having to know which branch produced the context.
  */
 export type AuthContext = {
-	principal: BrowserPrincipal | SetupPrincipal | null;
+	principal: BrowserSessionPrincipal | SetupPrincipal | null;
 };
 
 /** Resolves the server functions a restricted setup principal may call. */
@@ -290,10 +274,12 @@ const resolvePrincipal = createServerOnlyFn(
 
 		if (browser) {
 			attributePrincipal(browser);
-			// Enrollment runs through Better Auth's own endpoints, so no server
-			// function is reachable while it is outstanding.
-			if (isMfaEnrollmentPrincipal(browser)) {
-				throw new MfaEnrollmentRequiredError();
+			if (!isBrowserPrincipal(browser)) {
+				const { loadServerFns } = BROWSER_RESTRICTION_RULES[browser.kind];
+				const permitted = await loadServerFns();
+				if (!permitted.some((fn) => serverFnIdFromUrl(fn.url) === serverFnId)) {
+					throw new BrowserRestrictionError(browser.kind);
+				}
 			}
 			return { principal: browser };
 		}

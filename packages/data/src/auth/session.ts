@@ -1,4 +1,5 @@
-import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { getAuthenticatingKinds } from "@virtool/contracts";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
 import type { DbOrTx } from "../db/pg";
 import { authPasskeys, authSessions } from "../db/schema/auth";
@@ -13,12 +14,14 @@ export type ResolvedBrowserSession = {
 	userId: number;
 	username: string;
 	createdAt: Date;
-	/** Whether the live MFA policy restricts this session to TOTP enrollment. */
+	/** Whether the user must replace a password that breaks the password policy. */
+	passwordChangeRequired: boolean;
+	/** Whether the live MFA policy restricts this session to MFA enrollment. */
 	mfaEnrollmentRequired: boolean;
 };
 
 /**
- * Whether the live MFA policy restricts the joined `users` row to TOTP
+ * Whether the live MFA policy restricts the joined `users` row to MFA
  * enrollment. Read with the session rather than from a cached policy, so a
  * policy change, a TOTP disable, or the removal of the last passkey restricts
  * every live session on its next request. A missing settings row means the
@@ -147,6 +150,7 @@ export async function resolveBrowserSessionForUpdate(
 			username: selectSetUpUsername(users.username),
 			createdAt: authSessions.createdAt,
 			mfaEnrollmentRequired,
+			passwordChangeRequired: users.passwordChangeRequired,
 		})
 		.from(authSessions)
 		.innerJoin(users, eq(users.id, authSessions.userId))
@@ -156,6 +160,7 @@ export async function resolveBrowserSessionForUpdate(
 				eq(authSessions.userId, userId),
 				eq(users.active, true),
 				eq(users.lifecycleState, "normal"),
+				inArray(users.kind, getAuthenticatingKinds("sign_in")),
 				sql`${authSessions.expiresAt} > ${nowUtc()}`,
 			),
 		)
@@ -178,6 +183,7 @@ export async function resolveBrowserSession(
 			username: selectSetUpUsername(users.username),
 			createdAt: authSessions.createdAt,
 			mfaEnrollmentRequired,
+			passwordChangeRequired: users.passwordChangeRequired,
 		})
 		.from(authSessions)
 		.innerJoin(users, eq(users.id, authSessions.userId))
@@ -187,6 +193,7 @@ export async function resolveBrowserSession(
 				eq(authSessions.userId, userId),
 				eq(users.active, true),
 				eq(users.lifecycleState, "normal"),
+				inArray(users.kind, getAuthenticatingKinds("sign_in")),
 				sql`${authSessions.expiresAt} > ${nowUtc()}`,
 			),
 		)

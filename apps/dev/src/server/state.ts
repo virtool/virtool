@@ -3,10 +3,10 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
-	checkAccountCredentials,
 	DEFAULT_MINIMUM_PASSWORD_LENGTH,
 	normalizeUsername,
 } from "@virtool/contracts";
+import { checkAccountCredentials } from "@virtool/contracts/accountCredentials";
 import type {
 	DefaultAdministrator,
 	DesiredState,

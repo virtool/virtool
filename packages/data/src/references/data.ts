@@ -48,6 +48,8 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { getSettings } from "../settings/data";
 import { createTask } from "../tasks/data";
+import { lockUploadForUse } from "../uploads/data";
+import { grantablePrincipalFilter } from "../users/principals";
 import { getUserIdentity, selectSetUpUsername } from "../users/username";
 
 /** Filters and pagination accepted by {@link findReferences}. */
@@ -79,7 +81,10 @@ export class ReferenceArchivedError extends AppError {}
 /** Thrown when the reference a clone is created from does not exist. */
 export class ReferenceCloneSourceNotFoundError extends AppError {}
 
-/** Thrown when the upload a reference is imported from does not exist. */
+/**
+ * Thrown when the upload a reference is imported from does not exist, is
+ * deleted or unfinished, or is not a reference upload.
+ */
 export class ReferenceImportUploadNotFoundError extends AppError {}
 
 /** Thrown when a membership operation targets a non-existent member row. */
@@ -108,6 +113,7 @@ function selectReferences(db: DbOrTx) {
 			source_types: legacyReferences.source_types,
 			ownerId: ownerUser.id,
 			ownerUsername: ownerUser.username,
+			ownerKind: ownerUser.kind,
 			clonedFromId: legacyReferences.cloned_from_id,
 			clonedFromName: clonedRef.name,
 			taskId: tasks.id,
@@ -123,6 +129,7 @@ function selectReferences(db: DbOrTx) {
 			uploadSize: uploads.size,
 			uploadUserId: uploadUser.id,
 			uploadUsername: uploadUser.username,
+			uploadUserKind: uploadUser.kind,
 		})
 		.from(legacyReferences)
 		.leftJoin(ownerUser, eq(legacyReferences.user_id, ownerUser.id))
@@ -165,7 +172,11 @@ function mapMinimal(
 					user:
 						row.uploadUserId == null
 							? null
-							: { id: row.uploadUserId, username: row.uploadUsername ?? "" },
+							: {
+									id: row.uploadUserId,
+									username: row.uploadUsername ?? "",
+									kind: row.uploadUserKind ?? "unknown",
+								},
 				};
 
 	return {
@@ -186,7 +197,11 @@ function mapMinimal(
 		user:
 			row.ownerId == null
 				? null
-				: { id: row.ownerId, username: row.ownerUsername ?? "" },
+				: {
+						id: row.ownerId,
+						username: row.ownerUsername ?? "",
+						kind: row.ownerKind ?? "unknown",
+					},
 	};
 }
 
@@ -225,6 +240,7 @@ async function getLatestBuilds(
 			createdAt: indexes.created_at,
 			userId: users.id,
 			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 		})
 		.from(indexes)
 		.innerJoin(users, eq(indexes.user_id, users.id))
@@ -245,7 +261,7 @@ async function getLatestBuilds(
 				id: row.id,
 				version: row.version ?? 0,
 				createdAt: row.createdAt ?? new Date(),
-				user: { id: row.userId, username: row.username },
+				user: { id: row.userId, username: row.username, kind: row.userKind },
 			});
 		}
 	}
@@ -261,6 +277,7 @@ async function getContributors(
 		.select({
 			id: users.id,
 			username: selectSetUpUsername(users.username),
+			kind: users.kind,
 			value: count(),
 		})
 		.from(legacyHistory)
@@ -272,6 +289,7 @@ async function getContributors(
 	return rows.map((row) => ({
 		id: row.id,
 		username: row.username,
+		kind: row.kind,
 		count: row.value,
 	}));
 }
@@ -683,11 +701,7 @@ export async function createReference(
 			taskType = "clone_reference";
 			taskContext = { manifest, user_id: values.userId };
 		} else if (values.importFrom !== undefined) {
-			const [upload] = await tx
-				.select({ id: uploads.id, nameOnDisk: uploads.nameOnDisk })
-				.from(uploads)
-				.where(eq(uploads.id, values.importFrom))
-				.limit(1);
+			const upload = await lockUploadForUse(tx, values.importFrom, "reference");
 
 			if (!upload) {
 				throw new ReferenceImportUploadNotFoundError();
@@ -817,7 +831,7 @@ export async function addReferenceUser(
 			username: users.username,
 		})
 		.from(users)
-		.where(eq(users.id, userId))
+		.where(and(eq(users.id, userId), grantablePrincipalFilter()))
 		.limit(1);
 
 	if (!row) {

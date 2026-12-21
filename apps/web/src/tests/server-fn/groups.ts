@@ -1,4 +1,4 @@
-import type { Group } from "@virtool/contracts";
+import type { Group, GroupMinimal } from "@virtool/contracts";
 import { type Mock, vi } from "vitest";
 
 /**
@@ -19,6 +19,19 @@ export const groupServerFnMocks = {
 export function mockListGroups(groups: Group[]): Mock {
 	groupServerFnMocks.listGroupsFn.mockResolvedValue(groups);
 	return groupServerFnMocks.listGroupsFn;
+}
+
+/** Sets up findGroups to resolve with a single page containing the given groups. */
+export function mockFindGroups(groups: GroupMinimal[]): Mock {
+	groupServerFnMocks.findGroupsFn.mockResolvedValue({
+		items: groups,
+		foundCount: groups.length,
+		page: 1,
+		pageCount: 1,
+		perPage: 25,
+		totalCount: groups.length,
+	});
+	return groupServerFnMocks.findGroupsFn;
 }
 
 /** Sets up the getGroup server fn to resolve with the provided group. */

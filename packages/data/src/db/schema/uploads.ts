@@ -20,16 +20,10 @@ export const uploads = pgTable(
 	{
 		id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
 		createdAt: timestamp("created_at"),
+		deletedAt: timestamp("deleted_at"),
 		name: text("name"),
 		nameOnDisk: text("name_on_disk"),
 		ready: boolean("ready")
-			.$defaultFn(() => false)
-			.notNull(),
-		removed: boolean("removed")
-			.$defaultFn(() => false)
-			.notNull(),
-		removedAt: timestamp("removed_at"),
-		reserved: boolean("reserved")
 			.$defaultFn(() => false)
 			.notNull(),
 		// Read sizes routinely exceed 2 GiB, past the range of a 32-bit integer,
@@ -40,9 +34,10 @@ export const uploads = pgTable(
 		// only when it equals this, so a partial or empty block list cannot be
 		// recorded as ready. Null on rows that never went through the chunked path.
 		expectedSize: bigint("expected_size", { mode: "number" }),
-		// The upload's complete object-storage key. Nullable because it was
-		// backfilled from `name_on_disk`, which is itself nullable: a row without one
-		// names no retrievable object.
+		// The upload's complete object-storage key. Null means no object exists:
+		// Virtool once deleted upload rows aggressively, and the rows that went
+		// missing were backfilled from legacy samples with no bytes behind them.
+		// Every new upload records a key.
 		storageKey: text("storage_key"),
 		// The `hmm` member the old `uploadtype` enum carried is gone: the migration
 		// that replaced the enum deleted those rows.

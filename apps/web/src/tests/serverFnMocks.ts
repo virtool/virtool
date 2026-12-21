@@ -20,6 +20,7 @@ import { recoveryServerFnMocks } from "./server-fn/recovery";
 import { referenceServerFnMocks } from "./server-fn/references";
 import { rootServerFnMocks } from "./server-fn/root";
 import { sampleServerFnMocks } from "./server-fn/samples";
+import { serviceAccountServerFnMocks } from "./server-fn/serviceAccounts";
 import {
 	mockGetPasswordPolicy,
 	settingsServerFnMocks,
@@ -68,6 +69,12 @@ vi.mock("@server/auth/recentAuthentication", async () => {
 vi.mock("@server/users/functions", async () => {
 	const { userServerFnMocks } = await import("./server-fn/users");
 	return userServerFnMocks;
+});
+vi.mock("@server/users/serviceAccountFunctions", async () => {
+	const { serviceAccountServerFnMocks } = await import(
+		"./server-fn/serviceAccounts"
+	);
+	return serviceAccountServerFnMocks;
 });
 vi.mock("@server/root/functions", async () => {
 	const { rootServerFnMocks } = await import("./server-fn/root");
@@ -145,6 +152,7 @@ beforeEach(() => {
 		groupServerFnMocks.getGroupFn,
 		...Object.values(userServerFnMocks),
 		...Object.values(accountServerFnMocks),
+		...Object.values(serviceAccountServerFnMocks),
 		...Object.values(jobServerFnMocks),
 		...Object.values(taskServerFnMocks),
 		...Object.values(hmmServerFnMocks),
@@ -175,6 +183,7 @@ beforeEach(() => {
 		analysisServerFnMocks.listAnalysisUsersFn,
 		settingsServerFnMocks.getSettingsFn,
 		settingsServerFnMocks.getCacheUsageFn,
+		settingsServerFnMocks.getUploadUsageFn,
 		emailServerFnMocks.getEmailSettingsFn,
 		...Object.values(indexServerFnMocks),
 		otuServerFnMocks.findOtusFn,

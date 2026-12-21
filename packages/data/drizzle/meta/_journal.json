@@ -372,6 +372,104 @@
       "when": 1794354356528,
       "tag": "0052_consolidate_username",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796340635181,
+      "tag": "0053_raise_minimum_password_length",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797361427396,
+      "tag": "0054_add_uploads_deleted_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797362434269,
+      "tag": "0055_audit_upload_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797364604346,
+      "tag": "0056_allow_pending_sample_reads",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797453768341,
+      "tag": "0057_add_principal_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797453772038,
+      "tag": "0058_seed_principals",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797463353550,
+      "tag": "0059_add_access_revoked_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797612467956,
+      "tag": "0060_add_settings_upload_sweep",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797616314243,
+      "tag": "0061_require_owners",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797618407224,
+      "tag": "0062_add_upload_usage_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797628705261,
+      "tag": "0063_enforce_sample_read_upload_uniqueness",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797632921588,
+      "tag": "0064_retire_sample_uploads",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797861193344,
+      "tag": "0065_add_password_change_required",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797876658862,
+      "tag": "0066_drop_sample_uploads",
+      "breakpoints": true
     }
   ]
 }

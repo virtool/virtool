@@ -39,13 +39,15 @@ export function createFakeSettings(overrides?: Partial<Settings>): Settings {
 		hasNcbiApiKey: false,
 		ncbiAvailability: "unconfigured",
 		maxUploadSize: 5_000_000_000,
-		minimumPasswordLength: 8,
+		minimumPasswordLength: 15,
 		mfaPolicy: "optional",
 		sampleAllRead: faker.datatype.boolean(),
 		sampleAllWrite: faker.datatype.boolean(),
 		sampleGroup: "none",
 		sampleGroupRead: faker.datatype.boolean(),
 		sampleGroupWrite: faker.datatype.boolean(),
+		uploadSweepAgeDays: 30,
+		uploadSweepEnabled: true,
 	};
 
 	return { ...defaultSettings, ...overrides };

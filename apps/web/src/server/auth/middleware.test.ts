@@ -1,6 +1,7 @@
 import {
 	emptyPermissions,
 	MFA_ENROLLMENT_REQUIRED_ERROR_NAME,
+	PASSWORD_CHANGE_REQUIRED_ERROR_NAME,
 	SETUP_REQUIRED_ERROR_NAME,
 } from "@virtool/contracts";
 import {
@@ -58,10 +59,14 @@ vi.mock("../composition", () => ({
 }));
 
 const { authenticationExceptions } = await import("./exceptions");
+const { mfaEnrollmentEndpoints } = await import("./mfaEnrollmentExceptions");
+const {
+	challengeRecentAuthenticationFn,
+	getRecentAuthenticationMethodsFn,
+	getRecentAuthenticationRemainingFn,
+} = await import("./recentAuthentication");
 const {
 	createAuthenticationMiddleware,
-	ForbiddenError,
-	requireAdminRole,
 	requireAuthenticatedRequest,
 	requireBrowserPrincipal,
 	UnauthorizedError,
@@ -87,6 +92,7 @@ const { getRootFn } = await import("../root/functions");
 const { createSampleFn, findSamplesFn, recordSampleViewFn } = await import(
 	"../samples/functions"
 );
+const { changeRequiredPasswordFn } = await import("../users/functions");
 const { basicAuthHeader, sessionCookie, setupSessionCookie } = await import(
 	"./test/fixtures"
 );
@@ -139,16 +145,6 @@ function requestFor(cookie?: string, authorization?: string): Request {
 			...(authorization ? { authorization } : {}),
 		},
 	});
-}
-
-function browserPrincipal(userId: number) {
-	return {
-		kind: "browser" as const,
-		sessionId: 1,
-		createdAt: new Date(),
-		username: "alice",
-		userId,
-	};
 }
 
 describe("authentication exceptions", () => {
@@ -260,7 +256,7 @@ describe("required MFA boundary", () => {
 		return seedSession(db, userId);
 	}
 
-	it("refuses every server function to an unenrolled session", async () => {
+	it("refuses an ordinary server function to an unenrolled session", async () => {
 		const session = await seedUnenrolledSession();
 		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
 
@@ -275,6 +271,39 @@ describe("required MFA boundary", () => {
 		expect(next).not.toHaveBeenCalled();
 	});
 
+	it("exempts exactly the functions that confirm an identity", () => {
+		expect(mfaEnrollmentEndpoints.map((fn) => fn.url).sort()).toEqual(
+			[
+				challengeRecentAuthenticationFn,
+				getRecentAuthenticationMethodsFn,
+				getRecentAuthenticationRemainingFn,
+			]
+				.map((fn) => fn.url)
+				.sort(),
+		);
+	});
+
+	it.each([
+		challengeRecentAuthenticationFn,
+		getRecentAuthenticationMethodsFn,
+		getRecentAuthenticationRemainingFn,
+	])("lets an unenrolled session reach $url", async (fn) => {
+		const session = await seedUnenrolledSession();
+		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
+		const next = vi.fn().mockResolvedValue("result");
+
+		await serverHandler()({ next, serverFnMeta: metaFor(fn) });
+
+		expect(next).toHaveBeenCalledWith({
+			context: {
+				principal: expect.objectContaining({
+					kind: "mfa_enrollment",
+					sessionId: session.sessionId,
+				}),
+			},
+		});
+	});
+
 	it("refuses raw routes to an unenrolled session", async () => {
 		const session = await seedUnenrolledSession();
 
@@ -283,6 +312,50 @@ describe("required MFA boundary", () => {
 		);
 
 		expect(result).toBeInstanceOf(Response);
+		expect((result as Response).status).toBe(401);
+	});
+});
+
+describe("required password change boundary", () => {
+	async function seedRestrictedSession() {
+		// The password change comes before MFA enrollment.
+		await seedSettings(db, { mfaPolicy: "required" });
+		const userId = await seedUser(db);
+		await db
+			.update(users)
+			.set({ passwordChangeRequired: true })
+			.where(eq(users.id, userId));
+		return seedSession(db, userId);
+	}
+
+	it("refuses every server function but the password change", async () => {
+		const session = await seedRestrictedSession();
+		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
+		const next = vi.fn();
+
+		await expect(
+			serverHandler()({ next, serverFnMeta: metaFor(createSampleFn) }),
+		).rejects.toMatchObject({ name: PASSWORD_CHANGE_REQUIRED_ERROR_NAME });
+		expect(next).not.toHaveBeenCalled();
+
+		await serverHandler()({
+			next,
+			serverFnMeta: metaFor(changeRequiredPasswordFn),
+		});
+		expect(next).toHaveBeenCalledWith({
+			context: {
+				principal: expect.objectContaining({ kind: "password_change" }),
+			},
+		});
+	});
+
+	it("refuses raw routes", async () => {
+		const session = await seedRestrictedSession();
+
+		const result = await requireAuthenticatedRequest(
+			requestFor(sessionCookie(session)),
+		);
+
 		expect((result as Response).status).toBe(401);
 	});
 });
@@ -387,22 +460,5 @@ describe("policy helpers", () => {
 			sessionId: session.sessionId,
 			userId,
 		});
-	});
-
-	it("checks administrator roles against the principal user", async () => {
-		const userId = await seedUser(db, { administratorRole: "full" });
-		await expect(
-			requireAdminRole(browserPrincipal(userId), "settings"),
-		).resolves.toBeUndefined();
-		await expect(
-			requireAdminRole(browserPrincipal(userId), "full"),
-		).resolves.toBeUndefined();
-	});
-
-	it("rejects a non-administrator", async () => {
-		const userId = await seedUser(db);
-		await expect(
-			requireAdminRole(browserPrincipal(userId), "base"),
-		).rejects.toBeInstanceOf(ForbiddenError);
 	});
 });

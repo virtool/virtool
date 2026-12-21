@@ -18,6 +18,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as MfaEnrollmentRouteImport } from './routes/mfa-enrollment'
 import { Route as MonitoringRouteImport } from './routes/monitoring'
+import { Route as PasswordChangeRouteImport } from './routes/password-change'
 import { Route as RecoverRouteImport } from './routes/recover'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
@@ -67,7 +68,10 @@ import { Route as AuthenticatedSubtractionsSubtractionIdRouteImport } from './ro
 import { Route as AuthenticatedSubtractionsFilesRouteImport } from './routes/_authenticated/subtractions/files'
 import { Route as AnalysesDocumentsDocumentRouteImport } from './routes/analyses.documents.$document'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
+import { Route as ApiV1SamplesRouteImport } from './routes/api.v1.samples'
 import { Route as ApiV1UploadsRouteImport } from './routes/api.v1.uploads'
+import { Route as AuthenticatedAdministrationServiceAccountsIndexRouteImport } from './routes/_authenticated/administration/service-accounts/index'
+import { Route as AuthenticatedAdministrationServiceAccountsUserIdRouteImport } from './routes/_authenticated/administration/service-accounts/$userId'
 import { Route as AuthenticatedAdministrationUsersIndexRouteImport } from './routes/_authenticated/administration/users/index'
 import { Route as AuthenticatedAdministrationUsersUserIdRouteImport } from './routes/_authenticated/administration/users/$userId'
 import { Route as AuthenticatedRefsRefIdIndexRouteImport } from './routes/_authenticated/refs/$refId/index'
@@ -79,6 +83,8 @@ import { Route as AuthenticatedSamplesSampleIdFilesRouteImport } from './routes/
 import { Route as AuthenticatedSamplesSampleIdGeneralRouteImport } from './routes/_authenticated/samples/$sampleId/general'
 import { Route as AuthenticatedSamplesSampleIdQualityRouteImport } from './routes/_authenticated/samples/$sampleId/quality'
 import { Route as AuthenticatedSamplesSampleIdRightsRouteImport } from './routes/_authenticated/samples/$sampleId/rights'
+import { Route as ApiV1AnalysesAnalysisIdRouteImport } from './routes/api.v1.analyses.$analysisId'
+import { Route as ApiV1SamplesSampleIdRouteImport } from './routes/api.v1.samples_.$sampleId'
 import { Route as ApiV1UploadsUploadIdRouteImport } from './routes/api.v1.uploads_.$uploadId'
 import { Route as IndexesIndexIdFilesFilenameRouteImport } from './routes/indexes.$indexId.files.$filename'
 import { Route as SamplesSampleIdReadsFilenameRouteImport } from './routes/samples.$sampleId.reads.$filename'
@@ -89,6 +95,7 @@ import { Route as AuthenticatedRefsRefIdOtusIndexRouteImport } from './routes/_a
 import { Route as AuthenticatedRefsRefIdOtusOtuIdRouteRouteImport } from './routes/_authenticated/refs/$refId/otus/$otuId/route'
 import { Route as AuthenticatedSamplesSampleIdAnalysesIndexRouteImport } from './routes/_authenticated/samples/$sampleId/analyses/index'
 import { Route as AuthenticatedSamplesSampleIdAnalysesAnalysisIdRouteImport } from './routes/_authenticated/samples/$sampleId/analyses/$analysisId'
+import { Route as ApiV1SamplesSampleIdAnalysesRouteImport } from './routes/api.v1.samples_.$sampleId.analyses'
 import { Route as ApiV1UploadsUploadIdFinalizeRouteImport } from './routes/api.v1.uploads_.$uploadId.finalize'
 import { Route as AuthenticatedRefsRefIdOtusOtuIdIndexRouteImport } from './routes/_authenticated/refs/$refId/otus/$otuId/index'
 import { Route as AuthenticatedRefsRefIdOtusOtuIdHistoryRouteImport } from './routes/_authenticated/refs/$refId/otus/$otuId/history'
@@ -139,6 +146,11 @@ const MfaEnrollmentRoute = MfaEnrollmentRouteImport.update({
 const MonitoringRoute = MonitoringRouteImport.update({
   id: '/monitoring',
   path: '/monitoring',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PasswordChangeRoute = PasswordChangeRouteImport.update({
+  id: '/password-change',
+  path: '/password-change',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecoverRoute = RecoverRouteImport.update({
@@ -414,11 +426,28 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SamplesRoute = ApiV1SamplesRouteImport.update({
+  id: '/api/v1/samples',
+  path: '/api/v1/samples',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1UploadsRoute = ApiV1UploadsRouteImport.update({
   id: '/api/v1/uploads',
   path: '/api/v1/uploads',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAdministrationServiceAccountsIndexRoute =
+  AuthenticatedAdministrationServiceAccountsIndexRouteImport.update({
+    id: '/service-accounts/',
+    path: '/service-accounts/',
+    getParentRoute: () => AuthenticatedAdministrationRouteRoute,
+  } as any)
+const AuthenticatedAdministrationServiceAccountsUserIdRoute =
+  AuthenticatedAdministrationServiceAccountsUserIdRouteImport.update({
+    id: '/service-accounts/$userId',
+    path: '/service-accounts/$userId',
+    getParentRoute: () => AuthenticatedAdministrationRouteRoute,
+  } as any)
 const AuthenticatedAdministrationUsersIndexRoute =
   AuthenticatedAdministrationUsersIndexRouteImport.update({
     id: '/users/',
@@ -485,6 +514,16 @@ const AuthenticatedSamplesSampleIdRightsRoute =
     path: '/rights',
     getParentRoute: () => AuthenticatedSamplesSampleIdRoute,
   } as any)
+const ApiV1AnalysesAnalysisIdRoute = ApiV1AnalysesAnalysisIdRouteImport.update({
+  id: '/api/v1/analyses/$analysisId',
+  path: '/api/v1/analyses/$analysisId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1SamplesSampleIdRoute = ApiV1SamplesSampleIdRouteImport.update({
+  id: '/api/v1/samples_/$sampleId',
+  path: '/api/v1/samples/$sampleId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1UploadsUploadIdRoute = ApiV1UploadsUploadIdRouteImport.update({
   id: '/api/v1/uploads_/$uploadId',
   path: '/api/v1/uploads/$uploadId',
@@ -544,6 +583,12 @@ const AuthenticatedSamplesSampleIdAnalysesAnalysisIdRoute =
     path: '/$analysisId',
     getParentRoute: () => AuthenticatedSamplesSampleIdAnalysesRoute,
   } as any)
+const ApiV1SamplesSampleIdAnalysesRoute =
+  ApiV1SamplesSampleIdAnalysesRouteImport.update({
+    id: '/analyses',
+    path: '/analyses',
+    getParentRoute: () => ApiV1SamplesSampleIdRoute,
+  } as any)
 const ApiV1UploadsUploadIdFinalizeRoute =
   ApiV1UploadsUploadIdFinalizeRouteImport.update({
     id: '/finalize',
@@ -597,6 +642,7 @@ export interface FileRoutesByFullPath {
   '/metrics': typeof MetricsRoute
   '/mfa-enrollment': typeof MfaEnrollmentRoute
   '/monitoring': typeof MonitoringRoute
+  '/password-change': typeof PasswordChangeRoute
   '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -638,6 +684,7 @@ export interface FileRoutesByFullPath {
   '/subtractions/files': typeof AuthenticatedSubtractionsFilesRoute
   '/analyses/documents/$document': typeof AnalysesDocumentsDocumentRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/samples': typeof ApiV1SamplesRoute
   '/api/v1/uploads': typeof ApiV1UploadsRoute
   '/account/': typeof AuthenticatedAccountIndexRoute
   '/administration/': typeof AuthenticatedAdministrationIndexRoute
@@ -646,6 +693,7 @@ export interface FileRoutesByFullPath {
   '/refs/': typeof AuthenticatedRefsIndexRoute
   '/samples/': typeof AuthenticatedSamplesIndexRoute
   '/subtractions/': typeof AuthenticatedSubtractionsIndexRoute
+  '/administration/service-accounts/$userId': typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
   '/administration/users/$userId': typeof AuthenticatedAdministrationUsersUserIdRoute
   '/refs/$refId/manage': typeof AuthenticatedRefsRefIdManageRoute
   '/refs/$refId/settings': typeof AuthenticatedRefsRefIdSettingsRoute
@@ -654,16 +702,20 @@ export interface FileRoutesByFullPath {
   '/samples/$sampleId/general': typeof AuthenticatedSamplesSampleIdGeneralRoute
   '/samples/$sampleId/quality': typeof AuthenticatedSamplesSampleIdQualityRoute
   '/samples/$sampleId/rights': typeof AuthenticatedSamplesSampleIdRightsRoute
+  '/api/v1/analyses/$analysisId': typeof ApiV1AnalysesAnalysisIdRoute
+  '/api/v1/samples/$sampleId': typeof ApiV1SamplesSampleIdRouteWithChildren
   '/api/v1/uploads/$uploadId': typeof ApiV1UploadsUploadIdRouteWithChildren
   '/indexes/$indexId/files/$filename': typeof IndexesIndexIdFilesFilenameRoute
   '/samples/$sampleId/reads/$filename': typeof SamplesSampleIdReadsFilenameRoute
   '/subtractions/$subtractionId/files/$filename': typeof SubtractionsSubtractionIdFilesFilenameRoute
+  '/administration/service-accounts/': typeof AuthenticatedAdministrationServiceAccountsIndexRoute
   '/administration/users/': typeof AuthenticatedAdministrationUsersIndexRoute
   '/refs/$refId/': typeof AuthenticatedRefsRefIdIndexRoute
   '/samples/$sampleId/': typeof AuthenticatedSamplesSampleIdIndexRoute
   '/refs/$refId/otus/$otuId': typeof AuthenticatedRefsRefIdOtusOtuIdRouteRouteWithChildren
   '/refs/$refId/indexes/$indexId': typeof AuthenticatedRefsRefIdIndexesIndexIdRoute
   '/samples/$sampleId/analyses/$analysisId': typeof AuthenticatedSamplesSampleIdAnalysesAnalysisIdRoute
+  '/api/v1/samples/$sampleId/analyses': typeof ApiV1SamplesSampleIdAnalysesRoute
   '/api/v1/uploads/$uploadId/finalize': typeof ApiV1UploadsUploadIdFinalizeRoute
   '/refs/$refId/indexes/': typeof AuthenticatedRefsRefIdIndexesIndexRoute
   '/refs/$refId/otus/': typeof AuthenticatedRefsRefIdOtusIndexRoute
@@ -684,6 +736,7 @@ export interface FileRoutesByTo {
   '/metrics': typeof MetricsRoute
   '/mfa-enrollment': typeof MfaEnrollmentRoute
   '/monitoring': typeof MonitoringRoute
+  '/password-change': typeof PasswordChangeRoute
   '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -717,6 +770,7 @@ export interface FileRoutesByTo {
   '/subtractions/files': typeof AuthenticatedSubtractionsFilesRoute
   '/analyses/documents/$document': typeof AnalysesDocumentsDocumentRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/samples': typeof ApiV1SamplesRoute
   '/api/v1/uploads': typeof ApiV1UploadsRoute
   '/account': typeof AuthenticatedAccountIndexRoute
   '/administration': typeof AuthenticatedAdministrationIndexRoute
@@ -725,6 +779,7 @@ export interface FileRoutesByTo {
   '/refs': typeof AuthenticatedRefsIndexRoute
   '/samples': typeof AuthenticatedSamplesIndexRoute
   '/subtractions': typeof AuthenticatedSubtractionsIndexRoute
+  '/administration/service-accounts/$userId': typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
   '/administration/users/$userId': typeof AuthenticatedAdministrationUsersUserIdRoute
   '/refs/$refId/manage': typeof AuthenticatedRefsRefIdManageRoute
   '/refs/$refId/settings': typeof AuthenticatedRefsRefIdSettingsRoute
@@ -732,15 +787,19 @@ export interface FileRoutesByTo {
   '/samples/$sampleId/general': typeof AuthenticatedSamplesSampleIdGeneralRoute
   '/samples/$sampleId/quality': typeof AuthenticatedSamplesSampleIdQualityRoute
   '/samples/$sampleId/rights': typeof AuthenticatedSamplesSampleIdRightsRoute
+  '/api/v1/analyses/$analysisId': typeof ApiV1AnalysesAnalysisIdRoute
+  '/api/v1/samples/$sampleId': typeof ApiV1SamplesSampleIdRouteWithChildren
   '/api/v1/uploads/$uploadId': typeof ApiV1UploadsUploadIdRouteWithChildren
   '/indexes/$indexId/files/$filename': typeof IndexesIndexIdFilesFilenameRoute
   '/samples/$sampleId/reads/$filename': typeof SamplesSampleIdReadsFilenameRoute
   '/subtractions/$subtractionId/files/$filename': typeof SubtractionsSubtractionIdFilesFilenameRoute
+  '/administration/service-accounts': typeof AuthenticatedAdministrationServiceAccountsIndexRoute
   '/administration/users': typeof AuthenticatedAdministrationUsersIndexRoute
   '/refs/$refId': typeof AuthenticatedRefsRefIdIndexRoute
   '/samples/$sampleId': typeof AuthenticatedSamplesSampleIdIndexRoute
   '/refs/$refId/indexes/$indexId': typeof AuthenticatedRefsRefIdIndexesIndexIdRoute
   '/samples/$sampleId/analyses/$analysisId': typeof AuthenticatedSamplesSampleIdAnalysesAnalysisIdRoute
+  '/api/v1/samples/$sampleId/analyses': typeof ApiV1SamplesSampleIdAnalysesRoute
   '/api/v1/uploads/$uploadId/finalize': typeof ApiV1UploadsUploadIdFinalizeRoute
   '/refs/$refId/indexes': typeof AuthenticatedRefsRefIdIndexesIndexRoute
   '/refs/$refId/otus': typeof AuthenticatedRefsRefIdOtusIndexRoute
@@ -762,6 +821,7 @@ export interface FileRoutesById {
   '/metrics': typeof MetricsRoute
   '/mfa-enrollment': typeof MfaEnrollmentRoute
   '/monitoring': typeof MonitoringRoute
+  '/password-change': typeof PasswordChangeRoute
   '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -804,6 +864,7 @@ export interface FileRoutesById {
   '/_authenticated/subtractions/files': typeof AuthenticatedSubtractionsFilesRoute
   '/analyses/documents/$document': typeof AnalysesDocumentsDocumentRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/samples': typeof ApiV1SamplesRoute
   '/api/v1/uploads': typeof ApiV1UploadsRoute
   '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
   '/_authenticated/administration/': typeof AuthenticatedAdministrationIndexRoute
@@ -812,6 +873,7 @@ export interface FileRoutesById {
   '/_authenticated/refs/': typeof AuthenticatedRefsIndexRoute
   '/_authenticated/samples/': typeof AuthenticatedSamplesIndexRoute
   '/_authenticated/subtractions/': typeof AuthenticatedSubtractionsIndexRoute
+  '/_authenticated/administration/service-accounts/$userId': typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
   '/_authenticated/administration/users/$userId': typeof AuthenticatedAdministrationUsersUserIdRoute
   '/_authenticated/refs/$refId/manage': typeof AuthenticatedRefsRefIdManageRoute
   '/_authenticated/refs/$refId/settings': typeof AuthenticatedRefsRefIdSettingsRoute
@@ -820,16 +882,20 @@ export interface FileRoutesById {
   '/_authenticated/samples/$sampleId/general': typeof AuthenticatedSamplesSampleIdGeneralRoute
   '/_authenticated/samples/$sampleId/quality': typeof AuthenticatedSamplesSampleIdQualityRoute
   '/_authenticated/samples/$sampleId/rights': typeof AuthenticatedSamplesSampleIdRightsRoute
+  '/api/v1/analyses/$analysisId': typeof ApiV1AnalysesAnalysisIdRoute
+  '/api/v1/samples_/$sampleId': typeof ApiV1SamplesSampleIdRouteWithChildren
   '/api/v1/uploads_/$uploadId': typeof ApiV1UploadsUploadIdRouteWithChildren
   '/indexes/$indexId/files/$filename': typeof IndexesIndexIdFilesFilenameRoute
   '/samples/$sampleId/reads/$filename': typeof SamplesSampleIdReadsFilenameRoute
   '/subtractions/$subtractionId/files/$filename': typeof SubtractionsSubtractionIdFilesFilenameRoute
+  '/_authenticated/administration/service-accounts/': typeof AuthenticatedAdministrationServiceAccountsIndexRoute
   '/_authenticated/administration/users/': typeof AuthenticatedAdministrationUsersIndexRoute
   '/_authenticated/refs/$refId/': typeof AuthenticatedRefsRefIdIndexRoute
   '/_authenticated/samples/$sampleId/': typeof AuthenticatedSamplesSampleIdIndexRoute
   '/_authenticated/refs/$refId/otus/$otuId': typeof AuthenticatedRefsRefIdOtusOtuIdRouteRouteWithChildren
   '/_authenticated/refs/$refId/indexes/$indexId': typeof AuthenticatedRefsRefIdIndexesIndexIdRoute
   '/_authenticated/samples/$sampleId/analyses/$analysisId': typeof AuthenticatedSamplesSampleIdAnalysesAnalysisIdRoute
+  '/api/v1/samples_/$sampleId/analyses': typeof ApiV1SamplesSampleIdAnalysesRoute
   '/api/v1/uploads_/$uploadId/finalize': typeof ApiV1UploadsUploadIdFinalizeRoute
   '/_authenticated/refs/$refId/indexes/': typeof AuthenticatedRefsRefIdIndexesIndexRoute
   '/_authenticated/refs/$refId/otus/': typeof AuthenticatedRefsRefIdOtusIndexRoute
@@ -853,6 +919,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/mfa-enrollment'
     | '/monitoring'
+    | '/password-change'
     | '/recover'
     | '/setup'
     | '/verify-email'
@@ -894,6 +961,7 @@ export interface FileRouteTypes {
     | '/subtractions/files'
     | '/analyses/documents/$document'
     | '/api/auth/$'
+    | '/api/v1/samples'
     | '/api/v1/uploads'
     | '/account/'
     | '/administration/'
@@ -902,6 +970,7 @@ export interface FileRouteTypes {
     | '/refs/'
     | '/samples/'
     | '/subtractions/'
+    | '/administration/service-accounts/$userId'
     | '/administration/users/$userId'
     | '/refs/$refId/manage'
     | '/refs/$refId/settings'
@@ -910,16 +979,20 @@ export interface FileRouteTypes {
     | '/samples/$sampleId/general'
     | '/samples/$sampleId/quality'
     | '/samples/$sampleId/rights'
+    | '/api/v1/analyses/$analysisId'
+    | '/api/v1/samples/$sampleId'
     | '/api/v1/uploads/$uploadId'
     | '/indexes/$indexId/files/$filename'
     | '/samples/$sampleId/reads/$filename'
     | '/subtractions/$subtractionId/files/$filename'
+    | '/administration/service-accounts/'
     | '/administration/users/'
     | '/refs/$refId/'
     | '/samples/$sampleId/'
     | '/refs/$refId/otus/$otuId'
     | '/refs/$refId/indexes/$indexId'
     | '/samples/$sampleId/analyses/$analysisId'
+    | '/api/v1/samples/$sampleId/analyses'
     | '/api/v1/uploads/$uploadId/finalize'
     | '/refs/$refId/indexes/'
     | '/refs/$refId/otus/'
@@ -940,6 +1013,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/mfa-enrollment'
     | '/monitoring'
+    | '/password-change'
     | '/recover'
     | '/setup'
     | '/verify-email'
@@ -973,6 +1047,7 @@ export interface FileRouteTypes {
     | '/subtractions/files'
     | '/analyses/documents/$document'
     | '/api/auth/$'
+    | '/api/v1/samples'
     | '/api/v1/uploads'
     | '/account'
     | '/administration'
@@ -981,6 +1056,7 @@ export interface FileRouteTypes {
     | '/refs'
     | '/samples'
     | '/subtractions'
+    | '/administration/service-accounts/$userId'
     | '/administration/users/$userId'
     | '/refs/$refId/manage'
     | '/refs/$refId/settings'
@@ -988,15 +1064,19 @@ export interface FileRouteTypes {
     | '/samples/$sampleId/general'
     | '/samples/$sampleId/quality'
     | '/samples/$sampleId/rights'
+    | '/api/v1/analyses/$analysisId'
+    | '/api/v1/samples/$sampleId'
     | '/api/v1/uploads/$uploadId'
     | '/indexes/$indexId/files/$filename'
     | '/samples/$sampleId/reads/$filename'
     | '/subtractions/$subtractionId/files/$filename'
+    | '/administration/service-accounts'
     | '/administration/users'
     | '/refs/$refId'
     | '/samples/$sampleId'
     | '/refs/$refId/indexes/$indexId'
     | '/samples/$sampleId/analyses/$analysisId'
+    | '/api/v1/samples/$sampleId/analyses'
     | '/api/v1/uploads/$uploadId/finalize'
     | '/refs/$refId/indexes'
     | '/refs/$refId/otus'
@@ -1017,6 +1097,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/mfa-enrollment'
     | '/monitoring'
+    | '/password-change'
     | '/recover'
     | '/setup'
     | '/verify-email'
@@ -1059,6 +1140,7 @@ export interface FileRouteTypes {
     | '/_authenticated/subtractions/files'
     | '/analyses/documents/$document'
     | '/api/auth/$'
+    | '/api/v1/samples'
     | '/api/v1/uploads'
     | '/_authenticated/account/'
     | '/_authenticated/administration/'
@@ -1067,6 +1149,7 @@ export interface FileRouteTypes {
     | '/_authenticated/refs/'
     | '/_authenticated/samples/'
     | '/_authenticated/subtractions/'
+    | '/_authenticated/administration/service-accounts/$userId'
     | '/_authenticated/administration/users/$userId'
     | '/_authenticated/refs/$refId/manage'
     | '/_authenticated/refs/$refId/settings'
@@ -1075,16 +1158,20 @@ export interface FileRouteTypes {
     | '/_authenticated/samples/$sampleId/general'
     | '/_authenticated/samples/$sampleId/quality'
     | '/_authenticated/samples/$sampleId/rights'
+    | '/api/v1/analyses/$analysisId'
+    | '/api/v1/samples_/$sampleId'
     | '/api/v1/uploads_/$uploadId'
     | '/indexes/$indexId/files/$filename'
     | '/samples/$sampleId/reads/$filename'
     | '/subtractions/$subtractionId/files/$filename'
+    | '/_authenticated/administration/service-accounts/'
     | '/_authenticated/administration/users/'
     | '/_authenticated/refs/$refId/'
     | '/_authenticated/samples/$sampleId/'
     | '/_authenticated/refs/$refId/otus/$otuId'
     | '/_authenticated/refs/$refId/indexes/$indexId'
     | '/_authenticated/samples/$sampleId/analyses/$analysisId'
+    | '/api/v1/samples_/$sampleId/analyses'
     | '/api/v1/uploads_/$uploadId/finalize'
     | '/_authenticated/refs/$refId/indexes/'
     | '/_authenticated/refs/$refId/otus/'
@@ -1107,6 +1194,7 @@ export interface RootRouteChildren {
   MetricsRoute: typeof MetricsRoute
   MfaEnrollmentRoute: typeof MfaEnrollmentRoute
   MonitoringRoute: typeof MonitoringRoute
+  PasswordChangeRoute: typeof PasswordChangeRoute
   RecoverRoute: typeof RecoverRoute
   SetupRoute: typeof SetupRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
@@ -1116,7 +1204,10 @@ export interface RootRouteChildren {
   UploadsUploadIdRoute: typeof UploadsUploadIdRoute
   AnalysesDocumentsDocumentRoute: typeof AnalysesDocumentsDocumentRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiV1SamplesRoute: typeof ApiV1SamplesRoute
   ApiV1UploadsRoute: typeof ApiV1UploadsRoute
+  ApiV1AnalysesAnalysisIdRoute: typeof ApiV1AnalysesAnalysisIdRoute
+  ApiV1SamplesSampleIdRoute: typeof ApiV1SamplesSampleIdRouteWithChildren
   ApiV1UploadsUploadIdRoute: typeof ApiV1UploadsUploadIdRouteWithChildren
   IndexesIndexIdFilesFilenameRoute: typeof IndexesIndexIdFilesFilenameRoute
   SamplesSampleIdReadsFilenameRoute: typeof SamplesSampleIdReadsFilenameRoute
@@ -1186,6 +1277,13 @@ declare module '@tanstack/react-router' {
       path: '/monitoring'
       fullPath: '/monitoring'
       preLoaderRoute: typeof MonitoringRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/password-change': {
+      id: '/password-change'
+      path: '/password-change'
+      fullPath: '/password-change'
+      preLoaderRoute: typeof PasswordChangeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recover': {
@@ -1531,12 +1629,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/samples': {
+      id: '/api/v1/samples'
+      path: '/api/v1/samples'
+      fullPath: '/api/v1/samples'
+      preLoaderRoute: typeof ApiV1SamplesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/uploads': {
       id: '/api/v1/uploads'
       path: '/api/v1/uploads'
       fullPath: '/api/v1/uploads'
       preLoaderRoute: typeof ApiV1UploadsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/administration/service-accounts/': {
+      id: '/_authenticated/administration/service-accounts/'
+      path: '/service-accounts'
+      fullPath: '/administration/service-accounts/'
+      preLoaderRoute: typeof AuthenticatedAdministrationServiceAccountsIndexRouteImport
+      parentRoute: typeof AuthenticatedAdministrationRouteRoute
+    }
+    '/_authenticated/administration/service-accounts/$userId': {
+      id: '/_authenticated/administration/service-accounts/$userId'
+      path: '/service-accounts/$userId'
+      fullPath: '/administration/service-accounts/$userId'
+      preLoaderRoute: typeof AuthenticatedAdministrationServiceAccountsUserIdRouteImport
+      parentRoute: typeof AuthenticatedAdministrationRouteRoute
     }
     '/_authenticated/administration/users/': {
       id: '/_authenticated/administration/users/'
@@ -1615,6 +1734,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSamplesSampleIdRightsRouteImport
       parentRoute: typeof AuthenticatedSamplesSampleIdRoute
     }
+    '/api/v1/analyses/$analysisId': {
+      id: '/api/v1/analyses/$analysisId'
+      path: '/api/v1/analyses/$analysisId'
+      fullPath: '/api/v1/analyses/$analysisId'
+      preLoaderRoute: typeof ApiV1AnalysesAnalysisIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/samples_/$sampleId': {
+      id: '/api/v1/samples_/$sampleId'
+      path: '/api/v1/samples/$sampleId'
+      fullPath: '/api/v1/samples/$sampleId'
+      preLoaderRoute: typeof ApiV1SamplesSampleIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/uploads_/$uploadId': {
       id: '/api/v1/uploads_/$uploadId'
       path: '/api/v1/uploads/$uploadId'
@@ -1685,6 +1818,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSamplesSampleIdAnalysesAnalysisIdRouteImport
       parentRoute: typeof AuthenticatedSamplesSampleIdAnalysesRoute
     }
+    '/api/v1/samples_/$sampleId/analyses': {
+      id: '/api/v1/samples_/$sampleId/analyses'
+      path: '/analyses'
+      fullPath: '/api/v1/samples/$sampleId/analyses'
+      preLoaderRoute: typeof ApiV1SamplesSampleIdAnalysesRouteImport
+      parentRoute: typeof ApiV1SamplesSampleIdRoute
+    }
     '/api/v1/uploads_/$uploadId/finalize': {
       id: '/api/v1/uploads_/$uploadId/finalize'
       path: '/finalize'
@@ -1747,7 +1887,9 @@ interface AuthenticatedAdministrationRouteRouteChildren {
   AuthenticatedAdministrationSettingsRoute: typeof AuthenticatedAdministrationSettingsRoute
   AuthenticatedAdministrationUploadsRoute: typeof AuthenticatedAdministrationUploadsRoute
   AuthenticatedAdministrationIndexRoute: typeof AuthenticatedAdministrationIndexRoute
+  AuthenticatedAdministrationServiceAccountsUserIdRoute: typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
   AuthenticatedAdministrationUsersUserIdRoute: typeof AuthenticatedAdministrationUsersUserIdRoute
+  AuthenticatedAdministrationServiceAccountsIndexRoute: typeof AuthenticatedAdministrationServiceAccountsIndexRoute
   AuthenticatedAdministrationUsersIndexRoute: typeof AuthenticatedAdministrationUsersIndexRoute
 }
 
@@ -1770,8 +1912,12 @@ const AuthenticatedAdministrationRouteRouteChildren: AuthenticatedAdministration
       AuthenticatedAdministrationUploadsRoute,
     AuthenticatedAdministrationIndexRoute:
       AuthenticatedAdministrationIndexRoute,
+    AuthenticatedAdministrationServiceAccountsUserIdRoute:
+      AuthenticatedAdministrationServiceAccountsUserIdRoute,
     AuthenticatedAdministrationUsersUserIdRoute:
       AuthenticatedAdministrationUsersUserIdRoute,
+    AuthenticatedAdministrationServiceAccountsIndexRoute:
+      AuthenticatedAdministrationServiceAccountsIndexRoute,
     AuthenticatedAdministrationUsersIndexRoute:
       AuthenticatedAdministrationUsersIndexRoute,
   }
@@ -2036,6 +2182,17 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
   AuthenticatedRouteChildren,
 )
 
+interface ApiV1SamplesSampleIdRouteChildren {
+  ApiV1SamplesSampleIdAnalysesRoute: typeof ApiV1SamplesSampleIdAnalysesRoute
+}
+
+const ApiV1SamplesSampleIdRouteChildren: ApiV1SamplesSampleIdRouteChildren = {
+  ApiV1SamplesSampleIdAnalysesRoute: ApiV1SamplesSampleIdAnalysesRoute,
+}
+
+const ApiV1SamplesSampleIdRouteWithChildren =
+  ApiV1SamplesSampleIdRoute._addFileChildren(ApiV1SamplesSampleIdRouteChildren)
+
 interface ApiV1UploadsUploadIdRouteChildren {
   ApiV1UploadsUploadIdFinalizeRoute: typeof ApiV1UploadsUploadIdFinalizeRoute
 }
@@ -2057,6 +2214,7 @@ const rootRouteChildren: RootRouteChildren = {
   MetricsRoute: MetricsRoute,
   MfaEnrollmentRoute: MfaEnrollmentRoute,
   MonitoringRoute: MonitoringRoute,
+  PasswordChangeRoute: PasswordChangeRoute,
   RecoverRoute: RecoverRoute,
   SetupRoute: SetupRoute,
   VerifyEmailRoute: VerifyEmailRoute,
@@ -2066,7 +2224,10 @@ const rootRouteChildren: RootRouteChildren = {
   UploadsUploadIdRoute: UploadsUploadIdRoute,
   AnalysesDocumentsDocumentRoute: AnalysesDocumentsDocumentRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiV1SamplesRoute: ApiV1SamplesRoute,
   ApiV1UploadsRoute: ApiV1UploadsRoute,
+  ApiV1AnalysesAnalysisIdRoute: ApiV1AnalysesAnalysisIdRoute,
+  ApiV1SamplesSampleIdRoute: ApiV1SamplesSampleIdRouteWithChildren,
   ApiV1UploadsUploadIdRoute: ApiV1UploadsUploadIdRouteWithChildren,
   IndexesIndexIdFilesFilenameRoute: IndexesIndexIdFilesFilenameRoute,
   SamplesSampleIdReadsFilenameRoute: SamplesSampleIdReadsFilenameRoute,

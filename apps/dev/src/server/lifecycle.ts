@@ -22,6 +22,9 @@ function actionFor(desired: DesiredState): "remove" | "start" | "stop" {
 	return desired === "up" ? "start" : desired === "stopped" ? "stop" : "remove";
 }
 
+const SUPERSEDED_ERROR =
+	"Interrupted because the desired state changed before startup finished";
+
 // No timer of its own: the daemon refresh drives ticks through observe(), so an
 // idle repository costs one `docker ps` per refresh.
 export class Reconciler {
@@ -178,6 +181,7 @@ export class Reconciler {
 		);
 		this.publish();
 		try {
+			let isComplete = true;
 			if (environment.desired === "up") {
 				if (this.restarts.has(environment.id)) {
 					this.store.updateOperation(
@@ -191,7 +195,7 @@ export class Reconciler {
 						"stop",
 					]);
 				}
-				await this.startEnvironment(
+				isComplete = await this.startEnvironment(
 					environment,
 					files.envFile,
 					files.composeFile,
@@ -210,6 +214,12 @@ export class Reconciler {
 					files.composeFile,
 					operationId,
 				);
+			}
+			if (!isComplete) {
+				// No environment error: that would block the reconcile that the new
+				// desired state needs.
+				this.store.failOperation(operationId, SUPERSEDED_ERROR);
+				return true;
 			}
 			this.store.updateOperation(operationId, "succeeded", "complete");
 			this.store.setEnvironmentError(environment.id, null);
@@ -317,12 +327,13 @@ export class Reconciler {
 		this.store.setMeta("shared_initialized", "true");
 	}
 
+	/** Returns false when the desired state changes before startup finishes. */
 	private async startEnvironment(
 		environment: DesiredEnvironment,
 		envFile: string,
 		composeFile: string,
 		operationId: number,
-	): Promise<void> {
+	): Promise<boolean> {
 		this.store.updateOperation(
 			operationId,
 			"running",
@@ -330,7 +341,7 @@ export class Reconciler {
 		);
 		await this.checkConfigVersion(environment.path);
 		if (!this.isStillDesired(environment.id, "up")) {
-			return;
+			return false;
 		}
 		this.store.updateOperation(
 			operationId,
@@ -339,7 +350,7 @@ export class Reconciler {
 		);
 		await this.ensureShared();
 		if (!this.isStillDesired(environment.id, "up")) {
-			return;
+			return false;
 		}
 		this.store.updateOperation(
 			operationId,
@@ -395,7 +406,7 @@ export class Reconciler {
 			"storage-init",
 		]);
 		if (!this.isStillDesired(environment.id, "up")) {
-			return;
+			return false;
 		}
 		this.store.updateOperation(operationId, "running", "building core image");
 		await this.builds.run("core", () =>
@@ -409,7 +420,7 @@ export class Reconciler {
 			]),
 		);
 		if (!this.isStillDesired(environment.id, "up")) {
-			return;
+			return false;
 		}
 		this.store.updateOperation(operationId, "running", "running migrations");
 		await this.compose(environment, envFile, composeFile, [
@@ -418,7 +429,7 @@ export class Reconciler {
 			"migration",
 		]);
 		if (!this.isStillDesired(environment.id, "up")) {
-			return;
+			return false;
 		}
 		if (administrator) {
 			this.store.updateOperation(
@@ -440,7 +451,7 @@ export class Reconciler {
 				`--password=${administrator.password}`,
 			]);
 			if (!this.isStillDesired(environment.id, "up")) {
-				return;
+				return false;
 			}
 		}
 		this.store.updateOperation(operationId, "running", "starting services");
@@ -457,6 +468,7 @@ export class Reconciler {
 			"checking HTTPS readiness",
 		);
 		await this.checkReadiness(environment.name);
+		return true;
 	}
 
 	private isStillDesired(

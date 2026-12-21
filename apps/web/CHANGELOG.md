@@ -1,3 +1,432 @@
+## 42.74.0 (2026-12-21)
+
+### Features
+
+#### Add a passkey when Virtool requires two-factor authentication ([#4325](https://github.com/virtool/virtool/pull/4325))
+
+If your Virtool instance requires two-factor authentication, you can now add a
+passkey on the setup page. Before, you could set up only an authenticator app
+there. After you add a passkey, you continue to the page that you requested.
+
+#### Require a new password when yours breaks the password policy ([#4324](https://github.com/virtool/virtool/pull/4324))
+
+When you sign in with a password that is too short or too common, Virtool now
+asks you to change it before you can continue. Enter your current password and
+a new one. Your other browsers are signed out. API keys continue to work.
+
+If an administrator raises the minimum password length, the rule applies to each
+user the next time they sign in with their password.
+
+### Fixes
+
+#### Remove old state fields from the upload API ([#4323](https://github.com/virtool/virtool/pull/4323))
+
+The upload API no longer returns `reserved`, `removed`, and `removedAt` when you
+finish an upload. If a script reads these fields, remove them from it.
+
+### Maintenance
+
+#### Update auth dependencies ([#4327](https://github.com/virtool/virtool/pull/4327))
+
+- Bump `@better-auth/passkey` from 1.7.30 to 1.7.31.
+- Bump `better-auth` from 1.7.30 to 1.7.31.
+
+#### Update development dependencies ([#4328](https://github.com/virtool/virtool/pull/4328))
+
+- Bump `@babel/core` from ^8.1.7 to ^8.1.9.
+- Bump `tsdown` from ^0.23.10 to ^0.23.11.
+- Bump `vite` from ^8.4.2 to ^8.4.4.
+
+#### Update production dependencies ([#4329](https://github.com/virtool/virtool/pull/4329))
+
+- Bump `@aws-sdk/client-s3` from ^3.1189.0 to ^3.1194.0.
+- Bump `@aws-sdk/lib-storage` from ^3.1189.0 to ^3.1194.0.
+- Bump `@aws-sdk/s3-request-presigner` from ^3.1189.0 to ^3.1194.0.
+- Bump `@hono/node-server` from ^2.1.11 to ^2.1.13.
+- Bump `@hookform/resolvers` from ^7.0.16 to ^7.0.24.
+- Bump `@sentry/node` from ^11.27.0 to ^11.28.0.
+- Bump `@sentry/profiling-node` from 11.27.0 to 11.28.0.
+- Bump `@sentry/replay` from 11.27.0 to 11.28.0.
+- Bump `@sentry/tanstackstart-react` from ^11.27.0 to ^11.28.0.
+- Bump `@tanstack/react-query` from ^5.108.7 to ^5.108.9.
+- Bump `@tanstack/react-virtual` from ^3.14.34 to ^3.15.4.
+- Bump `hono` from ^5.0.2 to ^5.0.3.
+- Bump `lucide-react` from ^1.91.0 to ^1.94.0.
+- Bump `radix-ui` from ^1.8.4 to ^1.9.1.
+- Bump `react-dropzone` from ^20.2.2 to ^20.2.3.
+- Bump `react-hook-form` from ^7.93.0 to ^7.94.0.
+- Bump `resend` from ^6.44.0 to ^6.50.0.
+
+## 42.73.2 (2026-12-18)
+
+### Fixes
+
+#### Explain why an analysis has no workflow version ([#4321](https://github.com/virtool/virtool/pull/4321))
+
+A help icon now replaces the words "not recorded" for an analysis that has no
+workflow version. Select the icon to see why the version is missing.
+
+#### Use the full row width for reference and subtraction badges in the analysis list ([#4321](https://github.com/virtool/virtool/pull/4321))
+
+On narrow screens, the reference and subtraction badges no longer wrap inside
+the workflow column. Virtool now shows them below the analysis, across the full
+width of the list.
+
+On wide screens, a long reference name and its index now wrap as one line of
+text in the Reference column.
+
+### Maintenance
+
+- Record the reads of a sample when the sample is created ([#4320](https://github.com/virtool/virtool/pull/4320))
+
+## 42.73.1 (2026-12-18)
+
+### Fixes
+
+#### Show the original file names for more old samples ([#4318](https://github.com/virtool/virtool/pull/4318))
+
+Some old samples did not record which uploaded file each of their reads came
+from. The upgrade adds the missing links where it can find the source, so the
+reads view can show the original file name and who uploaded it. The upgrade
+stops if it finds a read or an upload with a link that it can't repair, and
+reports what an administrator must correct.
+
+## 42.73.0 (2026-12-18)
+
+### Features
+
+#### Manage service accounts for remote services ([#4317](https://github.com/virtool/virtool/pull/4317))
+
+Administrators can now create service accounts for remote services that use the
+API. A service account cannot sign in. It has only API keys, and its permissions
+come from its groups and from each key. You can also convert a user account that
+a remote service uses. The conversion removes all sign-in methods and old API
+keys, but keeps the earlier work of the account. You cannot undo a conversion.
+Before, each remote service needed an ordinary user account.
+
+#### Search samples through the API ([#4314](https://github.com/virtool/virtool/pull/4314))
+
+You can now search samples with `GET /api/v1/samples`. The results contain only
+the samples that your account can read, one page at a time. You can filter by
+name, label, user, group, workflow state, and creation date, and you can sort
+the results. Before, you had to use the web app to find a sample.
+
+#### Show the original file names of sample reads ([#4315](https://github.com/virtool/virtool/pull/4315))
+
+The **Reads** section of a sample now shows the original name of the file that
+each read came from, who uploaded it, and when. Before, it showed only the name
+that Virtool gives to the read. Anyone who can read the sample can see these
+details. A read with no linked upload shows only its name and size.
+
+## 42.72.0 (2026-12-18)
+
+### Features
+
+#### Delete upload records that nothing uses ([#4311](https://github.com/virtool/virtool/pull/4311))
+
+Before, Virtool kept the record of each deleted upload permanently, which
+included the original file name. Now Virtool deletes the record when you delete
+an upload, or when you delete a sample that was made from it. The record of an
+upload that a subtraction or a reference used stays, without its file.
+
+The upload task now runs each hour. It also removes the records and files that
+earlier deletions left. The **Uploads** page in **Administration** shows two
+charts of uploads over 30 days, by count and by size, split into kept uploads
+and uploads that are pending deletion. The setting that turns the deletion on
+is now a switch named **Clean up uploads**.
+
+Operators can run `upload-sweep report` in `@virtool/internal` first, to see
+how many files and records the task would delete.
+
+### Fixes
+
+#### Show "Unknown user" for old items that have no owner ([#4312](https://github.com/virtool/virtool/pull/4312))
+
+Some old samples, subtractions, and banners did not record who created them.
+Virtool could not open these samples, and it did not show these banners. Now
+you can open these samples, administrators can see and manage these banners, and
+each item shows "Unknown user" as its owner. If one of these banners is active,
+all users see it after the upgrade.
+
+## 42.71.1 (2026-12-18)
+
+### Fixes
+
+#### Refuse to deactivate your own account ([#4309](https://github.com/virtool/virtool/pull/4309))
+
+Before, an administrator could deactivate their own account and lose access to
+Virtool immediately. Now Virtool refuses this change, and your own user page
+does not show the control. A different administrator must deactivate your
+account.
+
+#### Show when Virtool or a service did an action ([#4308](https://github.com/virtool/virtool/pull/4308))
+
+Before, an action by Virtool or a remote service looked the same as an action
+by a person. Now the Virtool logo shows next to actions by Virtool, and a robot
+icon shows next to actions by a service. Virtool shows "Unknown user" when it
+does not know who did an action. The analysis and index pages now also show the
+avatar of the user.
+
+## 42.71.0 (2026-12-18)
+
+### Features
+
+#### Configure or turn off the deletion of abandoned uploads ([#4306](https://github.com/virtool/virtool/pull/4306))
+
+Each day, Virtool deletes unfinished uploads and uploads reserved for a sample
+that was not created. Before, the age limit was always 30 days. Now an
+administrator can set an age limit from 7 to 365 days, or turn off the deletion,
+on the **Uploads** page in **Administration**. The default is still 30 days.
+
+### Fixes
+
+#### Refuse to remove the last full administrator ([#4303](https://github.com/virtool/virtool/pull/4303))
+
+Before, an administrator could demote, deactivate, or revoke the access of the
+last full administrator. Then nobody could manage the instance. Now Virtool
+refuses these changes when no other active full administrator who completed
+account setup remains. A full administrator whose access was revoked does not
+count until they complete recovery.
+
+#### Validate and protect uploads for subtractions and reference imports ([#4307](https://github.com/virtool/virtool/pull/4307))
+
+Before, you could create a subtraction or import a reference from an upload
+that was unfinished, deleted, or of the wrong type. You could also delete an
+upload while a job still needed it, and then the job failed. Now Virtool
+refuses these uploads, and refuses to delete an upload until the subtraction
+or import that uses it has ended.
+
+### Maintenance
+
+- Limit authentication to human and service principals ([#4305](https://github.com/virtool/virtool/pull/4305))
+- Seed the unknown and virtool principals ([#4301](https://github.com/virtool/virtool/pull/4301))
+- Skip uploads that a sample uses in the stale upload sweep ([#4300](https://github.com/virtool/virtool/pull/4300))
+
+## 42.70.4 (2026-12-15)
+
+### Maintenance
+
+- Accept pending sample reads in finalize and readers ([#4298](https://github.com/virtool/virtool/pull/4298))
+
+## 42.70.3 (2026-12-15)
+
+### Maintenance
+
+- Add a `deleted_at` column to uploads and write it beside `removed` ([#4295](https://github.com/virtool/virtool/pull/4295))
+- Derive upload claims from sample uploads instead of the reserved flag ([#4297](https://github.com/virtool/virtool/pull/4297))
+
+## 42.70.2 (2026-12-14)
+
+### Maintenance
+
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+
+#### Update auth dependencies ([#4288](https://github.com/virtool/virtool/pull/4288))
+
+- Bump `@better-auth/passkey` from 1.7.29 to 1.7.30.
+- Bump `better-auth` from 1.7.29 to 1.7.30.
+
+#### Update development dependencies ([#4289](https://github.com/virtool/virtool/pull/4289))
+
+- Bump `@babel/core` from ^8.1.5 to ^8.1.7.
+- Bump `tsdown` from ^0.23.8 to ^0.23.10.
+- Bump `vite` from ^8.4.1 to ^8.4.2.
+
+#### Update dependencies ([#4291](https://github.com/virtool/virtool/pull/4291))
+
+- Bump `hono` from ^4.13.23 to ^5.0.2.
+
+#### Update production dependencies ([#4290](https://github.com/virtool/virtool/pull/4290))
+
+- Bump `@aws-sdk/client-s3` from ^3.1185.0 to ^3.1189.0.
+- Bump `@aws-sdk/lib-storage` from ^3.1185.0 to ^3.1189.0.
+- Bump `@aws-sdk/s3-request-presigner` from ^3.1185.0 to ^3.1189.0.
+- Bump `@fontsource-variable/inter` from ^5.3.1 to ^5.3.2.
+- Bump `@hookform/resolvers` from ^7.0.12 to ^7.0.16.
+- Bump `@sentry/node` from ^11.23.0 to ^11.27.0.
+- Bump `@sentry/profiling-node` from 11.23.0 to 11.27.0.
+- Bump `@sentry/replay` from 11.23.0 to 11.27.0.
+- Bump `@sentry/tanstackstart-react` from ^11.23.0 to ^11.27.0.
+- Bump `@tanstack/react-query` from ^5.108.6 to ^5.108.7.
+- Bump `@tanstack/react-virtual` from ^3.14.32 to ^3.14.34.
+- Bump `downshift` from ^9.5.0 to ^9.6.0.
+- Bump `es-toolkit` from ^1.53.2 to ^1.54.0.
+- Bump `fflate` from ^0.8.3 to ^0.8.4.
+- Bump `hono` from ^4.13.23 to ^4.13.26.
+- Bump `lucide-react` from ^1.88.0 to ^1.91.0.
+- Bump `postgres` from ^4.2.0 to ^4.3.0.
+- Bump `radix-ui` from ^1.8.2 to ^1.8.4.
+- Bump `react-day-picker` from ^10.0.2 to ^10.0.3.
+- Bump `react-dropzone` from ^20.2.1 to ^20.2.2.
+- Bump `resend` from ^6.42.0 to ^6.44.0.
+
+## 42.70.1 (2026-12-08)
+
+### Fixes
+
+#### Filter jobs by user ([#4282](https://github.com/virtool/virtool/pull/4282))
+
+Open **Users** above the job list to show only the jobs of the selected users.
+Each selected user shows as a chip that you can click to remove it. The state
+counts show only the jobs of the selected users.
+
+#### Move the job state filter to a filter bar ([#4282](https://github.com/virtool/virtool/pull/4282))
+
+The jobs page now filters by state with the same filter bar as the samples and
+users pages. Open **State** above the job list to select states. Each selected
+state shows as a chip that you can click to remove it. The menu shows the
+number of jobs in each state in a short form, for example `12.3K` in place of
+`12340`.
+
+## 42.70.0 (2026-12-07)
+
+### Features
+
+#### Start and read analyses through the API ([#4275](https://github.com/virtool/virtool/pull/4275))
+
+API clients can now start an analysis of a sample with
+`POST /api/v1/samples/{id}/analyses`, and read an analysis with
+`GET /api/v1/analyses/{id}`. Starting an analysis requires write access to the
+sample and access to the reference. Reading an analysis requires read access to
+its sample. Validation and error messages match the web app.
+
+### Maintenance
+
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+- Refresh the lockfile ([#4280](https://github.com/virtool/virtool/pull/4280))
+
+#### Update development dependencies ([#4278](https://github.com/virtool/virtool/pull/4278))
+
+- Bump `@babel/core` from ^8.1.4 to ^8.1.5.
+- Bump `@tanstack/start-storage-context` from 1.167.41 to 1.167.42.
+- Bump `@vitejs/plugin-react` from ^6.3.0 to ^6.3.1.
+- Bump `tsdown` from ^0.23.7 to ^0.23.8.
+- Bump `vite` from ^8.4.0 to ^8.4.1.
+
+#### Update production dependencies ([#4279](https://github.com/virtool/virtool/pull/4279))
+
+- Bump `@aws-sdk/client-s3` from ^3.1180.0 to ^3.1185.0.
+- Bump `@aws-sdk/lib-storage` from ^3.1180.0 to ^3.1185.0.
+- Bump `@aws-sdk/s3-request-presigner` from ^3.1180.0 to ^3.1185.0.
+- Bump `@fontsource-variable/inter` from ^5.3.0 to ^5.3.1.
+- Bump `@hookform/resolvers` from ^7.0.9 to ^7.0.12.
+- Bump `@sentry/node` from ^11.20.0 to ^11.23.0.
+- Bump `@sentry/profiling-node` from 11.20.0 to 11.23.0.
+- Bump `@sentry/replay` from 11.20.0 to 11.23.0.
+- Bump `@sentry/tanstackstart-react` from ^11.20.0 to ^11.23.0.
+- Bump `@tanstack/react-query` from ^5.108.4 to ^5.108.6.
+- Bump `@tanstack/react-router` from ^1.170.46 to ^1.171.0.
+- Bump `@tanstack/react-start` from ^1.170.0 to ^1.170.1.
+- Bump `@tanstack/react-virtual` from ^3.14.29 to ^3.14.32.
+- Bump `lucide-react` from ^1.84.0 to ^1.88.0.
+- Bump `radix-ui` from ^1.8.1 to ^1.8.2.
+- Bump `react-hook-form` from ^7.92.0 to ^7.93.0.
+- Bump `resend` from ^6.41.0 to ^6.42.0.
+- Bump `tailwind-merge` from ^3.7.1 to ^3.7.3.
+- Bump `undici` from ^8.14.0 to ^8.14.1.
+
+## 42.69.0 (2026-12-04)
+
+### Features
+
+#### Create and read samples through the API ([#4271](https://github.com/virtool/virtool/pull/4271))
+
+API clients can now create a sample from uploaded read files with
+`POST /api/v1/samples`, and read a sample with `GET /api/v1/samples/{id}`.
+Creating a sample requires the `create_sample` permission on the API key and
+its owner. Reading a sample requires read access to it. Validation and error
+messages match the web app.
+
+### Fixes
+
+#### Confirm before removing the NCBI API key ([#4272](https://github.com/virtool/virtool/pull/4272))
+
+On the **NCBI** administration page, **Remove** now opens a dialog. The key is
+removed only when you select **Confirm**. Virtool cannot show the stored key
+again, so keep a copy if you will need it.
+
+#### Show an error when an action fails ([#4273](https://github.com/virtool/virtool/pull/4273))
+
+Before, many actions showed nothing when they failed. A dialog stayed open or a
+button reset with no message. Affected actions included signing out, editing
+sequences and isolates, reference actions, administration settings, groups,
+sample rights, user changes, API keys, subtractions, and file deletion.
+
+Now, an action that has no error message of its own shows the error in a
+notification at the bottom right of the page. The notification gives the
+reason when Virtool knows it. If the auto-fill for a sequence accession fails
+for a reason other than an unknown accession, the field now shows an error.
+
+## 42.68.0 (2026-12-04)
+
+### Features
+
+#### Refuse common passwords and set the minimum password length in administration ([#4268](https://github.com/virtool/virtool/pull/4268))
+
+Virtool now refuses a new password that is in a list of common passwords. It
+shows **This password is too common. Choose a different one.** The check
+applies to first-time setup, invitations, password recovery, and password
+changes.
+
+Full administrators can set the minimum password length on the **Security**
+page, from 8 to 64 characters. The default is now 15. An instance that used the
+old default of 8 changes to 15 when it updates. The new minimum applies when a
+user next sets a password. Existing passwords continue to work.
+
+### Fixes
+
+#### Fill the reference member pickers with addable users and groups ([#4265](https://github.com/virtool/virtool/pull/4265))
+
+The Add User and Add Group dialog boxes on a reference now leave out current
+members in the search. Each page shows only users or groups you can add, so a
+page is no longer short or empty when more remain.
+
+#### Show password reset links only when they cannot be emailed ([#4267](https://github.com/virtool/virtool/pull/4267))
+
+When an administrator creates a password reset link and Virtool emails it to
+the user, Virtool no longer shows the link to the administrator. Only the user
+can use it. If Virtool cannot email the link, the administrator still gets a
+link to copy and send to the user.
+
+### Maintenance
+
+- Correct misleading comments in the Better Auth configuration ([#4269](https://github.com/virtool/virtool/pull/4269))
+- Remove the handle field from the jobs API ([#4263](https://github.com/virtool/virtool/pull/4263))
+
+## 42.67.6 (2026-12-03)
+
+### Fixes
+
+#### Send all server function calls as POST ([#4262](https://github.com/virtool/virtool/pull/4262))
+
+The web app now sends every server function call as a POST request with a JSON
+body. Web application firewalls no longer block page loads as SQL injection
+because of JSON in the query string. Open browser tabs from an earlier version
+must reload after the upgrade.
+
+#### Write list filters in page addresses without JSON ([#4260](https://github.com/virtool/virtool/pull/4260))
+
+Page addresses now give each selected filter value as a separate parameter,
+for example `/jobs?state=pending&state=running`. Web application firewalls no
+longer block these addresses as SQL injection. Links in the old format
+continue to work.
+
+## 42.67.5 (2026-12-03)
+
+### Fixes
+
+#### Keep email change links opened in another account ([#4257](https://github.com/virtool/virtool/pull/4257))
+
+An email change link opened while signed in to a different account now tells
+the user to sign out and sign in to the account that requested the change. The
+link stays usable, and the change completes after sign-in in the same tab.
+
+#### Keep idle real-time update connections open behind proxies ([#4259](https://github.com/virtool/virtool/pull/4259))
+
+The server now sends a heartbeat on the real-time update stream every 15
+seconds. Proxies with a short idle timeout no longer close the connection when
+there are no updates.
+
 ## 42.67.4 (2026-12-02)
 
 ### Maintenance

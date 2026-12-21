@@ -1,5 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
+	pageSchema,
+	perPageSchema,
+	rowIdSchema,
+	searchTermSchema,
+} from "@virtool/contracts";
+import {
 	createSubtraction,
 	deleteSubtraction,
 	findSubtractions,
@@ -14,12 +20,6 @@ import { authenticated, permission } from "../auth/policy";
 import { db, storage } from "../composition";
 import { ClientError } from "../errors";
 import { logger } from "../logger";
-import {
-	pageSchema,
-	perPageSchema,
-	rowIdSchema,
-	searchTermSchema,
-} from "../validation";
 
 const findSubtractionsSchema = z.object({
 	page: pageSchema,
@@ -64,11 +64,11 @@ export const findSubtractionsFn = createServerFn({ method: "POST" })
 		}),
 	);
 
-export const listSubtractionsShortlistFn = createServerFn({ method: "GET" })
+export const listSubtractionsShortlistFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async () => listSubtractionsShortlist(db));
 
-export const getSubtractionFn = createServerFn({ method: "GET" })
+export const getSubtractionFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(subtractionIdSchema)
 	.handler(async ({ data }) => {

@@ -12,6 +12,7 @@ import {
 	submitEmailRemediationFn,
 	verifyTwoFactorFn,
 } from "@server/auth/functions";
+import { changeRequiredPasswordFn } from "@server/users/functions";
 import {
 	queryOptions,
 	useMutation,
@@ -50,6 +51,7 @@ export function useCreateFirstUser() {
 		Error,
 		{ username: string; email: string; password: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn: ({ username, email, password }) =>
 			createFirstUserFn({ data: { username, email, password } }),
 		onSuccess: () => {
@@ -71,6 +73,7 @@ export function useLoginMutation() {
 		Error,
 		{ username: string; password: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn: ({ username, password }) =>
 			loginFn({ data: { username, password } }),
 	});
@@ -87,6 +90,7 @@ export function usePasskeySignInMutation() {
 	const ceremony = useSingleCeremony(signInWithPasskey);
 
 	return useMutation<void, Error, () => Promise<boolean>>({
+		meta: { errorToast: false },
 		mutationFn: async (stopAutofill) => {
 			if (!(await stopAutofill())) {
 				await ceremony(undefined);
@@ -98,14 +102,25 @@ export function usePasskeySignInMutation() {
 /** Verify a second factor to finish signing in. */
 export function useVerifyTwoFactorMutation() {
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn: (data: { code: string; recovery: boolean }) =>
 			verifyTwoFactorFn({ data }),
+	});
+}
+
+/** Replace a password that breaks the password policy. */
+export function useChangeRequiredPassword() {
+	return useMutation({
+		meta: { errorToast: false },
+		mutationFn: (data: { oldPassword: string; password: string }) =>
+			changeRequiredPasswordFn({ data }),
 	});
 }
 
 /** Submit an address for online verification or offline completion. */
 export function useSubmitEmailRemediation() {
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn: ({ email, redirect }: { email: string; redirect?: string }) =>
 			submitEmailRemediationFn({ data: { email, redirect } }),
 	});
@@ -114,6 +129,7 @@ export function useSubmitEmailRemediation() {
 /** Send a replacement challenge for the currently staged address. */
 export function useResendEmailRemediation() {
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn: ({ redirect }: { redirect?: string }) =>
 			resendEmailRemediationFn({ data: { redirect } }),
 	});

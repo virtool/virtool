@@ -16,7 +16,7 @@ type AccountAvatarProps = {
 
 /** A switch that chooses where the account's avatar image comes from. */
 export default function AccountAvatar({ avatarSource }: AccountAvatarProps) {
-	const mutation = useUpdateAccountSettings();
+	const mutation = useUpdateAccountSettings({ errorToast: false });
 
 	return (
 		<BoxGroupSection>

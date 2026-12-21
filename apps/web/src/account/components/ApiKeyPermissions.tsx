@@ -4,7 +4,11 @@ import Checkbox from "@base/Checkbox";
 import { FieldDescription } from "@base/Field";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import QueryError from "@base/QueryError";
-import type { Permission, Permissions } from "@virtool/contracts";
+import type {
+	Permission,
+	Permissions,
+	ServiceAccount,
+} from "@virtool/contracts";
 import {
 	AdministratorPermissions,
 	hasSufficientAdminRole,
@@ -16,24 +20,35 @@ type ApiPermissionsProps = {
 	keyPermissions: Permissions;
 	/** Callback function to handle permission selection */
 	onChange: (permissions: Permissions) => void;
+
+	/** The service account that holds the key. Omit for the signed-in user */
+	serviceAccount?: ServiceAccount;
 };
 
 /**
- * Manages permissions for creating/updating an API
+ * Manages permissions for creating/updating an API key.
+ *
+ * Only a permission that the key's holder has can be changed.
  */
 export default function ApiKeyPermissions({
 	className,
 	keyPermissions,
 	onChange,
+	serviceAccount,
 }: ApiPermissionsProps) {
-	const { data: account, isPending, isError } = useFetchAccount();
+	const { data: account, isError } = useFetchAccount();
 
-	if (isError && !account) {
-		return <QueryError noun="your account" />;
-	}
+	// A service account never has an administrator role.
+	const holder = serviceAccount
+		? { administratorRole: null, permissions: serviceAccount.permissions }
+		: account;
 
-	if (isPending) {
-		return <LoadingPlaceholder />;
+	if (!holder) {
+		return isError ? (
+			<QueryError noun="your account" />
+		) : (
+			<LoadingPlaceholder />
+		);
 	}
 
 	const permissions = (
@@ -45,8 +60,8 @@ export default function ApiKeyPermissions({
 			const disabled =
 				!hasSufficientAdminRole(
 					AdministratorPermissions[permission.name],
-					account.administratorRole,
-				) && !account.permissions[permission.name];
+					holder.administratorRole,
+				) && !holder.permissions[permission.name];
 
 			return (
 				<BoxGroupSection key={permission.name}>
@@ -73,7 +88,7 @@ export default function ApiKeyPermissions({
 		<div className={className}>
 			<FieldDescription className="mt-0 mb-2">
 				Permissions limit what the key can change. The key can read all the data
-				that you can read.
+				that {serviceAccount ? "the service account" : "you"} can read.
 			</FieldDescription>
 			<BoxGroup>{rowComponents}</BoxGroup>
 		</div>

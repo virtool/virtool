@@ -44,7 +44,7 @@ describe("<AccountPassword />", () => {
 		await userEvent.click(button);
 
 		expect(
-			screen.getByText("Password must have at least 8 characters."),
+			screen.getByText("Password must have at least 15 characters."),
 		).toBeInTheDocument();
 	});
 

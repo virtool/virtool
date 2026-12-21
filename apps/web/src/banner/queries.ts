@@ -38,6 +38,7 @@ export function useFetchBanners() {
 export function useCreateBanner() {
 	const queryClient = useQueryClient();
 	return useMutation<Banner, Error, { message: string; color: BannerColor }>({
+		meta: { errorToast: false },
 		mutationFn: ({ message, color }) =>
 			createBannerFn({ data: { message, color } }),
 		onSuccess: () => {
@@ -56,6 +57,7 @@ export function useUpdateBanner() {
 		Error,
 		{ id: number; message?: string; color?: BannerColor }
 	>({
+		meta: { errorToast: false },
 		mutationFn: async ({ id, message, color }) => {
 			const banner = await updateBannerFn({ data: { id, message, color } });
 			if (!banner) {
@@ -75,6 +77,7 @@ export function useUpdateBanner() {
 export function useDeleteBanner() {
 	const queryClient = useQueryClient();
 	return useMutation<null, Error, { id: number }>({
+		meta: { errorToast: false },
 		mutationFn: async ({ id }) => {
 			await deleteBannerFn({ data: { id } });
 			return null;

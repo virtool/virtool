@@ -1,6 +1,7 @@
 import { passkey } from "@better-auth/passkey";
 import {
 	AUTH_BASE_PATH,
+	canAuthenticateWith,
 	isValidUsername,
 	normalizeUsername,
 	RECENT_AUTHENTICATION_PASSKEY_OPTIONS_PATH,
@@ -33,6 +34,10 @@ import { twoFactor, USERNAME_ERROR_CODES, username } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import {
+	BROWSER_RESTRICTION_RULES,
+	getBrowserRestriction,
+} from "./browserRestrictions";
 import { isSecureOrigin } from "./cookies";
 import { SESSION_FRESH_AGE_SECONDS } from "./freshness";
 import { getNewPasskeyName, passkeyNamePlugin } from "./passkeyName";
@@ -56,8 +61,10 @@ import { trustDeviceGuardPlugin } from "./trustDevice";
  * passkey list and its mutations, and TOTP removal and recovery-code
  * replacement go through `auth.api` in Virtool's server functions, which apply
  * Virtool's policy. `/two-factor/get-totp-uri` stays out because it returns the
- * TOTP secret again for only the password. `/two-factor/enable` checks only the
- * password, so it stays because Better Auth refuses it once TOTP is on.
+ * confirmed TOTP secret again for only the password. `/two-factor/enable` stays
+ * because enrollment needs it, and Better Auth refuses it once TOTP is
+ * confirmed. Before confirmation it checks only the password, then replaces the
+ * pending secret and returns the new one.
  *
  * The match is exact, so a variant of a path, such as one with a trailing
  * slash or in a different case, is refused.
@@ -78,7 +85,9 @@ const HTTP_ALLOWED_ENDPOINTS = new Set(
 /**
  * Limit passkey sign-in as Better Auth limits its own sign-in paths.
  *
- * Better Auth's default rule matches only paths that start with `/sign-in`.
+ * Better Auth's default rule matches only paths that start with `/sign-in`,
+ * `/sign-up`, `/change-password`, or `/change-email`. It does not match the
+ * passkey paths.
  */
 const PASSKEY_SIGN_IN_RATE_LIMIT = { window: 10, max: 3 };
 
@@ -239,9 +248,9 @@ export function createAuth({
 				"/passkey/verify-authentication": PASSKEY_SIGN_IN_RATE_LIMIT,
 			},
 		},
-		// The one origin this instance answers on. Better Auth otherwise trusts
-		// whatever `Host` says, and every callback and WebAuthn ceremony would
-		// then validate against an attacker-supplied value.
+		// The one origin this instance answers on. Better Auth always trusts the
+		// origin of a static `baseURL`, so this entry adds no origin. It states
+		// the complete list where a reader can see it.
 		trustedOrigins: [publicOrigin],
 		database: drizzleAdapter(db, {
 			provider: "pg",
@@ -282,8 +291,10 @@ export function createAuth({
 			database: {
 				// The reason `users.id` survives as the integer every domain foreign
 				// key and wire contract already references. `"serial"` makes Better
-				// Auth omit `id` on insert, leaving it to the identity column, and
-				// type it as a number rather than the string it mints by default.
+				// Auth omit `id` on insert, leaving it to the identity column.
+				// Better Auth still returns `id` and every foreign key as a string,
+				// so code that uses one with a Virtool table converts it with
+				// `Number(...)`.
 				//
 				// The setting is instance-wide — there is no per-model
 				// switch — so the auxiliary tables are keyed the same way. That is
@@ -292,8 +303,8 @@ export function createAuth({
 				generateId: "serial",
 				// The check requires every column Better Auth does not write to be
 				// nullable or defaulted, so that its inserts succeed. Better Auth
-				// never inserts into `users` here (sign-up is off), and
-				// `lastPasswordChange` and `settings` are NOT NULL Virtool columns.
+				// never inserts into `users` here (sign-up is off), and `settings`
+				// is a NOT NULL Virtool column.
 				validateSchema: false,
 			},
 		},
@@ -325,7 +336,8 @@ export function createAuth({
 					// an account exists but is switched off is not something an
 					// unauthenticated caller should be able to read off the response. An
 					// account that has not completed setup gets it too, and for the same
-					// reason — an outstanding invitation is not public information.
+					// reason — an outstanding invitation is not public information. A
+					// principal kind that can't sign in gets it too.
 					//
 					// This is also what keeps a setup flow from short-circuiting itself.
 					// A completion transaction moves the account out of `pending` before
@@ -335,13 +347,18 @@ export function createAuth({
 						const [user] = await db
 							.select({
 								active: users.active,
+								kind: users.kind,
 								lifecycleState: users.lifecycleState,
 							})
 							.from(users)
 							.where(eq(users.id, Number(session.userId)))
 							.limit(1);
 
-						if (!user?.active || user.lifecycleState !== "normal") {
+						if (
+							!user?.active ||
+							user.lifecycleState !== "normal" ||
+							!canAuthenticateWith(user.kind, "sign_in")
+						) {
 							throw APIError.from(
 								"UNAUTHORIZED",
 								USERNAME_ERROR_CODES.INVALID_USERNAME_OR_PASSWORD,
@@ -451,17 +468,9 @@ export function createAuth({
 	return auth;
 }
 
-// Enrollment is Better Auth's own `enable` then `verify-totp`. The first
-// successful verification sets `twoFactorEnabled`, which lifts the
-// restriction on the next request.
-const MFA_ENROLLMENT_ALLOWED_PATHS = new Set([
-	`${AUTH_BASE_PATH}/two-factor/enable`,
-	`${AUTH_BASE_PATH}/two-factor/verify-totp`,
-]);
-
 /**
  * Wrap Better Auth's raw handler with Virtool's endpoint allow-list and its
- * required-MFA restriction.
+ * browser restrictions.
  *
  * Better Auth answers a failed query with a bare 500, so a server error is
  * checked against the database to let an outage reach the client as a 503.
@@ -499,7 +508,10 @@ export function createAuthRequestHandler(
 			const userId = Number(session.user.id);
 			const [user] = Number.isSafeInteger(userId)
 				? await db
-						.select({ mfaEnrollmentRequired })
+						.select({
+							mfaEnrollmentRequired,
+							passwordChangeRequired: users.passwordChangeRequired,
+						})
 						.from(users)
 						.where(eq(users.id, userId))
 						.limit(1)
@@ -512,17 +524,13 @@ export function createAuthRequestHandler(
 				);
 			}
 
-			if (
-				user.mfaEnrollmentRequired &&
-				!MFA_ENROLLMENT_ALLOWED_PATHS.has(pathname)
-			) {
-				return Response.json(
-					{
-						code: "MFA_ENROLLMENT_REQUIRED",
-						message: "TOTP enrollment required",
-					},
-					{ status: 403 },
-				);
+			const restriction = getBrowserRestriction(user);
+			if (restriction) {
+				const { authPaths, code, message } =
+					BROWSER_RESTRICTION_RULES[restriction];
+				if (!authPaths.has(pathname)) {
+					return Response.json({ code, message }, { status: 403 });
+				}
 			}
 		}
 

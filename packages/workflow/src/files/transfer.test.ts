@@ -2,11 +2,10 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 import type { StorageBackend } from "@virtool/storage";
 import { MemoryStorage, StorageKeyNotFoundError } from "@virtool/storage";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { downloadGzipToPath, downloadToPath, uploadFromPath } from "./transfer";
 
 let workPath: string;
@@ -25,6 +24,21 @@ async function sizeOf(path: string): Promise<number> {
 	} catch {
 		return 0;
 	}
+}
+
+/**
+ * Resolve with the size of the file at `path` once it exceeds `previous`.
+ * Reject if the file does not grow, as happens when a transfer buffers.
+ */
+async function waitForGrowth(path: string, previous: number): Promise<number> {
+	return vi.waitFor(
+		async () => {
+			const size = await sizeOf(path);
+			expect(size).toBeGreaterThan(previous);
+			return size;
+		},
+		{ interval: 5, timeout: 2000 },
+	);
 }
 
 describe("downloadToPath", () => {
@@ -55,33 +69,25 @@ describe("downloadToPath", () => {
 	});
 
 	// The point of the whole module: a multi-gigabyte object must never be held
-	// in memory. If anything buffered, the file would stay empty until the
-	// backend finished and every observation below would read zero.
+	// in memory. If anything buffered, the file would stay empty while the source
+	// waits for it to grow, and the wait would time out.
 	it("writes each chunk to disk before the next is produced", async () => {
 		const chunk = new Uint8Array(64 * 1024).fill(7);
 		const path = join(workPath, "reads_1.fq.gz");
-		const observed: number[] = [];
+		let written = 0;
 
 		const storage = {
 			async *read(): AsyncIterable<Uint8Array> {
 				for (let index = 0; index < 3; index++) {
 					yield chunk;
 
-					// Give the write stream a turn at the event loop, then record what
-					// has actually landed on disk while the source is still producing.
-					await delay(20);
-					observed.push(await sizeOf(path));
+					written = await waitForGrowth(path, written);
 				}
 			},
 		} as unknown as StorageBackend;
 
 		await downloadToPath(storage, "k", path);
 
-		const [first = 0, second = 0, third = 0] = observed;
-
-		expect(first).toBeGreaterThan(0);
-		expect(second).toBeGreaterThan(first);
-		expect(third).toBeGreaterThan(second);
 		expect(await sizeOf(path)).toBe(chunk.length * 3);
 	});
 
@@ -131,23 +137,19 @@ describe("downloadGzipToPath", () => {
 		const target = join(workPath, "streamed.sqlite");
 		const compressed = gzipSync(randomBytes(256 * 1024));
 		const chunkSize = Math.ceil(compressed.length / 3);
-		const observed: number[] = [];
+		let written = 0;
 		const storage = {
 			async *read(): AsyncIterable<Uint8Array> {
 				for (let offset = 0; offset < compressed.length; offset += chunkSize) {
 					yield compressed.subarray(offset, offset + chunkSize);
-					await delay(20);
-					observed.push(await sizeOf(target));
+					written = await waitForGrowth(target, written);
 				}
 			},
 		} as unknown as StorageBackend;
 
 		await downloadGzipToPath(storage, "snapshot", target);
 
-		const [first = 0, second = 0, third = 0] = observed;
-		expect(first).toBeGreaterThan(0);
-		expect(second).toBeGreaterThan(first);
-		expect(third).toBeGreaterThan(second);
+		expect(await sizeOf(target)).toBe(256 * 1024);
 	});
 });
 

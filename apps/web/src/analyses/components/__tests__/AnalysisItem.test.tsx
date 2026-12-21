@@ -151,18 +151,26 @@ describe("<AnalysisItem />", () => {
 		});
 	});
 
-	it.each([
-		[false, "Pending", "not recorded"],
-		[true, "not recorded", "Pending"],
-	])(
-		"labels a missing version when ready is %s as %s",
-		async (ready, label, other) => {
-			renderItem({ ready, workflowVersion: null });
+	it("labels the version of an unfinished analysis as pending", async () => {
+		renderItem({ ready: false, workflowVersion: null });
 
-			expect(await screen.findByText(label)).toBeInTheDocument();
-			expect(screen.queryByText(other)).not.toBeInTheDocument();
-		},
-	);
+		expect(await screen.findByText("Pending")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Version not recorded" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("explains a version that was never recorded", async () => {
+		renderItem({ ready: true, workflowVersion: null });
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Version not recorded" }),
+		);
+
+		expect(await screen.findByRole("dialog")).toMatchTextContent(
+			/before workflows started reporting their versions/,
+		);
+	});
 
 	it("links the reference and subtraction badges", async () => {
 		renderItem({
@@ -177,5 +185,24 @@ describe("<AnalysisItem />", () => {
 		expect(
 			screen.getByRole("link", { name: "Arabidopsis thaliana" }),
 		).toHaveAttribute("href", "/subtractions/5");
+	});
+
+	it("gives the badges a full-width row below the analysis", async () => {
+		renderItem({
+			reference: { id: 3, name: "Plant Viruses" },
+			index: { id: 7, version: 2 },
+			workflow: "pathoscope",
+		});
+
+		const badge = await screen.findByRole("link", { name: "Plant Viruses v2" });
+		const [analysisRow, badgeRow] = screen.getAllByRole("row");
+
+		expect(analysisRow).toContainElement(
+			screen.getByRole("link", { name: "Pathoscope" }),
+		);
+		expect(badgeRow).toContainElement(badge);
+		expect(badge.closest("td")?.getBoundingClientRect().width).toBe(
+			analysisRow?.getBoundingClientRect().width,
+		);
 	});
 });

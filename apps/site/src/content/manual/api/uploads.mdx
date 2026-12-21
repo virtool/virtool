@@ -1,7 +1,10 @@
 ---
 title: "Uploads"
 description: "Upload a file to Virtool through the API."
+order: 2
 ---
+
+import { UploadCreateRequest } from "@virtool/contracts";
 
 ## Overview
 
@@ -13,18 +16,9 @@ Upload a file in three steps:
 
 The file bytes never pass through the Virtool server, allowing large uploads.
 
-## Authenticate
-
-Authenticate requests to Virtool with HTTP Basic authentication. Use your Virtool
-username as the username and an API key as the password. The API key and its owner must
-both have the `upload_file` permission.
-
-The signed storage requests in the transfer step don't use the API key. The temporary
-storage URL contains all authorization needed to write that one file.
-
 ## Start an upload
 
-Send a `POST` request to `/api/v1/uploads`.
+<Endpoint method="POST" path="/api/v1/uploads" permission="upload_file" />
 
 ```bash
 VT_URL="https://virtool.example.com"
@@ -45,17 +39,12 @@ curl --user "$VT_USERNAME:$VT_API_KEY" \
 }
 ```
 
-| Field  | Type    | Rule                                                                    |
-| ------ | ------- | ----------------------------------------------------------------------- |
-| `name` | string  | Filename.                                                               |
-| `type` | string  | One of `reference`, `reads`, or `subtraction`.                          |
-| `size` | integer | Exact file size in bytes, from 0 to the configured maximum upload size. |
+<SchemaTable schema={UploadCreateRequest} />
 
 An administrator sets the [maximum upload size](/docs/guide/administration#uploads). It
 defaults to 5,000,000,000 bytes and can be raised to the hard upload limit of
 120,000,000,000 bytes (120 GB). A `size` that exceeds the configured maximum returns
-`413`; one that exceeds the hard upload limit fails validation with `422`. Check the
-initialization response before starting the block uploads.
+`413`. Check the initialization response before starting the block uploads.
 
 The server sends back a `201` response.
 
@@ -84,6 +73,9 @@ The server sends back a `201` response.
 ## Upload the file
 
 Use the `url`, `blockSize`, and `concurrency` values from the start response.
+
+These storage requests don't use the API key. The `url` contains all authorization
+needed to write that one file.
 
 1. Divide the file into pieces no larger than `blockSize` bytes.
 2. Number the pieces from zero. Turn each number into a block ID by padding it to six
@@ -122,7 +114,11 @@ completed.
 
 ## Finish an upload
 
-Send a `POST` request to `/api/v1/uploads/{uploadId}/finalize`.
+<Endpoint
+  method="POST"
+  path="/api/v1/uploads/{uploadId}/finalize"
+  permission="upload_file"
+/>
 
 ```bash
 curl --user "$VT_USERNAME:$VT_API_KEY" \
@@ -136,7 +132,7 @@ missing block list or mismatched size returns `409`.
 
 ## Cancel an upload
 
-Send a `DELETE` request to `/api/v1/uploads/{uploadId}`.
+<Endpoint method="DELETE" path="/api/v1/uploads/{uploadId}" permission="upload_file" />
 
 ```bash
 curl --user "$VT_USERNAME:$VT_API_KEY" \
@@ -160,6 +156,6 @@ doesn't remain until automatic cleanup.
 | `403`  | The API key or its owner lacks `upload_file`.                                                   |
 | `404`  | The upload doesn't exist, isn't owned by the caller, or isn't in the required unfinished state. |
 | `409`  | Finalization found no committed blob or its byte size differs from `size`.                      |
-| `413`  | The declared `size` exceeds the configured maximum but is within the hard upload limit.         |
+| `413`  | The declared `size` exceeds the configured maximum.                                             |
 | `422`  | The initialization fields are invalid.                                                          |
 | `503`  | Direct upload support is unavailable on this deployment.                                        |

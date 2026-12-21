@@ -1,7 +1,9 @@
 import {
 	type ApiKeyPrincipal,
 	type BrowserSessionPrincipal,
+	canAuthenticateWith,
 	emptyPermissions,
+	isJobUsername,
 	normalizeUsername,
 } from "@virtool/contracts";
 import { resolveBrowserSession } from "@virtool/data/auth/session";
@@ -11,6 +13,7 @@ import type { Db } from "@virtool/data/db/pg";
 import { apiKeys } from "@virtool/data/db/schema/apiKeys";
 import { users } from "@virtool/data/db/schema/users";
 import { and, eq } from "drizzle-orm";
+import { getBrowserRestriction } from "./browserRestrictions";
 import { assertDatabaseReachable } from "./probe";
 
 async function getBetterAuthSession(headers: Headers) {
@@ -61,16 +64,13 @@ export async function verifyBrowserPrincipal(
 		return null;
 	}
 
-	const identity = {
+	return {
+		kind: getBrowserRestriction(row) ?? "browser",
 		userId,
 		username: row.username,
 		sessionId,
 		createdAt: row.createdAt,
 	};
-	if (row.mfaEnrollmentRequired) {
-		return { kind: "mfa_enrollment", ...identity };
-	}
-	return { kind: "browser", ...identity };
 }
 
 /**
@@ -151,7 +151,8 @@ export function parseBasicAuthHeader(header: string): BasicCredentials | null {
 /**
  * Resolve an identity from a username and a raw API key. Returns `null` for
  * any failure — unknown username, deactivated user, an account that has not
- * completed setup, or a key that is not that user's — so callers answer a
+ * completed setup, a principal kind that can't use API keys, or a key that is
+ * not that user's — so callers answer a
  * single 401 without saying which check failed.
  *
  * Usernames are matched in any case, as they are at login. Only the key's
@@ -172,7 +173,7 @@ export async function verifyApiKey(
 	// Job keys use this same header format against the separate jobs API. They
 	// are refused here rather than resolved as a `job-{id}` username, so a job
 	// key can never authenticate against this API.
-	if (!normalized || normalized.startsWith("job")) {
+	if (!normalized || isJobUsername(normalized)) {
 		return null;
 	}
 
@@ -182,6 +183,7 @@ export async function verifyApiKey(
 			userId: users.id,
 			username: users.username,
 			active: users.active,
+			kind: users.kind,
 			lifecycleState: users.lifecycleState,
 			permissions: apiKeys.permissions,
 		})
@@ -198,7 +200,8 @@ export async function verifyApiKey(
 	if (
 		!row?.active ||
 		row.lifecycleState !== "normal" ||
-		row.username === null
+		row.username === null ||
+		!canAuthenticateWith(row.kind, "api_key")
 	) {
 		return null;
 	}

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { SearchResult } from "./search";
 import type { UserNested } from "./users";
 
@@ -34,9 +35,6 @@ export type Upload = {
 	createdAt: Date | null;
 	name: string;
 	ready: boolean;
-	removed: boolean;
-	removedAt: Date | null;
-	reserved: boolean;
 	size: number;
 	type: string;
 	uploadedAt: Date | null;
@@ -56,6 +54,21 @@ export const MAX_UPLOAD_SIZE = 120_000_000_000;
 
 /** The default maximum upload size, in bytes (5 GB). */
 export const DEFAULT_MAX_UPLOAD_SIZE = 5_000_000_000;
+
+/**
+ * The lowest upload sweep age, in days.
+ *
+ * The sweep measures the age from when the upload was created, not from its
+ * last activity. A lower floor could delete a large upload that is still in
+ * transfer on a slow connection.
+ */
+export const UPLOAD_SWEEP_AGE_DAYS_FLOOR = 7;
+
+/** The highest upload sweep age, in days. */
+export const UPLOAD_SWEEP_AGE_DAYS_CEILING = 365;
+
+/** The default upload sweep age, in days. */
+export const DEFAULT_UPLOAD_SWEEP_AGE_DAYS = 30;
 
 const byteFormatter = new Intl.NumberFormat("en-US");
 
@@ -78,6 +91,27 @@ export function checkUploadSize(size: number, maximum: number): void {
 		throw new UploadTooLargeError(maximum);
 	}
 }
+
+/**
+ * Fields accepted when starting a direct upload.
+ *
+ * `size` is locked here so finalize can reject a commit that does not land
+ * exactly this many bytes. It has no upper bound because the server checks it
+ * against the configured maximum and answers 413.
+ */
+export const UploadCreateRequest = z.object({
+	name: z.string().min(1).describe("The filename."),
+	type: z.enum(UPLOAD_TYPES).describe("What the file contains."),
+	size: z
+		.number()
+		.int()
+		.nonnegative()
+		.describe(
+			"The exact file size in bytes. Must not exceed the configured maximum upload size.",
+		),
+});
+
+export type UploadCreateRequest = z.infer<typeof UploadCreateRequest>;
 
 /** The upload rule a client needs to refuse a file before transferring it. */
 export type UploadPolicy = {

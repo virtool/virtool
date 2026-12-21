@@ -6,6 +6,9 @@ type UserActivationBannerProps = {
 	/** A callback function to activate or deactivate the user */
 	onClick: () => void;
 
+	/** What the account is, as the message names it */
+	noun?: string;
+
 	/** Whether it is a deactivation or reactivation */
 	verb: string;
 };
@@ -16,6 +19,7 @@ type UserActivationBannerProps = {
 export function UserActivationBanner({
 	verb,
 	onClick,
+	noun = "user",
 }: UserActivationBannerProps) {
 	return (
 		<Alert
@@ -24,8 +28,8 @@ export function UserActivationBanner({
 		>
 			<span>
 				{verb === "deactivate"
-					? "Disable access to the application for this user."
-					: "Restore access to Virtool for this user. Their account is currently deactivated."}
+					? `Disable access to the application for this ${noun}.`
+					: `Restore access to Virtool for this ${noun}. The account is currently deactivated.`}
 			</span>
 			<Button color={verb === "deactivate" ? "red" : "green"} onClick={onClick}>
 				{capitalize(verb)}
