@@ -538,6 +538,41 @@ describe("client events", () => {
 		return notify.mock.calls.map(([, payload]) => JSON.parse(payload));
 	}
 
+	it("publishes a new subtraction and its job", async () => {
+		const subtraction = await createSubtraction(db, {
+			name: "Arabidopsis",
+			nickname: "",
+			uploadId: await seedUpload(),
+			userId,
+		});
+
+		expect(published()).toEqual([
+			{
+				domain: "jobs",
+				resource_id: subtraction.job?.id,
+				operation: "create",
+			},
+			{
+				domain: "subtractions",
+				resource_id: subtraction.id,
+				operation: "create",
+			},
+		]);
+	});
+
+	it("publishes nothing when the upload does not exist", async () => {
+		await expect(
+			createSubtraction(db, {
+				name: "Arabidopsis",
+				nickname: "",
+				uploadId: 999_999,
+				userId,
+			}),
+		).rejects.toThrow(SubtractionUploadNotFoundError);
+
+		expect(notify).not.toHaveBeenCalled();
+	});
+
 	it("publishes an edit and a removal", async () => {
 		const subtractionId = await seedSubtraction();
 

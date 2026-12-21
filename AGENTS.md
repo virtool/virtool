@@ -125,6 +125,8 @@ repository-wide rules in view:
 - Server features flow `functions.ts` → optional `service.ts` → `data.ts`.
   Framework-free persistence code belongs in `@virtool/data`; app composition
   and transport boundaries stay in the app.
+- The data function that commits a change publishes its client events, after the
+  transaction commits. Server functions don't publish client events.
 - Server functions use POST. A Biome plugin rejects every other method,
   because web application firewalls block JSON in query strings.
 - Shared wire shapes belong in `@virtool/contracts` and are imported directly.

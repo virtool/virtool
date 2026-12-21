@@ -1,6 +1,5 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { pageSchema, perPageSchema, rowIdSchema } from "@virtool/contracts";
-import { emit } from "@virtool/data/events/emit";
 import { findUnbuiltByReference } from "@virtool/data/history/data";
 import {
 	createIndex,
@@ -151,17 +150,7 @@ export const createIndexFn = createServerFn({ method: "POST" })
 		try {
 			await authorizeBuild(data.referenceId, context.principal.userId);
 
-			const index = await createIndex(
-				db,
-				data.referenceId,
-				context.principal.userId,
-			);
-
-			// The build changes what the reference's index list holds for every
-			// client, not just the one that started it.
-			await emit("indexes", index.id, "create");
-
-			return index;
+			return await createIndex(db, data.referenceId, context.principal.userId);
 		} catch (err) {
 			return rethrowAsHttp(err);
 		}
