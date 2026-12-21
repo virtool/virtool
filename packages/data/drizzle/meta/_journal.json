@@ -463,6 +463,13 @@
       "when": 1797861193344,
       "tag": "0065_add_password_change_required",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797876658862,
+      "tag": "0066_drop_sample_uploads",
+      "breakpoints": true
     }
   ]
 }

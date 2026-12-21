@@ -105,7 +105,7 @@ export async function handleGetSample(
  * Finalize a sample: record its quality report and the reads the create_sample
  * job produced, and flip it ready.
  *
- * The sample's input uploads are removed as part of this — see `finalizeSample`
+ * The sample's input uploads are deleted as part of this — see `finalizeSample`
  * for why the blobs go rather than only the rows.
  *
  * A job may only finalize the sample it produced. That check is the resource

@@ -55,17 +55,6 @@ const RETIRED_SCHEMA = [
 	`ALTER TABLE "users" ADD COLUMN "handle" text DEFAULT '' NOT NULL`,
 	`ALTER TABLE "users" ADD COLUMN "display_username" text`,
 	`CREATE UNIQUE INDEX "users_handle_lower_unique" ON "users" USING btree (lower("handle")) WHERE "users"."handle" <> ''`,
-	`ALTER TABLE "uploads" ADD COLUMN "removed" boolean DEFAULT false NOT NULL`,
-	`ALTER TABLE "uploads" ADD COLUMN "removed_at" timestamp`,
-	`ALTER TABLE "uploads" ADD COLUMN "reserved" boolean DEFAULT false NOT NULL`,
-	`CREATE TABLE "sample_uploads" (
-		"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-		"sample" text NOT NULL,
-		"sample_id" bigint,
-		"upload_id" integer NOT NULL,
-		"index" integer NOT NULL,
-		CONSTRAINT "sample_uploads_upload_id_key" UNIQUE("upload_id")
-	)`,
 ];
 
 /**

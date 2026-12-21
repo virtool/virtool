@@ -1087,7 +1087,7 @@ describe("finalizePendingUpload", () => {
 		expect(again).toMatchObject({ ready: true, size: 5 });
 	});
 
-	it("does not finalize an upload removed while its object is inspected", async () => {
+	it("does not finalize an upload deleted while its object is inspected", async () => {
 		const userId = await seedUser(db);
 		const storage = new MemoryStorage();
 		const { upload, storageKey } = await createPendingUpload(db, {

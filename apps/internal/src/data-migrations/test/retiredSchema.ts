@@ -1,3 +1,4 @@
+import type { PgClient } from "@virtool/data/db/pg";
 import {
 	bigint,
 	boolean,
@@ -7,7 +8,34 @@ import {
 	timestamp,
 } from "drizzle-orm/pg-core";
 
-/** `sample_uploads`, which the schema mirror no longer declares. */
+/**
+ * Add the upload state that migrations have dropped to a test database.
+ *
+ * A data migration that runs before the drop reads it, but a test database has
+ * only the current schema.
+ */
+export async function restoreRetiredUploadSchema(
+	client: PgClient,
+): Promise<void> {
+	await client`
+		ALTER TABLE public.uploads
+			ADD COLUMN removed boolean DEFAULT false NOT NULL,
+			ADD COLUMN removed_at timestamp,
+			ADD COLUMN reserved boolean DEFAULT false NOT NULL
+	`;
+	await client`
+		CREATE TABLE public.sample_uploads (
+			id bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+			sample text NOT NULL,
+			sample_id bigint,
+			upload_id integer NOT NULL,
+			index integer NOT NULL,
+			CONSTRAINT sample_uploads_upload_id_key UNIQUE (upload_id)
+		)
+	`;
+}
+
+/** `sample_uploads`, which a migration dropped. */
 export const sampleUploads = pgTable("sample_uploads", {
 	id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
 	sample: text("sample").notNull(),
@@ -16,7 +44,7 @@ export const sampleUploads = pgTable("sample_uploads", {
 	index: integer("index").notNull(),
 });
 
-/** `uploads`, with the columns that the schema mirror no longer declares. */
+/** `uploads`, with the columns that a migration dropped. */
 export const retiredUploads = pgTable("uploads", {
 	id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
 	createdAt: timestamp("created_at"),

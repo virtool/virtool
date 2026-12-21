@@ -1495,7 +1495,7 @@ export async function updateSampleRights(
  * which to name another sample's upload. A read with no pending row is inserted
  * without an upload.
  *
- * **The input uploads are removed, blobs and all.** The alternative is worse
+ * **The input uploads are deleted, blobs and all.** The alternative is worse
  * than it looks: a deleted upload already means the bytes are gone everywhere
  * else, and a deleted row that still names a live object is invisible to the UI
  * *and* to any orphan sweep, because the object is named by a row. That leaks

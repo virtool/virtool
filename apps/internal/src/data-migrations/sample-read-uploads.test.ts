@@ -13,7 +13,10 @@ import { asc } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { sampleReadUploads } from "./bodies/sample-read-uploads";
 import { executeDataMigration } from "./run";
-import { sampleUploads } from "./test/retiredSchema";
+import {
+	restoreRetiredUploadSchema,
+	sampleUploads,
+} from "./test/retiredSchema";
 
 let database: TestDatabase;
 let db: Db;
@@ -22,6 +25,7 @@ let userId: number;
 beforeAll(async () => {
 	database = await createTestDatabase();
 	db = database.db;
+	await restoreRetiredUploadSchema(database.client);
 	userId = await seedUser(db);
 	await database.client`
 		ALTER TABLE public.sample_reads DROP CONSTRAINT sample_reads_upload_key
