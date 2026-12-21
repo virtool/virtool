@@ -1,3 +1,22 @@
+## 42.74.1 (2026-12-21)
+
+### Fixes
+
+#### Require your authenticator app or passkey to confirm your identity ([#4254](https://github.com/virtool/virtool/pull/4254))
+
+Before some sensitive actions, Virtool asks you to confirm your identity. If you
+have an authenticator app or a passkey, Virtool no longer accepts your password
+for this. Use your authenticator code or your passkey.
+
+If you lost your authenticator app, sign out and sign in again with a recovery
+code. For 15 minutes after you sign in, Virtool does not ask you to confirm your
+identity again.
+
+### Maintenance
+
+- Define restricted browser sessions in one place ([#4332](https://github.com/virtool/virtool/pull/4332))
+- Drop the `sample_uploads` table and the old upload state columns ([#4333](https://github.com/virtool/virtool/pull/4333))
+
 ## 42.74.0 (2026-12-21)
 
 ### Features
