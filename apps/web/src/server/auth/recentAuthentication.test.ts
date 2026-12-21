@@ -8,14 +8,17 @@ import {
 	authPasskeys,
 	authTwoFactors,
 } from "@virtool/data/db/schema/auth";
+import { settings } from "@virtool/data/db/schema/settings";
 import { users } from "@virtool/data/db/schema/users";
 import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
+import { seedSettings } from "@virtool/data/settings/test/fixtures";
 import { APIError } from "better-auth/api";
 import {
 	afterAll,
+	afterEach,
 	beforeAll,
 	beforeEach,
 	describe,
@@ -150,6 +153,37 @@ async function signIn({
 function call(name: string, data?: unknown) {
 	return callServerFn(handlers, name, data);
 }
+
+describe("under the required MFA policy", () => {
+	beforeEach(async () => {
+		await seedSettings(db, { mfaPolicy: "required" });
+	});
+
+	afterEach(async () => {
+		await db.delete(settings);
+	});
+
+	it("lets an unenrolled user confirm their identity", async () => {
+		await signIn({ createdAt: new Date(Date.now() - 16 * 60 * 1000) });
+
+		await expect(call("getRecentAuthenticationRemainingFn")).resolves.toBe(0);
+		await expect(call("getRecentAuthenticationMethodsFn")).resolves.toEqual({
+			passkey: false,
+			password: true,
+			totp: false,
+		});
+		await expect(
+			call("challengeRecentAuthenticationFn", {
+				method: "password",
+				password: "correct-password",
+			}),
+		).resolves.toEqual({ createdAt: expect.any(Date), sessionId: 99 });
+		expect(setContext).toHaveBeenCalledWith("credential", {
+			id: 99,
+			kind: "mfa_enrollment",
+		});
+	});
+});
 
 describe("getRecentAuthenticationMethodsFn", () => {
 	it("reports enrolled methods without returning credential data", async () => {

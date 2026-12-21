@@ -5,6 +5,7 @@ import {
 	type AuthenticatedPrincipal,
 	type AuthenticationPrincipal,
 	type BrowserPrincipal,
+	type BrowserSessionPrincipal,
 	FORBIDDEN_ERROR_NAME,
 	isMfaEnrollmentPrincipal,
 	isSetupPrincipal,
@@ -55,12 +56,23 @@ export class ForbiddenError extends Error {
 // @tanstack/react-start/server in the client graph via start.ts.
 export const requireBrowserPrincipal = createServerOnlyFn(
 	async (): Promise<BrowserPrincipal> => {
+		const principal = await requireBrowserSessionPrincipal();
+		if (isMfaEnrollmentPrincipal(principal)) {
+			throw new MfaEnrollmentRequiredError();
+		}
+		return principal;
+	},
+);
+
+/**
+ * Resolve the session like `requireBrowserPrincipal`, but also accept a user
+ * whom the MFA policy restricts to enrollment.
+ */
+export const requireBrowserSessionPrincipal = createServerOnlyFn(
+	async (): Promise<BrowserSessionPrincipal> => {
 		const principal = await verifyBrowserPrincipal(db, getRequest());
 		if (!principal) {
 			throw new UnauthorizedError();
-		}
-		if (isMfaEnrollmentPrincipal(principal)) {
-			throw new MfaEnrollmentRequiredError();
 		}
 		return principal;
 	},
@@ -165,7 +177,7 @@ const loadAuthenticationExceptions = createServerOnlyFn(
  * without having to know which branch produced the context.
  */
 export type AuthContext = {
-	principal: BrowserPrincipal | SetupPrincipal | null;
+	principal: BrowserSessionPrincipal | SetupPrincipal | null;
 };
 
 /** Resolves the server functions a restricted setup principal may call. */
@@ -179,6 +191,20 @@ const loadSetupEndpoints = createServerOnlyFn(
 	async (): Promise<ReadonlyArray<{ fn: { url: string } }>> => {
 		const { setupEndpoints } = await import("./setupExceptions");
 		return setupEndpoints;
+	},
+);
+
+/** Resolves the server functions a user restricted to MFA enrollment may call. */
+export type LoadMfaEnrollmentEndpoints = () => Promise<
+	ReadonlyArray<{ url: string }>
+>;
+
+const loadMfaEnrollmentEndpoints = createServerOnlyFn(
+	async (): Promise<ReadonlyArray<{ url: string }>> => {
+		const { mfaEnrollmentEndpoints } = await import(
+			"./mfaEnrollmentExceptions"
+		);
+		return mfaEnrollmentEndpoints;
 	},
 );
 
@@ -207,10 +233,12 @@ const loadSetupEndpoints = createServerOnlyFn(
 export function createAuthenticationMiddleware(
 	loadExceptions: LoadAuthenticationExceptions = loadAuthenticationExceptions,
 	loadSetup: LoadSetupEndpoints = loadSetupEndpoints,
+	loadMfaEnrollment: LoadMfaEnrollmentEndpoints = loadMfaEnrollmentEndpoints,
 ) {
 	// Resolved on the first call and cached: the ids never change.
 	let exceptionIds: Set<string> | null = null;
 	let setupIds: Set<string> | null = null;
+	let mfaEnrollmentIds: Set<string> | null = null;
 
 	return createMiddleware({ type: "function" }).server(
 		async ({ next, serverFnMeta }) => {
@@ -221,10 +249,13 @@ export function createAuthenticationMiddleware(
 			setupIds ??= new Set(
 				(await loadSetup()).map(({ fn }) => serverFnIdFromUrl(fn.url)),
 			);
+			mfaEnrollmentIds ??= new Set(
+				(await loadMfaEnrollment()).map((fn) => serverFnIdFromUrl(fn.url)),
+			);
 
 			const context: AuthContext = exceptionIds.has(serverFnMeta.id)
 				? { principal: null }
-				: await resolvePrincipal(setupIds, serverFnMeta.id);
+				: await resolvePrincipal(setupIds, mfaEnrollmentIds, serverFnMeta.id);
 
 			return next({ context });
 		},
@@ -248,14 +279,21 @@ export function createAuthenticationMiddleware(
  * tokens, sessions or what the holder may do.
  */
 const resolvePrincipal = createServerOnlyFn(
-	async (setupIds: Set<string>, serverFnId: string): Promise<AuthContext> => {
+	async (
+		setupIds: Set<string>,
+		mfaEnrollmentIds: Set<string>,
+		serverFnId: string,
+	): Promise<AuthContext> => {
 		const browser = await resolveBrowserOrNull();
 
 		if (browser) {
 			attributePrincipal(browser);
-			// Enrollment runs through Better Auth's own endpoints, so no server
-			// function is reachable while it is outstanding.
-			if (isMfaEnrollmentPrincipal(browser)) {
+			// Enrollment runs through Better Auth's own endpoints. The only server
+			// functions it needs are the ones that confirm the user's identity.
+			if (
+				isMfaEnrollmentPrincipal(browser) &&
+				!mfaEnrollmentIds.has(serverFnId)
+			) {
 				throw new MfaEnrollmentRequiredError();
 			}
 			return { principal: browser };

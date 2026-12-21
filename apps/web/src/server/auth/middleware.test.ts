@@ -58,6 +58,12 @@ vi.mock("../composition", () => ({
 }));
 
 const { authenticationExceptions } = await import("./exceptions");
+const { mfaEnrollmentEndpoints } = await import("./mfaEnrollmentExceptions");
+const {
+	challengeRecentAuthenticationFn,
+	getRecentAuthenticationMethodsFn,
+	getRecentAuthenticationRemainingFn,
+} = await import("./recentAuthentication");
 const {
 	createAuthenticationMiddleware,
 	requireAuthenticatedRequest,
@@ -248,7 +254,7 @@ describe("required MFA boundary", () => {
 		return seedSession(db, userId);
 	}
 
-	it("refuses every server function to an unenrolled session", async () => {
+	it("refuses an ordinary server function to an unenrolled session", async () => {
 		const session = await seedUnenrolledSession();
 		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
 
@@ -261,6 +267,39 @@ describe("required MFA boundary", () => {
 		expect(error).toBeInstanceOf(Error);
 		expect((error as Error).name).toBe(MFA_ENROLLMENT_REQUIRED_ERROR_NAME);
 		expect(next).not.toHaveBeenCalled();
+	});
+
+	it("exempts exactly the functions that confirm an identity", () => {
+		expect(mfaEnrollmentEndpoints.map((fn) => fn.url).sort()).toEqual(
+			[
+				challengeRecentAuthenticationFn,
+				getRecentAuthenticationMethodsFn,
+				getRecentAuthenticationRemainingFn,
+			]
+				.map((fn) => fn.url)
+				.sort(),
+		);
+	});
+
+	it.each([
+		challengeRecentAuthenticationFn,
+		getRecentAuthenticationMethodsFn,
+		getRecentAuthenticationRemainingFn,
+	])("lets an unenrolled session reach $url", async (fn) => {
+		const session = await seedUnenrolledSession();
+		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
+		const next = vi.fn().mockResolvedValue("result");
+
+		await serverHandler()({ next, serverFnMeta: metaFor(fn) });
+
+		expect(next).toHaveBeenCalledWith({
+			context: {
+				principal: expect.objectContaining({
+					kind: "mfa_enrollment",
+					sessionId: session.sessionId,
+				}),
+			},
+		});
 	});
 
 	it("refuses raw routes to an unenrolled session", async () => {

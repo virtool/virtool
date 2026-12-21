@@ -14,12 +14,12 @@ export type ResolvedBrowserSession = {
 	userId: number;
 	username: string;
 	createdAt: Date;
-	/** Whether the live MFA policy restricts this session to TOTP enrollment. */
+	/** Whether the live MFA policy restricts this session to MFA enrollment. */
 	mfaEnrollmentRequired: boolean;
 };
 
 /**
- * Whether the live MFA policy restricts the joined `users` row to TOTP
+ * Whether the live MFA policy restricts the joined `users` row to MFA
  * enrollment. Read with the session rather than from a cached policy, so a
  * policy change, a TOTP disable, or the removal of the last passkey restricts
  * every live session on its next request. A missing settings row means the

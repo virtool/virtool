@@ -353,19 +353,63 @@ describe("registration", () => {
 		expect(await response.json()).toMatchObject({ code: "SESSION_NOT_FRESH" });
 	});
 
-	it("refuses a session that must enroll in TOTP", async () => {
-		const userId = await seedUser(db);
-		await seedSettings(db, { mfaPolicy: "required" });
-		const browser = await signedInBrowser(userId);
+	describe("for a session restricted to MFA enrollment", () => {
+		it("registers a passkey, which ends the restriction", async () => {
+			const userId = await seedUser(db);
+			await seedSettings(db, { mfaPolicy: "required" });
+			const browser = await signedInBrowser(userId);
+			expect(
+				(await browser.send("GET", "/passkey/generate-authenticate-options"))
+					.status,
+			).toBe(403);
 
-		const response = await browser.send(
-			"GET",
-			"/passkey/generate-register-options",
-		);
+			const options = await registrationOptions(browser);
+			const response = await browser.send(
+				"POST",
+				"/passkey/verify-registration",
+				{ response: authenticator().register(options) },
+			);
 
-		expect(response.status).toBe(403);
-		expect(await response.json()).toMatchObject({
-			code: "MFA_ENROLLMENT_REQUIRED",
+			expect(response.status).toBe(200);
+			expect(await passkeyRows()).toMatchObject([{ userId }]);
+			expect(
+				(await browser.send("GET", "/passkey/generate-authenticate-options"))
+					.status,
+			).toBe(200);
+		});
+
+		it("still needs a fresh session", async () => {
+			const userId = await seedUser(db);
+			await seedSettings(db, { mfaPolicy: "required" });
+			const browser = await signedInBrowser(
+				userId,
+				new Date(Date.now() - SESSION_FRESH_AGE_SECONDS * 1000 - 1000),
+			);
+
+			const response = await browser.send(
+				"GET",
+				"/passkey/generate-register-options",
+			);
+
+			expect(response.status).toBe(403);
+			expect(await response.json()).toMatchObject({
+				code: "SESSION_NOT_FRESH",
+			});
+		});
+
+		it("reaches the identity challenge", async () => {
+			const userId = await seedUser(db);
+			await seedSettings(db, { mfaPolicy: "required" });
+			const browser = await signedInBrowser(userId);
+
+			const response = await browser.send(
+				"POST",
+				"/virtool-session/challenge",
+				{ method: "totp", code: "012345" },
+			);
+
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({ code: "TOTP_NOT_ENABLED" });
 		});
 	});
 });
