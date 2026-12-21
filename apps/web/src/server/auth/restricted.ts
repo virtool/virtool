@@ -1,7 +1,5 @@
 import { createServerOnlyFn } from "@tanstack/react-start";
 import {
-	MFA_ENROLLMENT_REQUIRED_ERROR_NAME,
-	PASSWORD_CHANGE_REQUIRED_ERROR_NAME,
 	type RestrictedSetup,
 	SETUP_REQUIRED_ERROR_NAME,
 	type SetupPurpose,
@@ -31,28 +29,6 @@ export class SetupRequiredError extends Error {
 			value: purpose,
 			enumerable: true,
 		});
-	}
-}
-
-/**
- * Thrown while the `required` MFA policy restricts a signed-in user to
- * enrolling TOTP or a passkey.
- */
-export class MfaEnrollmentRequiredError extends Error {
-	constructor() {
-		super("MFA enrollment required");
-		this.name = MFA_ENROLLMENT_REQUIRED_ERROR_NAME;
-	}
-}
-
-/**
- * Thrown while a signed-in user must replace a password that breaks the
- * password policy.
- */
-export class PasswordChangeRequiredError extends Error {
-	constructor() {
-		super("Password change required");
-		this.name = PASSWORD_CHANGE_REQUIRED_ERROR_NAME;
 	}
 }
 

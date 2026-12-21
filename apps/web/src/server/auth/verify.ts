@@ -13,6 +13,7 @@ import type { Db } from "@virtool/data/db/pg";
 import { apiKeys } from "@virtool/data/db/schema/apiKeys";
 import { users } from "@virtool/data/db/schema/users";
 import { and, eq } from "drizzle-orm";
+import { getBrowserRestriction } from "./browserRestrictions";
 import { assertDatabaseReachable } from "./probe";
 
 async function getBetterAuthSession(headers: Headers) {
@@ -63,20 +64,13 @@ export async function verifyBrowserPrincipal(
 		return null;
 	}
 
-	const identity = {
+	return {
+		kind: getBrowserRestriction(row) ?? "browser",
 		userId,
 		username: row.username,
 		sessionId,
 		createdAt: row.createdAt,
 	};
-	// The password comes first, because TOTP enrollment asks for it.
-	if (row.passwordChangeRequired) {
-		return { kind: "password_change", ...identity };
-	}
-	if (row.mfaEnrollmentRequired) {
-		return { kind: "mfa_enrollment", ...identity };
-	}
-	return { kind: "browser", ...identity };
 }
 
 /**

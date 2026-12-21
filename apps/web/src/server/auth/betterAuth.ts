@@ -34,6 +34,10 @@ import { twoFactor, USERNAME_ERROR_CODES, username } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import {
+	BROWSER_RESTRICTION_RULES,
+	getBrowserRestriction,
+} from "./browserRestrictions";
 import { isSecureOrigin } from "./cookies";
 import { SESSION_FRESH_AGE_SECONDS } from "./freshness";
 import { getNewPasskeyName, passkeyNamePlugin } from "./passkeyName";
@@ -464,21 +468,9 @@ export function createAuth({
 	return auth;
 }
 
-// Enrollment is Better Auth's own `enable` then `verify-totp`, or a passkey
-// registration. Confirmed TOTP or a stored passkey lifts the restriction on the
-// next request. Registration needs a fresh session, so the challenge that
-// renews a stale one is reachable too.
-const MFA_ENROLLMENT_ALLOWED_PATHS = new Set([
-	`${AUTH_BASE_PATH}/two-factor/enable`,
-	`${AUTH_BASE_PATH}/two-factor/verify-totp`,
-	`${AUTH_BASE_PATH}/passkey/generate-register-options`,
-	`${AUTH_BASE_PATH}/passkey/verify-registration`,
-	`${AUTH_BASE_PATH}${RECENT_AUTHENTICATION_PATH}`,
-]);
-
 /**
  * Wrap Better Auth's raw handler with Virtool's endpoint allow-list and its
- * password-change and required-MFA restrictions.
+ * browser restrictions.
  *
  * Better Auth answers a failed query with a bare 500, so a server error is
  * checked against the database to let an outage reach the client as a 503.
@@ -532,27 +524,13 @@ export function createAuthRequestHandler(
 				);
 			}
 
-			if (user.passwordChangeRequired) {
-				return Response.json(
-					{
-						code: "PASSWORD_CHANGE_REQUIRED",
-						message: "Password change required",
-					},
-					{ status: 403 },
-				);
-			}
-
-			if (
-				user.mfaEnrollmentRequired &&
-				!MFA_ENROLLMENT_ALLOWED_PATHS.has(pathname)
-			) {
-				return Response.json(
-					{
-						code: "MFA_ENROLLMENT_REQUIRED",
-						message: "MFA enrollment required",
-					},
-					{ status: 403 },
-				);
+			const restriction = getBrowserRestriction(user);
+			if (restriction) {
+				const { authPaths, code, message } =
+					BROWSER_RESTRICTION_RULES[restriction];
+				if (!authPaths.has(pathname)) {
+					return Response.json({ code, message }, { status: 403 });
+				}
 			}
 		}
 
