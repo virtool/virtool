@@ -1,3 +1,13 @@
+## 42.74.2 (2026-12-21)
+
+### Fixes
+
+#### Show new subtractions and their jobs without a page refresh ([#4336](https://github.com/virtool/virtool/pull/4336))
+
+When someone created a subtraction, other open Virtool sessions did not show it
+or its job immediately. The subtraction and job lists now update in all open
+sessions.
+
 ## 42.74.1 (2026-12-21)
 
 ### Fixes
