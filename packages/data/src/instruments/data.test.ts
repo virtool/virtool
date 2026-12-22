@@ -1,4 +1,13 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+} from "vitest";
 import { seedUser } from "../auth/test/fixtures";
 import type { Db } from "../db/pg";
 import { groups } from "../db/schema/groups";
@@ -8,6 +17,7 @@ import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { upsertInstrumentAndRun } from "../runs/data";
+import { getBackendPid, waitForLockWait } from "../test/locks";
 import {
 	canCreateFromInstrument,
 	createInstrument,
@@ -118,6 +128,64 @@ describe("updateInstrument", () => {
 		await expect(
 			updateInstrument(db, id, { groups: [987654] }),
 		).rejects.toBeInstanceOf(InstrumentGroupNotFoundError);
+	});
+
+	it("changes nothing when a group does not exist", async () => {
+		const { id } = await createInstrument(db, { serial: "M01234" });
+		const bench = await seedGroup(db, { name: "bench" });
+		await updateInstrument(db, id, { groups: [bench] });
+
+		await expect(
+			updateInstrument(db, id, { groups: [987654], name: "Renamed" }),
+		).rejects.toBeInstanceOf(InstrumentGroupNotFoundError);
+
+		const instrument = await getInstrument(db, id);
+		expect(instrument.name).toBe("M01234");
+		expect(instrument.groups.map((group) => group.id)).toEqual([bench]);
+	});
+
+	it("keeps only one request's groups when two replace them at once", async () => {
+		const { id } = await createInstrument(db, { serial: "M01234" });
+		const bench = await seedGroup(db, { name: "bench" });
+		const core = await seedGroup(db, { name: "core" });
+
+		const first = database.connect();
+		const second = database.connect();
+		const holder = database.connect();
+		const polling = new AbortController();
+		onTestFinished(async () => {
+			polling.abort();
+			await Promise.all([first.close(), second.close(), holder.close()]);
+		});
+		const [firstPid, secondPid] = await Promise.all([
+			getBackendPid(first.db),
+			getBackendPid(second.db),
+		]);
+
+		// Hold the instrument until both updates wait for it. The promises are
+		// wrapped, so the transaction does not wait for them.
+		const { pending } = await holder.db.transaction(async (tx) => {
+			await tx
+				.select()
+				.from(instruments)
+				.where(eq(instruments.id, id))
+				.for("update");
+
+			const pending = [
+				updateInstrument(first.db, id, { groups: [bench] }),
+				updateInstrument(second.db, id, { groups: [core] }),
+			];
+
+			await Promise.all([
+				waitForLockWait(db, firstPid, polling.signal),
+				waitForLockWait(db, secondPid, polling.signal),
+			]);
+
+			return { pending };
+		});
+		await Promise.all(pending);
+
+		expect((await getInstrument(db, id)).groups).toHaveLength(1);
 	});
 
 	it("throws when the instrument does not exist", async () => {

@@ -2,7 +2,7 @@ import { inferInstrumentModel } from "@virtool/bio/illumina";
 import type { GroupMinimal, Instrument } from "@virtool/contracts";
 import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { isForeignKeyViolation } from "../db/errors";
-import type { Db } from "../db/pg";
+import type { Db, DbOrTx } from "../db/pg";
 import { groups, userGroups } from "../db/schema/groups";
 import {
 	type InstrumentRow,
@@ -103,30 +103,21 @@ export function insertInstrument(db: Db, values: CreateInstrumentValues) {
 }
 
 async function replaceOwners(
-	db: Db,
+	tx: DbOrTx,
 	instrumentId: number,
 	groupIds: number[],
 ): Promise<void> {
-	try {
-		await db.transaction(async (tx) => {
-			await tx
-				.delete(instrumentGroups)
-				.where(eq(instrumentGroups.instrumentId, instrumentId));
+	await tx
+		.delete(instrumentGroups)
+		.where(eq(instrumentGroups.instrumentId, instrumentId));
 
-			if (groupIds.length > 0) {
-				await tx.insert(instrumentGroups).values(
-					[...new Set(groupIds)].map((groupId) => ({
-						instrumentId,
-						groupId,
-					})),
-				);
-			}
-		});
-	} catch (error) {
-		if (isForeignKeyViolation(error, ["instrument_groups_group_id_fkey"])) {
-			throw new InstrumentGroupNotFoundError();
-		}
-		throw error;
+	if (groupIds.length > 0) {
+		await tx.insert(instrumentGroups).values(
+			[...new Set(groupIds)].map((groupId) => ({
+				instrumentId,
+				groupId,
+			})),
+		);
 	}
 }
 
@@ -185,24 +176,40 @@ export async function updateInstrument(
 		...(values.name !== undefined && { name: values.name }),
 	};
 
-	const [row] =
-		Object.keys(patch).length > 0
-			? await db
-					.update(instruments)
-					.set(patch)
-					.where(eq(instruments.id, instrumentId))
-					.returning()
-			: await db
-					.select()
-					.from(instruments)
-					.where(eq(instruments.id, instrumentId));
+	let row: InstrumentRow;
 
-	if (!row) {
-		throw new InstrumentNotFoundError();
-	}
+	try {
+		row = await db.transaction(async (tx) => {
+			// Both branches lock the row, so concurrent updates replace the owners
+			// one at a time instead of leaving the union of their groups.
+			const [locked] =
+				Object.keys(patch).length > 0
+					? await tx
+							.update(instruments)
+							.set(patch)
+							.where(eq(instruments.id, instrumentId))
+							.returning()
+					: await tx
+							.select()
+							.from(instruments)
+							.where(eq(instruments.id, instrumentId))
+							.for("no key update");
 
-	if (values.groups !== undefined) {
-		await replaceOwners(db, instrumentId, values.groups);
+			if (!locked) {
+				throw new InstrumentNotFoundError();
+			}
+
+			if (values.groups !== undefined) {
+				await replaceOwners(tx, instrumentId, values.groups);
+			}
+
+			return locked;
+		});
+	} catch (error) {
+		if (isForeignKeyViolation(error, ["instrument_groups_group_id_fkey"])) {
+			throw new InstrumentGroupNotFoundError();
+		}
+		throw error;
 	}
 
 	const owners = await fetchOwners(db, [row.id]);
