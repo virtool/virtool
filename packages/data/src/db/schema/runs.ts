@@ -119,6 +119,7 @@ export const runEntries = pgTable(
 			foreignColumns: [legacySamples.id],
 			name: "run_entries_sample_id_fkey",
 		}).onDelete("set null"),
+		unique("run_entries_sample_id_key").on(table.sampleId),
 		unique("run_entries_run_id_sheet_sample_id_key").on(
 			table.runId,
 			table.sheetSampleId,

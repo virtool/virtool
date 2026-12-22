@@ -1,5 +1,5 @@
 {
-  "id": "accedc4f-2c31-49ad-a372-c033c2e655c2",
+  "id": "48c25855-5976-409b-8f34-bd968e54ede4",
   "prevId": "4f696455-e11d-4f77-88bb-a7c7ef897428",
   "version": "7",
   "dialect": "postgresql",
@@ -3888,6 +3888,13 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
+        "run_entries_sample_id_key": {
+          "name": "run_entries_sample_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "sample_id"
+          ]
+        },
         "run_entries_run_id_sheet_sample_id_key": {
           "name": "run_entries_run_id_sheet_sample_id_key",
           "nullsNotDistinct": false,

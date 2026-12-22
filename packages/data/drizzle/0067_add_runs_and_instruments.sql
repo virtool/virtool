@@ -24,6 +24,7 @@ CREATE TABLE "run_entries" (
 	"sample_name" text,
 	"sample_project" text,
 	"sheet_sample_id" text NOT NULL,
+	CONSTRAINT "run_entries_sample_id_key" UNIQUE("sample_id"),
 	CONSTRAINT "run_entries_run_id_sheet_sample_id_key" UNIQUE("run_id","sheet_sample_id")
 );
 --> statement-breakpoint
