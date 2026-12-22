@@ -1,6 +1,5 @@
 ---
-"@virtool/contracts": patch
-"@virtool/data": patch
+virtool: maintenance
 ---
 
-Add storage for sequencing runs, instruments, and technicians, and record the Illumina run details of uploaded FASTQ files.
+Add tables for sequencing runs, instruments, and technicians
