@@ -1,7 +1,12 @@
 import { randomBytes } from "node:crypto";
 
-import type { RestrictedSetup, SetupPurpose } from "@virtool/contracts";
-import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
+import {
+	canAuthenticateWith,
+	getAuthenticatingKinds,
+	type RestrictedSetup,
+	type SetupPurpose,
+} from "@virtool/contracts";
+import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 
 import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
@@ -129,6 +134,9 @@ export async function issueSetupTokenInTransaction(
 
 /**
  * Supersede every live setup token a user holds for `purpose`.
+ *
+ * The rows stay, so a holder of an old link gets a bounded result that exposes
+ * no account data.
  */
 export async function supersedeSetupTokens(
 	db: DbOrTx,
@@ -203,7 +211,7 @@ export async function consumeSetupToken(
 				isNull(setupTokens.consumedAt),
 				isNull(setupTokens.supersededAt),
 				sql`${setupTokens.expiresAt} > ${nowUtc()}`,
-				sql`exists (select 1 from ${users} where ${users.id} = ${setupTokens.userId} and ${users.active})`,
+				sql`exists (select 1 from ${users} where ${users.id} = ${setupTokens.userId} and ${users.active} and ${inArray(users.kind, getAuthenticatingKinds("sign_in"))})`,
 			),
 		)
 		.returning({
@@ -325,6 +333,7 @@ export async function verifySetupSession(
 			tokenHash: setupSessions.tokenHash,
 			expiresAt: setupSessions.expiresAt,
 			active: users.active,
+			kind: users.kind,
 		})
 		.from(setupSessions)
 		.innerJoin(users, eq(users.id, setupSessions.userId))
@@ -336,7 +345,11 @@ export async function verifySetupSession(
 		)
 		.limit(1);
 
-	if (!row?.active || row.expiresAt.getTime() <= Date.now()) {
+	if (
+		!row?.active ||
+		!canAuthenticateWith(row.kind, "sign_in") ||
+		row.expiresAt.getTime() <= Date.now()
+	) {
 		return null;
 	}
 

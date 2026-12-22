@@ -97,7 +97,7 @@ describe("createRun", () => {
 			origin: "declared",
 			runNumber: null,
 			technician: null,
-			user: { id: userId, handle: "alice" },
+			user: { id: userId, username: "alice", kind: "human" },
 		});
 		expect(run.entries.map((e) => [e.sheetSampleId, e.sampleName])).toEqual([
 			["S1", "Leaf"],
@@ -207,13 +207,17 @@ describe("findRuns", () => {
 
 describe("updateRun", () => {
 	it("sets and clears the technician", async () => {
-		const technicianId = await seedUser(db, { handle: "tech" });
+		const technicianId = await seedUser(db, { username: "tech" });
 		const { id } = await createRun(db, values());
 
 		const set = await updateRun(db, id, { technicianId, name: "Renamed" });
 		const cleared = await updateRun(db, id, { technicianId: null });
 
-		expect(set.technician).toEqual({ id: technicianId, handle: "tech" });
+		expect(set.technician).toEqual({
+			id: technicianId,
+			username: "tech",
+			kind: "human",
+		});
 		expect(set.name).toBe("Renamed");
 		expect(cleared.technician).toBeNull();
 	});
@@ -228,7 +232,7 @@ describe("updateRun", () => {
 	});
 
 	it("assigns a technician on an owned instrument only from an owning group", async () => {
-		const outsider = await seedUser(db, { handle: "bob" });
+		const outsider = await seedUser(db, { username: "bob" });
 		const bench = await seedGroup(db, { name: "bench" });
 		await addToGroup(db, userId, bench);
 		const { instrumentId, runId } = await upsertInstrumentAndRun(
@@ -253,12 +257,16 @@ describe("updateRun", () => {
 	});
 
 	it("accepts any technician on a run without an instrument", async () => {
-		const outsider = await seedUser(db, { handle: "bob" });
+		const outsider = await seedUser(db, { username: "bob" });
 		const { id } = await createRun(db, values());
 
 		const assigned = await updateRun(db, id, { technicianId: outsider });
 
-		expect(assigned.technician).toEqual({ id: outsider, handle: "bob" });
+		expect(assigned.technician).toEqual({
+			id: outsider,
+			username: "bob",
+			kind: "human",
+		});
 	});
 });
 
@@ -268,11 +276,15 @@ describe("claimRun", () => {
 
 		const run = await claimRun(db, runId, userId);
 
-		expect(run.technician).toEqual({ id: userId, handle: "alice" });
+		expect(run.technician).toEqual({
+			id: userId,
+			username: "alice",
+			kind: "human",
+		});
 	});
 
 	it("refuses a run that already has a technician", async () => {
-		const other = await seedUser(db, { handle: "bob" });
+		const other = await seedUser(db, { username: "bob" });
 		const { id } = await createRun(db, values({ technicianId: other }));
 
 		await expect(claimRun(db, id, userId)).rejects.toBeInstanceOf(
@@ -281,7 +293,7 @@ describe("claimRun", () => {
 	});
 
 	it("allows only members of an owning group on an owned instrument", async () => {
-		const outsider = await seedUser(db, { handle: "bob" });
+		const outsider = await seedUser(db, { username: "bob" });
 		const bench = await seedGroup(db, { name: "bench" });
 		await addToGroup(db, userId, bench);
 		const { instrumentId, runId } = await upsertInstrumentAndRun(
@@ -300,7 +312,7 @@ describe("claimRun", () => {
 
 describe("listRunsForUser", () => {
 	it("lists the runs a user is the technician of", async () => {
-		const other = await seedUser(db, { handle: "bob" });
+		const other = await seedUser(db, { username: "bob" });
 		await createRun(db, values({ name: "Mine", technicianId: userId }));
 		await createRun(db, values({ name: "Theirs", technicianId: other }));
 		await createRun(db, values({ name: "Nobody's" }));

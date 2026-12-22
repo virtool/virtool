@@ -1,0 +1,94 @@
+---
+title: "Samples"
+description: "Create, search, and read samples through the API."
+order: 3
+---
+
+import { SampleCreateRequest, SampleSearchRequest } from "@virtool/contracts";
+
+## Overview
+
+Create a sample from read files that you [uploaded](/docs/api/uploads) through the API.
+Then read the sample back, or search all the samples that you can read.
+
+## Create a sample
+
+<Endpoint method="POST" path="/api/v1/samples" permission="create_sample" />
+
+```bash
+VT_URL="https://virtool.example.com"
+VT_USERNAME="alice"
+VT_API_KEY="your-api-key"
+
+curl --user "$VT_USERNAME:$VT_API_KEY" \
+  --header "Content-Type: application/json" \
+  --data '{"name":"Sample 1","files":[123,124]}' \
+  "$VT_URL/api/v1/samples"
+```
+
+<SchemaTable schema={SampleCreateRequest} />
+
+Each upload must be finished and of type `reads`. An upload can belong to only one
+sample.
+
+The server sends back a `201` response with the new sample. Virtool then starts a job
+that builds the sample from the uploaded files.
+
+## Search samples
+
+<Endpoint method="GET" path="/api/v1/samples" right="read" />
+
+```bash
+curl --get --user "$VT_USERNAME:$VT_API_KEY" \
+  --data-urlencode "term=leaf" \
+  --data "labels=1" \
+  --data "labels=2" \
+  --data "perPage=50" \
+  "$VT_URL/api/v1/samples"
+```
+
+The results contain only the samples that your account can read.
+
+<SchemaTable schema={SampleSearchRequest} location="query" />
+
+To give more than one value, repeat the parameter. A sample must match all the different
+parameters that you send.
+
+For `workflows`, the workflow is `pathoscope` or `nuvs`, and the state is `none`,
+`pending`, or `ready`. If you give more than one state for a workflow, a sample must
+match one of them. If you give more than one workflow, a sample must match all of them.
+The server ignores an unknown workflow or state.
+
+The server sends back a `200` response with one page of samples:
+
+| Field        | Meaning                                                       |
+| ------------ | ------------------------------------------------------------- |
+| `items`      | The samples on this page.                                     |
+| `page`       | The page number.                                              |
+| `perPage`    | The maximum number of samples on each page.                   |
+| `pageCount`  | The number of pages.                                          |
+| `foundCount` | The number of samples that match the search.                  |
+| `totalCount` | The number of samples that you can read, without the filters. |
+
+## Read a sample
+
+<Endpoint method="GET" path="/api/v1/samples/{sampleId}" right="read" />
+
+```bash
+curl --user "$VT_USERNAME:$VT_API_KEY" \
+  "$VT_URL/api/v1/samples/42"
+```
+
+The server sends back a `200` response with the sample.
+
+## Responses
+
+| Status | Meaning                                                                         |
+| ------ | ------------------------------------------------------------------------------- |
+| `200`  | The sample was read, or the search is complete.                                 |
+| `201`  | The sample was created.                                                         |
+| `400`  | The JSON body or sample ID is malformed, or a field refers to an invalid value. |
+| `401`  | The API credentials are missing or invalid.                                     |
+| `403`  | The API key or its owner lacks `create_sample`, or can't read the sample.       |
+| `404`  | The sample doesn't exist.                                                       |
+| `422`  | The sample fields or the search parameters are invalid.                         |

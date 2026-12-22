@@ -1,4 +1,9 @@
-import { CLIENT_ERROR_NAME } from "@virtool/contracts";
+import {
+	CLIENT_ERROR_NAME,
+	COMMON_PASSWORD_MESSAGE,
+	DEFAULT_MINIMUM_PASSWORD_LENGTH,
+	formatMinimumPasswordLengthMessage,
+} from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import {
 	authAccounts,
@@ -21,6 +26,7 @@ import {
 	vi,
 } from "vitest";
 import { callServerFn, type SplitServerFnModule } from "../test/serverFn";
+import { silenceLogs } from "../test/silenceLogs";
 
 const getRequest = vi.fn();
 const setCookie = vi.fn();
@@ -85,6 +91,8 @@ const { hashPassword, verifyPassword } = await import(
 const { seedSession, seedUser } = await import(
 	"@virtool/data/auth/test/fixtures"
 );
+const { SESSION_FRESH_AGE_SECONDS } = await import("../auth/freshness");
+const { SessionNotFreshError } = await import("../auth/policy");
 
 let database: TestDatabase;
 
@@ -144,6 +152,37 @@ async function readUser(userId: number) {
 	return row;
 }
 
+describe("updateAccountUsernameFn", () => {
+	it("changes the username for a fresh session", async () => {
+		const { userId } = await signIn();
+
+		await call("updateAccountUsernameFn", { username: "renamed" });
+
+		expect((await readUser(userId))?.username).toBe("renamed");
+	});
+
+	it("stores a mixed-case username in lowercase", async () => {
+		const { userId } = await signIn();
+
+		await call("updateAccountUsernameFn", { username: " Renamed " });
+
+		expect((await readUser(userId))?.username).toBe("renamed");
+	});
+
+	it("refuses to change the username for a stale session", async () => {
+		const { userId } = await signIn();
+		const { username } = (await readUser(userId)) ?? {};
+		await db.update(authSessions).set({
+			createdAt: new Date(Date.now() - (SESSION_FRESH_AGE_SECONDS * 1000 + 1)),
+		});
+
+		await expect(
+			call("updateAccountUsernameFn", { username: "renamed" }),
+		).rejects.toBeInstanceOf(SessionNotFreshError);
+		expect((await readUser(userId))?.username).toBe(username);
+	});
+});
+
 describe("changePassword", () => {
 	it("hands the browser the session that replaces the revoked one", async () => {
 		const { userId } = await signIn();
@@ -164,8 +203,7 @@ describe("changePassword", () => {
 		);
 	});
 
-	// lastPasswordChange and forceReset are both on the administration user
-	// detail, so an admin with it open needs the invalidation.
+	// An open administrator view needs the account change invalidation.
 	it("publishes a users update so an open administrator view refreshes", async () => {
 		const { userId } = await signIn();
 
@@ -210,7 +248,9 @@ describe("changePassword", () => {
 			}),
 		).rejects.toMatchObject({
 			name: CLIENT_ERROR_NAME,
-			message: "Password does not meet minimum length requirement (8)",
+			message: formatMinimumPasswordLengthMessage(
+				DEFAULT_MINIMUM_PASSWORD_LENGTH,
+			),
 			status: 400,
 		});
 
@@ -221,6 +261,21 @@ describe("changePassword", () => {
 				(await readUser(userId))?.password as Buffer,
 			),
 		).toBe(true);
+	});
+
+	it("responds with 400 for a common password", async () => {
+		await signIn();
+
+		await expect(
+			call("changePasswordFn", {
+				oldPassword: "old_password_123",
+				password: "1qaz2wsx3edc4rfv",
+			}),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: COMMON_PASSWORD_MESSAGE,
+			status: 400,
+		});
 	});
 });
 
@@ -235,7 +290,7 @@ describe("resetUserTotpFn", () => {
 	}
 
 	async function seedEnrolledUser() {
-		const userId = await seedUser(db, { handle: "bob" });
+		const userId = await seedUser(db, { username: "bob" });
 		await db.insert(authTwoFactors).values({
 			backupCodes: "encrypted",
 			secret: "secret",
@@ -250,6 +305,7 @@ describe("resetUserTotpFn", () => {
 	}
 
 	it("removes the target's factor and sessions and keeps the caller's", async () => {
+		silenceLogs();
 		const { session } = await signInAdministrator();
 		const targetId = await seedEnrolledUser();
 
@@ -268,6 +324,7 @@ describe("resetUserTotpFn", () => {
 	});
 
 	it("refuses the caller's own account", async () => {
+		silenceLogs();
 		const { userId } = await signInAdministrator();
 
 		await expect(call("resetUserTotpFn", { userId })).rejects.toMatchObject({
@@ -278,6 +335,7 @@ describe("resetUserTotpFn", () => {
 	});
 
 	it("refuses an administrator without the full role", async () => {
+		silenceLogs();
 		await signInAdministrator("users");
 		const targetId = await seedEnrolledUser();
 
@@ -293,6 +351,7 @@ describe("resetUserTotpFn", () => {
 	});
 
 	it("responds with 404 for an unknown user", async () => {
+		silenceLogs();
 		await signInAdministrator();
 
 		await expect(
@@ -305,8 +364,9 @@ describe("resetUserTotpFn", () => {
 	});
 
 	it("responds with 409 for a user with no factor", async () => {
+		silenceLogs();
 		await signInAdministrator();
-		const targetId = await seedUser(db, { handle: "bob" });
+		const targetId = await seedUser(db, { username: "bob" });
 
 		await expect(
 			call("resetUserTotpFn", { userId: targetId }),
@@ -315,5 +375,226 @@ describe("resetUserTotpFn", () => {
 			message: "User has no two-factor authentication.",
 			status: 409,
 		});
+	});
+});
+
+describe("revokeUserAccessFn", () => {
+	async function signInAdministrator(role: "full" | "users") {
+		const { session, userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: role })
+			.where(eq(users.id, userId));
+		return { session, userId };
+	}
+
+	async function seedTarget(administratorRole: "base" | null = null) {
+		const userId = await seedUser(db, { administratorRole, username: "bob" });
+		await seedSession(db, userId);
+		return userId;
+	}
+
+	it("ends the target's sessions and keeps the caller's", async () => {
+		silenceLogs();
+		const { session } = await signInAdministrator("users");
+		const targetId = await seedTarget();
+
+		const user = await call("revokeUserAccessFn", { userId: targetId });
+
+		expect(user).toMatchObject({ id: targetId, twoFactorEnabled: false });
+		const remaining = await db.select().from(authSessions);
+		expect(remaining.map((row) => row.id)).toEqual([session.sessionId]);
+		expect(emit).toHaveBeenCalledWith("users", targetId, "update");
+	});
+
+	it("refuses the caller's own account", async () => {
+		silenceLogs();
+		const { userId } = await signInAdministrator("full");
+
+		await expect(call("revokeUserAccessFn", { userId })).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: "Cannot revoke own access",
+			status: 400,
+		});
+	});
+
+	it("refuses an administrator target without the full role", async () => {
+		silenceLogs();
+		await signInAdministrator("users");
+		const targetId = await seedTarget("base");
+
+		await expect(
+			call("revokeUserAccessFn", { userId: targetId }),
+		).rejects.toThrow("Forbidden");
+		expect(
+			await db
+				.select()
+				.from(authSessions)
+				.where(eq(authSessions.userId, targetId)),
+		).toHaveLength(1);
+	});
+
+	it("lets a full administrator revoke an administrator", async () => {
+		silenceLogs();
+		await signInAdministrator("full");
+		const targetId = await seedTarget("base");
+
+		await call("revokeUserAccessFn", { userId: targetId });
+
+		expect(
+			await db
+				.select()
+				.from(authSessions)
+				.where(eq(authSessions.userId, targetId)),
+		).toHaveLength(0);
+	});
+
+	it("responds with 409 for the last full administrator", async () => {
+		silenceLogs();
+		const { userId } = await signInAdministrator("full");
+		// Another full administrator must issue the revocation, so the caller is
+		// left out of the count the only way a live session allows.
+		await db
+			.update(users)
+			.set({ accessRevokedAt: new Date() })
+			.where(eq(users.id, userId));
+		const targetId = await seedUser(db, {
+			administratorRole: "full",
+			username: "bob",
+		});
+
+		await expect(
+			call("revokeUserAccessFn", { userId: targetId }),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: "Cannot remove the last full administrator.",
+			status: 409,
+		});
+	});
+
+	it("responds with 404 for an unknown user", async () => {
+		silenceLogs();
+		await signInAdministrator("full");
+
+		await expect(
+			call("revokeUserAccessFn", { userId: 999_999 }),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: "User not found.",
+			status: 404,
+		});
+	});
+
+	it("responds with 409 for a pending account", async () => {
+		silenceLogs();
+		await signInAdministrator("full");
+		const targetId = await seedUser(db, {
+			username: "bob",
+			lifecycleState: "pending",
+		});
+
+		await expect(
+			call("revokeUserAccessFn", { userId: targetId }),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			status: 409,
+		});
+	});
+});
+
+describe("updateUserFn", () => {
+	it("refuses to deactivate the caller's own account", async () => {
+		silenceLogs();
+		const { session, userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "full" })
+			.where(eq(users.id, userId));
+		// With a second full administrator, only the own-account rule can refuse.
+		await seedUser(db, { administratorRole: "full", username: "bob" });
+
+		await expect(
+			call("updateUserFn", { userId, active: false }),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: "Cannot deactivate own account",
+			status: 400,
+		});
+
+		expect((await readUser(userId))?.active).toBe(true);
+		const sessions = await db.select().from(authSessions);
+		expect(sessions.map((row) => row.id)).toEqual([session.sessionId]);
+	});
+
+	it("lets an administrator change their own username", async () => {
+		const { userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "full" })
+			.where(eq(users.id, userId));
+
+		await call("updateUserFn", { userId, username: "renamed" });
+
+		expect((await readUser(userId))?.username).toBe("renamed");
+	});
+});
+
+describe("setAdministratorRoleFn", () => {
+	it("refuses the caller's own account", async () => {
+		silenceLogs();
+		const { userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "full" })
+			.where(eq(users.id, userId));
+
+		await expect(
+			call("setAdministratorRoleFn", { userId, role: null }),
+		).rejects.toMatchObject({
+			name: CLIENT_ERROR_NAME,
+			message: "Cannot change own role",
+			status: 400,
+		});
+	});
+});
+
+describe("user operations on an administrator", () => {
+	it.each([
+		["updateUserFn", { active: false }],
+		["getInvitationFn", {}],
+		["regenerateInvitationFn", {}],
+		["deletePendingUserFn", {}],
+	])("%s refuses a caller without the full role", async (name, values) => {
+		silenceLogs();
+		const { userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "users" })
+			.where(eq(users.id, userId));
+		const targetId = await seedUser(db, {
+			administratorRole: "base",
+			username: "bob",
+		});
+
+		await expect(call(name, { userId: targetId, ...values })).rejects.toThrow(
+			"Forbidden",
+		);
+	});
+
+	it("createUserFn refuses a caller without the full role", async () => {
+		silenceLogs();
+		const { userId } = await signIn();
+		await db
+			.update(users)
+			.set({ administratorRole: "users" })
+			.where(eq(users.id, userId));
+
+		await expect(
+			call("createUserFn", {
+				administratorRole: "base",
+				deliveryIntent: "copy_only",
+				email: "bob@virtool.test",
+			}),
+		).rejects.toThrow("Forbidden");
 	});
 });

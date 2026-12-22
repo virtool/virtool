@@ -1,0 +1,40 @@
+---
+import type { Permission } from "@virtool/contracts/permissions";
+import { getPermissionAnchor, PERMISSION_DOCS } from "@utils/permissions";
+
+const rows = Object.entries(PERMISSION_DOCS) as [
+  Permission,
+  (typeof PERMISSION_DOCS)[Permission],
+][];
+---
+
+<table>
+  <thead>
+    <tr>
+      <th>Permission</th>
+      <th>Allows</th>
+      <th>API endpoints</th>
+    </tr>
+  </thead>
+  <tbody>
+    {
+      rows.map(([name, { description, endpoints }]) => (
+        <tr id={getPermissionAnchor(name)}>
+          <td>
+            <code>{name}</code>
+          </td>
+          <td>{description}</td>
+          <td>
+            {endpoints.length ? (
+              endpoints.map((endpoint) => (
+                <code class="block w-fit mb-1 last:mb-0">{endpoint}</code>
+              ))
+            ) : (
+              <span class="text-stone-500">None yet</span>
+            )}
+          </td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>

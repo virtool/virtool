@@ -31,3 +31,20 @@ export function mockGetEmailDeliveryAvailable(available: boolean): Mock {
 	});
 	return recoveryServerFnMocks.getEmailDeliveryAvailableFn;
 }
+
+/** Resolve an administrator recovery request as emailed or as a copy-only link. */
+export function mockIssueAdministratorRecovery(
+	delivery: "queued" | "copy_only",
+): Mock {
+	const expiresAt = new Date(Date.now() + 60 * 60_000);
+	recoveryServerFnMocks.issueAdministratorRecoveryFn.mockResolvedValue(
+		delivery === "queued"
+			? { delivery, expiresAt }
+			: {
+					delivery,
+					expiresAt,
+					url: "https://virtool.test/recover#token=secret&purpose=administrator_recovery",
+				},
+	);
+	return recoveryServerFnMocks.issueAdministratorRecoveryFn;
+}

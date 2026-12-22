@@ -27,8 +27,7 @@ const BOWTIE2_BUILD_TOOL = "bowtie2-build";
 
 /** Which artifact a mapping index is, and so which namespace it caches under. */
 export type MappingIndexKind =
-	| "reference_mapping_index"
-	| "subtraction_mapping_index";
+	"reference_mapping_index" | "subtraction_mapping_index";
 
 /** Run `bowtie2-build` over `fastaPath`, writing shards at `indexPrefix`. */
 export async function buildBowtie2Index(

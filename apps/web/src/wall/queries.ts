@@ -9,10 +9,10 @@ import {
 	loginFn,
 	promoteEmailRemediationFn,
 	resendEmailRemediationFn,
-	resetPasswordFn,
 	submitEmailRemediationFn,
 	verifyTwoFactorFn,
 } from "@server/auth/functions";
+import { changeRequiredPasswordFn } from "@server/users/functions";
 import {
 	queryOptions,
 	useMutation,
@@ -49,10 +49,11 @@ export function useCreateFirstUser() {
 	return useMutation<
 		Awaited<ReturnType<typeof createFirstUserFn>>,
 		Error,
-		{ handle: string; email: string; password: string }
+		{ username: string; email: string; password: string }
 	>({
-		mutationFn: ({ handle, email, password }) =>
-			createFirstUserFn({ data: { handle, email, password } }),
+		meta: { errorToast: false },
+		mutationFn: ({ username, email, password }) =>
+			createFirstUserFn({ data: { username, email, password } }),
 		onSuccess: () => {
 			queryClient.removeQueries({ queryKey: rootQueryKeys.all() });
 			queryClient.removeQueries({ queryKey: accountQueryKeys.all() });
@@ -67,9 +68,14 @@ export function useCreateFirstUser() {
  * caches.
  */
 export function useLoginMutation() {
-	return useMutation<LoginResult, Error, { handle: string; password: string }>({
-		mutationFn: ({ handle, password }) =>
-			loginFn({ data: { handle, password } }),
+	return useMutation<
+		LoginResult,
+		Error,
+		{ username: string; password: string }
+	>({
+		meta: { errorToast: false },
+		mutationFn: ({ username, password }) =>
+			loginFn({ data: { username, password } }),
 	});
 }
 
@@ -84,6 +90,7 @@ export function usePasskeySignInMutation() {
 	const ceremony = useSingleCeremony(signInWithPasskey);
 
 	return useMutation<void, Error, () => Promise<boolean>>({
+		meta: { errorToast: false },
 		mutationFn: async (stopAutofill) => {
 			if (!(await stopAutofill())) {
 				await ceremony(undefined);
@@ -92,25 +99,28 @@ export function usePasskeySignInMutation() {
 	});
 }
 
-/** Initializes a mutator that changes the password of a forced-reset session. */
-export function useResetPasswordMutation() {
-	return useMutation({
-		mutationFn: ({ password }: { password: string }) =>
-			resetPasswordFn({ data: { password } }),
-	});
-}
-
 /** Verify a second factor to finish signing in. */
 export function useVerifyTwoFactorMutation() {
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn: (data: { code: string; recovery: boolean }) =>
 			verifyTwoFactorFn({ data }),
+	});
+}
+
+/** Replace a password that breaks the password policy. */
+export function useChangeRequiredPassword() {
+	return useMutation({
+		meta: { errorToast: false },
+		mutationFn: (data: { oldPassword: string; password: string }) =>
+			changeRequiredPasswordFn({ data }),
 	});
 }
 
 /** Submit an address for online verification or offline completion. */
 export function useSubmitEmailRemediation() {
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn: ({ email, redirect }: { email: string; redirect?: string }) =>
 			submitEmailRemediationFn({ data: { email, redirect } }),
 	});
@@ -119,6 +129,7 @@ export function useSubmitEmailRemediation() {
 /** Send a replacement challenge for the currently staged address. */
 export function useResendEmailRemediation() {
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn: ({ redirect }: { redirect?: string }) =>
 			resendEmailRemediationFn({ data: { redirect } }),
 	});

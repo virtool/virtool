@@ -37,7 +37,7 @@ export type ReadPaths = {
 
 /** Every path one create_sample run uses. */
 export type CreateSamplePaths = {
-	/** One entry per upload, in `sample_uploads.index` order. */
+	/** One entry per upload, in the order the sample names them. */
 	reads: ReadPaths[];
 };
 

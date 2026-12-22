@@ -18,7 +18,7 @@ const NO_JOB_COUNTS: JobCounts = {
 
 /**
  * Mock handles for the `@server/jobs/functions` server-fn module. Wired in
- * globally from `tests/setup.tsx` so any test importing this helper can stub
+ * globally from `tests/serverFnMocks.ts` so any test importing this helper can stub
  * the jobs server functions without per-file `vi.mock` boilerplate.
  */
 export const jobServerFnMocks = {
@@ -27,10 +27,17 @@ export const jobServerFnMocks = {
 	getJobsFn: vi.fn(),
 };
 
-/** Sets up findJobs to resolve with a single page containing the given jobs. */
-export function mockFindJobs(jobs: JobMinimal[], foundCount?: number): Mock {
+/**
+ * Sets up findJobs to resolve with a single page containing the given jobs.
+ * States absent from `counts` count zero.
+ */
+export function mockFindJobs(
+	jobs: JobMinimal[],
+	foundCount?: number,
+	counts?: Partial<JobCounts>,
+): Mock {
 	jobServerFnMocks.findJobsFn.mockResolvedValue({
-		counts: NO_JOB_COUNTS,
+		counts: { ...NO_JOB_COUNTS, ...counts },
 		foundCount: foundCount ?? jobs.length,
 		items: jobs,
 		page: 1,

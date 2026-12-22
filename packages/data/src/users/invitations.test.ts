@@ -1,11 +1,12 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-	AccountSetupHandleInUseError,
+	AccountSetupUsernameInUseError,
 	completeAccountSetup,
 	inspectAccountSetup,
 } from "../auth/lifecycle";
 import { seedUser } from "../auth/test/fixtures";
+import { keyring } from "../crypto/test/fixtures";
 import type { Db } from "../db/pg";
 import { authAccounts } from "../db/schema/auth";
 import { emailOutbox } from "../db/schema/emailOutbox";
@@ -44,12 +45,14 @@ beforeEach(async () => {
 });
 
 async function createInvitation() {
-	const issuerUserId = await seedUser(db, { handle: "admin" });
+	const issuerUserId = await seedUser(db, { username: "admin" });
 	const created = await createPendingInvitation(db, {
+		lastSeenChangelogAt: new Date(),
 		email: " ADA@Example.com ",
 		issuerUserId,
 		deliveryIntent: "copy_only",
 		deliveryAvailable: false,
+		keyring,
 		getSetupUrl: (token) => `https://virtool.test/account-setup#token=${token}`,
 	});
 	if (!created.setupToken) {
@@ -62,7 +65,7 @@ describe("account invitations", () => {
 	it("creates the pending user, passwordless identity, and token atomically", async () => {
 		const created = await createInvitation();
 		expect(created.user.lifecycleState).toBe("pending");
-		expect(created.user.handle).toBe("");
+		expect(created.user.username).toBeNull();
 		expect(created.setupToken).toMatch(/^[0-9a-f]{64}$/);
 		expect(created.invitation.delivery).toBe("copy_only");
 		expect(created.invitation.email).toBe("ada@example.com");
@@ -76,16 +79,18 @@ describe("account invitations", () => {
 	});
 
 	it("sets the role, groups, and default settings of the pending user", async () => {
-		const issuerUserId = await seedUser(db, { handle: "admin" });
+		const issuerUserId = await seedUser(db, { username: "admin" });
 		const group = await seedGroup(db, { name: "researchers" });
 
 		const created = await createPendingInvitation(db, {
+			lastSeenChangelogAt: new Date(),
 			email: "ada@example.com",
 			administratorRole: "users",
 			groups: [group],
 			issuerUserId,
 			deliveryIntent: "copy_only",
 			deliveryAvailable: false,
+			keyring,
 			getSetupUrl: (token) =>
 				`https://virtool.test/account-setup#token=${token}`,
 		});
@@ -93,7 +98,6 @@ describe("account invitations", () => {
 		expect(created.user).toMatchObject({
 			administratorRole: "users",
 			active: true,
-			forceReset: false,
 		});
 		expect(created.user.groups.map((entry) => entry.name)).toEqual([
 			"researchers",
@@ -113,17 +117,20 @@ describe("account invitations", () => {
 			quick_analyze_workflow: "pathoscope",
 			reference_export_fasta_header: "full",
 			reference_export_table_format: "csv",
+			time_format: "relative",
 		});
 	});
 
 	it("does not expose the bearer token for an emailed invitation", async () => {
 		await db.update(settings).set({ emailEnabled: true });
-		const issuerUserId = await seedUser(db, { handle: "admin" });
+		const issuerUserId = await seedUser(db, { username: "admin" });
 		const created = await createPendingInvitation(db, {
+			lastSeenChangelogAt: new Date(),
 			email: "ada@example.com",
 			issuerUserId,
 			deliveryIntent: "email",
 			deliveryAvailable: true,
+			keyring,
 			getSetupUrl: (token) =>
 				`https://virtool.test/account-setup#token=${token}`,
 		});
@@ -134,12 +141,14 @@ describe("account invitations", () => {
 
 	it("deletes a pending user's queued invitation email", async () => {
 		await db.update(settings).set({ emailEnabled: true });
-		const issuerUserId = await seedUser(db, { handle: "admin" });
+		const issuerUserId = await seedUser(db, { username: "admin" });
 		const created = await createPendingInvitation(db, {
+			lastSeenChangelogAt: new Date(),
 			email: "ada@example.com",
 			issuerUserId,
 			deliveryIntent: "email",
 			deliveryAvailable: true,
+			keyring,
 			getSetupUrl: (token) =>
 				`https://virtool.test/account-setup#token=${token}`,
 		});
@@ -149,15 +158,17 @@ describe("account invitations", () => {
 
 	it("discards a superseded invitation email instead of sending it", async () => {
 		await db.update(settings).set({ emailEnabled: true });
-		const issuerUserId = await seedUser(db, { handle: "admin" });
+		const issuerUserId = await seedUser(db, { username: "admin" });
 		const options = {
 			issuerUserId,
 			deliveryIntent: "email" as const,
 			deliveryAvailable: true,
+			keyring,
 			getSetupUrl: (token: string) =>
 				`https://virtool.test/account-setup#token=${token}`,
 		};
 		const created = await createPendingInvitation(db, {
+			lastSeenChangelogAt: new Date(),
 			...options,
 			email: "ada@example.com",
 		});
@@ -174,49 +185,54 @@ describe("account invitations", () => {
 		expect(await db.select().from(emailOutbox)).toHaveLength(1);
 	});
 
-	it("allows multiple invitations before recipients choose handles", async () => {
+	it("allows multiple invitations before recipients choose usernames", async () => {
 		const first = await createInvitation();
 		const second = await createPendingInvitation(db, {
+			lastSeenChangelogAt: new Date(),
 			email: "other@example.com",
 			issuerUserId: first.invitation.issuerUserId,
 			deliveryIntent: "copy_only",
 			deliveryAvailable: false,
+			keyring,
 			getSetupUrl: (token) =>
 				`https://virtool.test/account-setup#token=${token}`,
 		});
-		expect(second.user.handle).toBe("");
+		expect(second.user.username).toBeNull();
 	});
 
-	it("keeps the invitation usable after a chosen handle conflicts", async () => {
+	it("keeps the invitation usable after a chosen username conflicts", async () => {
 		const created = await createInvitation();
-		await seedUser(db, { handle: "Ada" });
+		await seedUser(db, { username: "ada" });
 		await expect(
 			completeAccountSetup(db, {
+				keyring,
 				token: created.setupToken,
-				handle: "ada",
+				username: "Ada",
 				password: "a-real-password",
 			}),
-		).rejects.toBeInstanceOf(AccountSetupHandleInUseError);
+		).rejects.toBeInstanceOf(AccountSetupUsernameInUseError);
 		expect(await inspectAccountSetup(db, created.setupToken)).toMatchObject({
 			status: "valid",
 		});
 	});
 
 	it("rolls back the pending identity when group assignment fails", async () => {
-		const issuerUserId = await seedUser(db, { handle: "admin" });
+		const issuerUserId = await seedUser(db, { username: "admin" });
 		await expect(
 			createPendingInvitation(db, {
+				lastSeenChangelogAt: new Date(),
 				email: "ada@example.com",
 				issuerUserId,
 				groups: [999_999],
 				deliveryIntent: "copy_only",
 				deliveryAvailable: false,
+				keyring,
 				getSetupUrl: (token) =>
 					`https://virtool.test/account-setup#token=${token}`,
 			}),
 		).rejects.toBeInstanceOf(GroupMembershipError);
 		expect(
-			await db.select().from(users).where(eq(users.handle, "Ada")),
+			await db.select().from(users).where(eq(users.email, "ada@example.com")),
 		).toHaveLength(0);
 		expect(await db.select().from(setupTokens)).toHaveLength(0);
 	});
@@ -227,6 +243,7 @@ describe("account invitations", () => {
 			issuerUserId: created.invitation.issuerUserId,
 			deliveryIntent: "copy_only",
 			deliveryAvailable: false,
+			keyring,
 			getSetupUrl: (token) =>
 				`https://virtool.test/account-setup#token=${token}`,
 		});
@@ -267,8 +284,9 @@ describe("account invitations", () => {
 	it("refuses to delete a user who accepted their invitation", async () => {
 		const created = await createInvitation();
 		await completeAccountSetup(db, {
+			keyring,
 			token: created.setupToken,
-			handle: "Ada",
+			username: "Ada",
 			password: "a-real-password",
 			deliveryAvailable: false,
 		});
@@ -280,13 +298,14 @@ describe("account invitations", () => {
 	it("accepts once and leaves copied-link email unverified", async () => {
 		const created = await createInvitation();
 		const accepted = await completeAccountSetup(db, {
+			keyring,
 			token: created.setupToken,
-			handle: "Ada",
+			username: "Ada",
 			password: "a-real-password",
 			deliveryAvailable: false,
 		});
 		expect(accepted.user.lifecycleState).toBe("normal");
-		expect(accepted.user.handle).toBe("Ada");
+		expect(accepted.user.username).toBe("ada");
 		const [row] = await db
 			.select()
 			.from(users)
@@ -295,8 +314,10 @@ describe("account invitations", () => {
 		expect(row?.emailVerified).toBe(false);
 		await expect(
 			completeAccountSetup(db, {
+				keyring,
 				token: created.setupToken,
 				password: "another-password",
+				username: "ada",
 			}),
 		).rejects.toThrow();
 	});
@@ -306,9 +327,10 @@ describe("account invitations", () => {
 		await db.update(settings).set({ emailEnabled: true });
 		const accepted = await completeAccountSetup(db, {
 			token: created.setupToken,
-			handle: "Ada",
+			username: "Ada",
 			password: "a-real-password",
 			deliveryAvailable: true,
+			keyring,
 			getVerificationUrl: (token) =>
 				`https://virtool.test/verify-email?token=${token}`,
 		});
@@ -333,13 +355,16 @@ describe("account invitations", () => {
 		try {
 			const results = await Promise.allSettled([
 				completeAccountSetup(db, {
+					keyring,
 					token: created.setupToken,
 					password: "a-real-password",
+					username: "ada",
 				}),
 				regenerateInvitation(other.db, created.user.id, {
 					issuerUserId: created.invitation.issuerUserId,
 					deliveryIntent: "copy_only",
 					deliveryAvailable: false,
+					keyring,
 					getSetupUrl: (token) =>
 						`https://virtool.test/account-setup#token=${token}`,
 				}),

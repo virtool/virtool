@@ -1,14 +1,16 @@
 ---
 import Aside from "@components/Aside.astro";
 import DummyButton from "@components/DummyButton.astro";
-import DummyLink from "@components/DummyLink.astro";
-import DummySaveButton from "@components/DummySaveButton.astro";
 import Icon from "@components/Icon.astro";
 import Key from "@components/Key.astro";
 import MdxImage from "@components/MdxImage.astro";
 import Note from "@components/Note.astro";
+import PermissionTable from "@components/PermissionTable.astro";
+import SchemaTable from "@components/SchemaTable.astro";
+import Endpoint from "@components/Endpoint.astro";
+import TableOfContents from "@components/TableOfContents.astro";
 import Menu from "@components/menu/Menu.astro";
-import Layout from "@layouts/Layout.astro";
+import SidebarLayout from "@layouts/SidebarLayout.astro";
 import { getMenuSectionsFromCollection } from "@utils/menu";
 import { getCollection, render } from "astro:content";
 
@@ -27,31 +29,27 @@ const sections = getMenuSectionsFromCollection(
 );
 
 const { entry } = Astro.props;
-const { Content, components } = await render(entry);
+const { Content, components, headings } = await render(entry);
 ---
 
-<Layout title={entry.data.title}>
-  <div class="flex gap-16">
-    <div class="col-span-2 self-start sticky top-24">
-        <Menu sections={sections} baseUrl="/docs" />
-    </div>
-    <div class="col-span-10 prose max-w-4xl">
-      <h1>{entry.data.title}</h1>
-      <div class="prose max-w-4xl">
-        <Content
-          components={{
-            ...components,
-            Aside: Aside,
-            DummyButton: DummyButton,
-            DummyLink: DummyLink,
-            DummySaveButton: DummySaveButton,
-            Icon: Icon,
-            Key: Key,
-            Note: Note,
-            img: MdxImage,
-          }}
-        />
-      </div>
-    </div>
+<SidebarLayout title={entry.data.title} search="docs">
+  <Menu slot="sidebar" sections={sections} baseUrl="/docs" />
+  <TableOfContents slot="toc" headings={headings} />
+  <div data-pagefind-body>
+    <h1>{entry.data.title}</h1>
+    <Content
+      components={{
+        ...components,
+        Aside: Aside,
+        DummyButton: DummyButton,
+        Icon: Icon,
+        Key: Key,
+        Note: Note,
+        PermissionTable: PermissionTable,
+        SchemaTable: SchemaTable,
+        Endpoint: Endpoint,
+        img: MdxImage,
+      }}
+    />
   </div>
-</Layout>
+</SidebarLayout>

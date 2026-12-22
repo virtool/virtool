@@ -102,7 +102,7 @@ export default function CacheUsageChart({
 									x={MARGIN.left - 7}
 									y={4}
 								>
-									{byteSize(tick)}
+									{byteSize(tick, true)}
 								</text>
 							</g>
 						))}

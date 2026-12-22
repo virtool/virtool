@@ -27,12 +27,14 @@ export default function RecoveryLink({ userId }: RecoveryLinkProps) {
 		setMessage("");
 		try {
 			const result = await issueAdministratorRecoveryFn({ data: { userId } });
-			setUrl(result.url);
-			setMessage(
-				result.delivery === "queued"
-					? "Password reset email queued. You can also copy the link below. It won’t be shown again."
-					: "Email is unavailable. Copy the link below and send it to the user. It won’t be shown again.",
-			);
+			if (result.delivery === "queued") {
+				setMessage("Password reset email sent to the user.");
+			} else {
+				setUrl(result.url);
+				setMessage(
+					"The link could not be emailed. Copy it below and send it to the user. It expires after one hour and won’t be shown again.",
+				);
+			}
 		} catch {
 			setMessage("Could not create a password reset link. Try again.");
 		} finally {
@@ -65,9 +67,10 @@ export default function RecoveryLink({ userId }: RecoveryLinkProps) {
 			<SectionHeader level={3}>
 				<h3>Password reset link</h3>
 				<p>
-					Create a one-time link that lets this user reset their password. It
-					expires after one hour. Creating another link disables the previous
-					one.
+					Create a one-time link that lets this user reset their password. If
+					the user has a verified email address and email is available, the link
+					goes only to that address. If not, you copy the link and send it to
+					the user. Creating another link disables the previous one.
 				</p>
 			</SectionHeader>
 			<BoxGroup>

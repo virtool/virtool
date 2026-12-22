@@ -1,4 +1,5 @@
 import type { SetupPurpose } from "@virtool/contracts";
+import { changeRequiredPasswordFn } from "../users/functions";
 import {
 	cancelEmailRemediationFn,
 	changeEmailRemediationFn,
@@ -28,6 +29,9 @@ export type SetupEndpoint = {
  * purpose, and one declaring `setupOnly()` must appear here.
  * `authorization.test.ts` pins both directions, so the two cannot drift.
  *
+ * Bearer-token email verification is open and absent from here. It decides only
+ * mailbox ownership and grants no application authority.
+ *
  * @public
  */
 export const setupEndpoints: ReadonlyArray<SetupEndpoint> = [
@@ -55,4 +59,14 @@ export const setupEndpoints: ReadonlyArray<SetupEndpoint> = [
 		fn: submitEmailRemediationFn,
 		purpose: "email_remediation",
 	},
+];
+
+/**
+ * Every server function reachable by a signed-in user who must replace their
+ * password. Each must declare `passwordChangeOnly()`.
+ *
+ * @public
+ */
+export const passwordChangeEndpoints: ReadonlyArray<{ url: string }> = [
+	changeRequiredPasswordFn,
 ];

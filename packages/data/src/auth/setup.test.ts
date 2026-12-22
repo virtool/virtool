@@ -154,6 +154,18 @@ describe("consumeSetupToken", () => {
 		expect(row?.consumedAt).toBeNull();
 	});
 
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses a token held by a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			const { token } = await seedSetupToken(db, userId, "password_recovery");
+
+			await expect(
+				consumeSetupToken(db, token, "password_recovery"),
+			).rejects.toBeInstanceOf(SetupCredentialError);
+		},
+	);
+
 	it("refuses a token whose user has been deactivated", async () => {
 		const userId = await seedUser(db, { lifecycleState: "pending" });
 		const { token } = await seedSetupToken(db, userId, "account_completion");
@@ -274,6 +286,18 @@ describe("verifySetupSession", () => {
 		expect(await verifySetupSession(db, sessionId, token)).toBeNull();
 	});
 
+	it.each(["service", "system", "unknown"] as const)(
+		"returns null for a session held by a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			const seeded = await seedSetupSession(db, userId, "password_recovery");
+
+			expect(
+				await verifySetupSession(db, seeded.sessionId, seeded.token),
+			).toBeNull();
+		},
+	);
+
 	it("returns null for an unknown session", async () => {
 		expect(
 			await verifySetupSession(db, "setup_unknown", "0".repeat(64)),
@@ -314,8 +338,8 @@ describe("verifySetupSession", () => {
 
 describe("invalidateSetupSession", () => {
 	it("deletes the named session and leaves the rest", async () => {
-		const first = await seedUser(db, { handle: "alice" });
-		const second = await seedUser(db, { handle: "bob" });
+		const first = await seedUser(db, { username: "alice" });
+		const second = await seedUser(db, { username: "bob" });
 		const seeded = await seedSetupSession(db, first, "password_recovery");
 		await seedSetupSession(db, second, "password_recovery");
 
@@ -327,8 +351,8 @@ describe("invalidateSetupSession", () => {
 
 describe("invalidateUserSetupSessions", () => {
 	it("deletes every session the user holds", async () => {
-		const first = await seedUser(db, { handle: "alice" });
-		const second = await seedUser(db, { handle: "bob" });
+		const first = await seedUser(db, { username: "alice" });
+		const second = await seedUser(db, { username: "bob" });
 		await seedSetupSession(db, first, "password_recovery");
 		await seedSetupSession(db, second, "password_recovery");
 

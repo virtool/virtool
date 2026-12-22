@@ -45,7 +45,7 @@ function ReferenceDetailLayout() {
 						createdAt={data.createdAt}
 						detail={data}
 						name={data.name}
-						userHandle={data.user?.handle ?? ""}
+						user={data.user}
 					/>
 					<ReferenceDetailTabs id={refId} otuCount={data.otuCount} />
 				</>

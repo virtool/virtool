@@ -4,6 +4,9 @@ import { seedUser } from "../auth/test/fixtures";
 import type { Db, PgClient } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
 import { groups, userGroups } from "../db/schema/groups";
+import { legacyHistory } from "../db/schema/history";
+import { indexes } from "../db/schema/indexes";
+import { legacyOtus } from "../db/schema/otus";
 import {
 	legacyReferenceGroups,
 	legacyReferences,
@@ -11,14 +14,18 @@ import {
 } from "../db/schema/references";
 import { settings } from "../db/schema/settings";
 import { tasks } from "../db/schema/tasks";
+import { uploads } from "../db/schema/uploads";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
+import { seedChange, seedIndex, seedOtu } from "../indexes/test/fixtures";
 import { collectFrames } from "../test/frames";
 import {
 	addReferenceGroup,
 	addReferenceUser,
 	checkReferenceVisibility,
 	createReference,
+	getReference,
+	ReferenceImportUploadNotFoundError,
 	ReferenceMemberConflictError,
 	removeReferenceGroup,
 	removeReferenceUser,
@@ -45,10 +52,14 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+	await db.delete(legacyHistory);
+	await db.delete(indexes);
+	await db.delete(legacyOtus);
 	await db.delete(legacyReferenceUsers);
 	await db.delete(legacyReferenceGroups);
 	await db.delete(legacyReferences);
 	await db.delete(tasks);
+	await db.delete(uploads);
 	await db.delete(userGroups);
 	await db.delete(groups);
 	await db.delete(users);
@@ -66,6 +77,25 @@ async function seedReference(): Promise<number> {
 	});
 
 	return reference.id;
+}
+
+async function seedUpload(
+	overrides: Partial<typeof uploads.$inferInsert> = {},
+): Promise<number> {
+	return takeFirstOrThrow(
+		await db
+			.insert(uploads)
+			.values({
+				createdAt: new Date(),
+				name: "reference.json.gz",
+				nameOnDisk: `disk-${Math.random()}`,
+				ready: true,
+				type: "reference",
+				userId,
+				...overrides,
+			})
+			.returning({ id: uploads.id }),
+	).id;
 }
 
 async function seedGroup(): Promise<number> {
@@ -116,6 +146,75 @@ describe("createReference", () => {
 	});
 });
 
+describe("getReference", () => {
+	it("gives the kind of the owner, the latest builder, and each contributor", async () => {
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "service-owner",
+		});
+		const systemId = await seedUser(db, {
+			kind: "system",
+			username: "system-builder",
+		});
+		const reference = await createReference(db, {
+			name: "Reference",
+			description: "",
+			organism: "virus",
+			userId: serviceId,
+		});
+		const indexId = await seedIndex(db, {
+			referenceId: reference.id,
+			userId: systemId,
+			version: 0,
+		});
+		await seedChange(db, {
+			referenceId: reference.id,
+			userId: systemId,
+			otuId: await seedOtu(db, reference.id),
+			indexId,
+		});
+
+		const result = await getReference(db, reference.id);
+
+		const system = {
+			id: systemId,
+			username: "system-builder",
+			kind: "system",
+		};
+
+		expect(result.user).toEqual({
+			id: serviceId,
+			username: "service-owner",
+			kind: "service",
+		});
+		expect(result.latestBuild?.user).toEqual(system);
+		expect(result.contributors).toEqual([{ ...system, count: 1 }]);
+	});
+});
+
+describe("createReference uploads", () => {
+	it.each([
+		["unfinished", { ready: false }],
+		["deleted", { deletedAt: new Date() }],
+		["wrong-type", { type: "reads" }],
+	] as const)("rejects an upload that is %s", async (_state, overrides) => {
+		const uploadId = await seedUpload(overrides);
+
+		await expect(
+			createReference(db, {
+				name: "Imported",
+				description: "",
+				organism: "",
+				importFrom: uploadId,
+				userId,
+			}),
+		).rejects.toThrow(ReferenceImportUploadNotFoundError);
+
+		expect(await db.select().from(legacyReferences)).toHaveLength(0);
+		expect(await db.select().from(tasks)).toHaveLength(0);
+	});
+});
+
 describe("updateReference", () => {
 	it("publishes an update frame", async () => {
 		const referenceId = await seedReference();
@@ -159,7 +258,7 @@ describe("setReferenceArchived", () => {
 describe("membership", () => {
 	it("publishes an update frame for each user change", async () => {
 		const referenceId = await seedReference();
-		const memberId = await seedUser(db, { handle: "bob" });
+		const memberId = await seedUser(db, { username: "bob" });
 
 		const frames = await collectFrames(client, async () => {
 			await addReferenceUser(db, referenceId, memberId, { modify: true });
@@ -191,14 +290,75 @@ describe("membership", () => {
 		]);
 	});
 
+	it.each(["system", "unknown"] as const)(
+		"refuses to add a %s principal",
+		async (kind) => {
+			const referenceId = await seedReference();
+			const principalId = await seedUser(db, { kind, username: kind });
+
+			await expect(
+				addReferenceUser(db, referenceId, principalId, {}),
+			).rejects.toBeInstanceOf(ReferenceMemberConflictError);
+		},
+	);
+
+	it("adds a service principal", async () => {
+		const referenceId = await seedReference();
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+
+		await expect(
+			addReferenceUser(db, referenceId, serviceId, {}),
+		).resolves.toMatchObject({ id: serviceId });
+	});
+
 	it("rejects a user who is already a member", async () => {
 		const referenceId = await seedReference();
-		const memberId = await seedUser(db, { handle: "bob" });
+		const memberId = await seedUser(db, { username: "bob" });
 		await addReferenceUser(db, referenceId, memberId, {});
 
 		await expect(
 			addReferenceUser(db, referenceId, memberId, {}),
 		).rejects.toBeInstanceOf(ReferenceMemberConflictError);
+	});
+
+	it("rejects a user who has not set up their account", async () => {
+		const referenceId = await seedReference();
+		const memberId = await seedUser(db, { lifecycleState: "pending" });
+
+		await expect(
+			addReferenceUser(db, referenceId, memberId, {}),
+		).rejects.toBeInstanceOf(ReferenceMemberConflictError);
+	});
+
+	it("reads a pending member without a username", async () => {
+		const referenceId = await seedReference();
+		const memberId = await seedUser(db, { lifecycleState: "pending" });
+		await db.insert(legacyReferenceUsers).values({
+			reference_id: referenceId,
+			user_id: memberId,
+			build: false,
+			modify: false,
+			modify_otu: false,
+		});
+
+		const reference = await getReference(db, referenceId);
+		const updated = await updateReferenceUser(db, referenceId, memberId, {
+			build: true,
+		});
+
+		expect(reference.users.find((user) => user.id === memberId)).toMatchObject({
+			lifecycleState: "pending",
+			username: null,
+		});
+		expect(updated).toMatchObject({
+			id: memberId,
+			lifecycleState: "pending",
+			username: null,
+			build: true,
+		});
 	});
 
 	it("rejects a group that is already a member", async () => {
@@ -213,7 +373,7 @@ describe("membership", () => {
 
 	it("adds a user once when two requests race", async () => {
 		const referenceId = await seedReference();
-		const memberId = await seedUser(db, { handle: "bob" });
+		const memberId = await seedUser(db, { username: "bob" });
 
 		const results = await Promise.allSettled([
 			addReferenceUser(db, referenceId, memberId, {}),

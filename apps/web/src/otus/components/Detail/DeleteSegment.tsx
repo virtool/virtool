@@ -24,7 +24,7 @@ export default function DeleteSegment({
 	segmentName,
 	setOpen = () => {},
 }: DeleteSegmentProps) {
-	const mutation = useUpdateOtu(otuId);
+	const mutation = useUpdateOtu(otuId, { errorToast: false });
 
 	function handleConfirm() {
 		if (!segmentName) {

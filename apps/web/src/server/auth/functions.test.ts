@@ -1,11 +1,11 @@
 import { CLIENT_ERROR_NAME } from "@virtool/contracts";
-import { verifyPassword } from "@virtool/data/auth/password";
+import { hashPassword, verifyPassword } from "@virtool/data/auth/password";
 import {
 	seedSession,
 	seedSetupSession,
 	seedUser,
 } from "@virtool/data/auth/test/fixtures";
-import { createKeyring } from "@virtool/data/crypto/keyring";
+import { keyring } from "@virtool/data/crypto/test/fixtures";
 import type { Db } from "@virtool/data/db/pg";
 import {
 	authAccounts,
@@ -21,11 +21,12 @@ import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
+import { openEmailTemplate } from "@virtool/data/email/link";
 import { seedSettings } from "@virtool/data/settings/test/fixtures";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { callServerFn, type SplitServerFnModule } from "../test/serverFn";
-import { verifyBrowserPrincipal } from "./verify";
+import { silenceLogs } from "../test/silenceLogs";
 
 const cookies = new Map<string, string>();
 let clientIp: string | undefined;
@@ -52,10 +53,6 @@ vi.mock("@tanstack/react-start/server", () => ({
 	},
 }));
 let db: Db;
-const keyring = createKeyring(
-	Buffer.alloc(32, 1).toString("base64"),
-	undefined,
-);
 let auth: ReturnType<typeof import("./betterAuth").createAuth>;
 vi.mock("../composition", () => ({
 	get db() {
@@ -105,6 +102,16 @@ beforeEach(async () => {
 	await db.delete(users);
 });
 
+async function readQueuedVerificationFragment() {
+	const [queued] = await db.select().from(emailOutbox);
+	const opened =
+		queued && openEmailTemplate(keyring, queued.template, queued.link);
+	if (opened?.type !== "email_verification") {
+		throw new Error("expected an email verification message");
+	}
+	return new URLSearchParams(new URL(opened.verifyUrl).hash.slice(1));
+}
+
 it("signs in with a persistent seven-day rolling session", async () => {
 	const userId = await seedUser(db, {
 		password: Buffer.from(hash),
@@ -114,7 +121,6 @@ it("signs in with a persistent seven-day rolling session", async () => {
 		.update(users)
 		.set({
 			username: "alice",
-			displayUsername: "Alice",
 			authMigratedAt: new Date(),
 		})
 		.where(eq(users.id, userId));
@@ -127,8 +133,8 @@ it("signs in with a persistent seven-day rolling session", async () => {
 		updatedAt: new Date(),
 	});
 	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-	).toEqual({ reset: false });
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ login: true });
 	const [session] = await db.select().from(authSessions);
 	expect(
 		(session?.expiresAt.getTime() ?? 0) - (session?.createdAt.getTime() ?? 0),
@@ -146,6 +152,7 @@ it("signs in with a persistent seven-day rolling session", async () => {
 });
 
 it("replaces a bcrypt hash with Argon2id after a successful sign-in", async () => {
+	silenceLogs();
 	const userId = await seedUser(db, {
 		password: Buffer.from(hash),
 		email: "alice@virtool.test",
@@ -154,7 +161,6 @@ it("replaces a bcrypt hash with Argon2id after a successful sign-in", async () =
 		.update(users)
 		.set({
 			username: "alice",
-			displayUsername: "Alice",
 			authMigratedAt: new Date(),
 		})
 		.where(eq(users.id, userId));
@@ -168,12 +174,12 @@ it("replaces a bcrypt hash with Argon2id after a successful sign-in", async () =
 	});
 
 	await expect(
-		callServerFn(handlers, "loginFn", { handle: "alice", password: "wrong" }),
+		callServerFn(handlers, "loginFn", { username: "alice", password: "wrong" }),
 	).rejects.toThrow();
 	const [unchanged] = await db.select().from(authAccounts);
 	expect(unchanged?.password).toBe(hash);
 
-	await callServerFn(handlers, "loginFn", { handle: "alice", password });
+	await callServerFn(handlers, "loginFn", { username: "alice", password });
 	const [[user], [account]] = await Promise.all([
 		db.select().from(users).where(eq(users.id, userId)),
 		db.select().from(authAccounts),
@@ -183,16 +189,16 @@ it("replaces a bcrypt hash with Argon2id after a successful sign-in", async () =
 
 	cookies.clear();
 	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-	).toEqual({ reset: false });
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ login: true });
 });
 
 it("replaces an unmigrated user's bcrypt hash at the remediation sign-in", async () => {
 	const userId = await seedUser(db, { password: Buffer.from(hash) });
 
 	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-	).toEqual({ remediation: true, reset: false });
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ remediation: true });
 
 	const [user] = await db.select().from(users).where(eq(users.id, userId));
 	expect(user?.password?.toString("utf8").startsWith("$argon2id$")).toBe(true);
@@ -249,16 +255,16 @@ it("rejects an expired session without reviving it", async () => {
 it("completes offline remediation with an unverified email and one session", async () => {
 	const userId = await seedUser(db, {
 		email: "",
-		handle: "Alice",
+		username: "alice",
 		password: Buffer.from(hash),
 	});
 
 	expect(
 		await callServerFn(handlers, "loginFn", {
-			handle: "alice",
+			username: "Alice",
 			password,
 		}),
-	).toEqual({ remediation: true, reset: false });
+	).toEqual({ remediation: true });
 	expect(await db.select().from(setupSessions)).toHaveLength(1);
 
 	expect(
@@ -284,64 +290,39 @@ it("completes offline remediation with an unverified email and one session", asy
 	).toBe(userId);
 });
 
-it("forces a reset on the session that email remediation establishes", async () => {
+it("drops an unsafe redirect from the remediation verification link", async () => {
 	const userId = await seedUser(db, {
 		email: "",
-		forceReset: true,
-		handle: "Alice",
+		username: "alice",
 		password: Buffer.from(hash),
 	});
-
-	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-	).toEqual({ remediation: true, reset: false });
-	expect(
-		await callServerFn(handlers, "submitEmailRemediationFn", {
-			email: "alice@example.com",
-		}),
-	).toEqual({ complete: true });
-
-	const [established] = await db.select().from(authSessions);
-	if (!established) {
-		throw new Error("remediation did not create a session");
+	const encrypted = keyring.encrypt("resend_api_key", "re_secret");
+	if (!encrypted.ok) {
+		throw new Error("expected a ready keyring");
 	}
-	const principal = await verifyBrowserPrincipal(db, getRequest());
-	expect(principal).toMatchObject({
-		kind: "password_reset",
-		userId,
-		sessionId: established.id,
+	await seedSettings(db, {
+		emailApiKey: encrypted.value,
+		emailEnabled: true,
+		emailSenderAddress: "noreply@virtool.test",
+	});
+	const setup = await seedSetupSession(db, userId, "email_remediation");
+	cookies.set("setup_session_id", setup.sessionId);
+	cookies.set("setup_session_token", setup.token);
+
+	await callServerFn(handlers, "submitEmailRemediationFn", {
+		email: "alice@example.com",
+		redirect: "/\\example.com",
 	});
 
-	const newPassword = "new-correct-horse-battery-staple";
-	expect(
-		await callServerFn(
-			handlers,
-			"resetPasswordFn",
-			{ password: newPassword },
-			{ principal },
-		),
-	).toEqual({ login: false, reset: false });
-
-	expect(await verifyBrowserPrincipal(db, getRequest())).toMatchObject({
-		kind: "browser",
-		userId,
-	});
-	const [user] = await db.select().from(users);
-	const [account] = await db.select().from(authAccounts);
-	if (!user?.password || !account?.password) {
-		throw new Error("expected both password copies");
-	}
-	expect(user.forceReset).toBe(false);
-	expect(await verifyPassword(newPassword, user.password)).toBe(true);
-	expect(
-		await verifyPassword(newPassword, Buffer.from(account.password, "utf8")),
-	).toBe(true);
+	const fragment = await readQueuedVerificationFragment();
+	expect(fragment.has("token")).toBe(true);
+	expect(fragment.has("redirect")).toBe(false);
 });
 
 it("requires the emailed token before marking a remediated email verified", async () => {
 	const userId = await seedUser(db, {
 		email: "",
-		handle: "Alice",
+		username: "alice",
 		password: Buffer.from(hash),
 	});
 	const encrypted = keyring.encrypt("resend_api_key", "re_secret");
@@ -370,13 +351,7 @@ it("requires the emailed token before marking a remediated email verified", asyn
 		},
 	});
 
-	const [queued] = await db.select().from(emailOutbox);
-	if (queued?.template.type !== "email_verification") {
-		throw new Error("expected an email verification message");
-	}
-	const fragment = new URLSearchParams(
-		new URL(queued.template.verifyUrl).hash.slice(1),
-	);
+	const fragment = await readQueuedVerificationFragment();
 	const token = fragment.get("token");
 	expect(fragment.get("redirect")).toBe("/samples");
 	if (!token) {
@@ -405,7 +380,7 @@ it("requires the emailed token before marking a remediated email verified", asyn
 it("verifies cross-browser without authentication and lets the original browser continue", async () => {
 	const userId = await seedUser(db, {
 		email: "",
-		handle: "Alice",
+		username: "alice",
 		password: Buffer.from(hash),
 	});
 	const encrypted = keyring.encrypt("resend_api_key", "re_secret");
@@ -423,13 +398,7 @@ it("verifies cross-browser without authentication and lets the original browser 
 	await callServerFn(handlers, "submitEmailRemediationFn", {
 		email: "alice@example.com",
 	});
-	const [queued] = await db.select().from(emailOutbox);
-	if (queued?.template.type !== "email_verification") {
-		throw new Error("expected an email verification message");
-	}
-	const token = new URLSearchParams(
-		new URL(queued.template.verifyUrl).hash.slice(1),
-	).get("token");
+	const token = (await readQueuedVerificationFragment()).get("token");
 	if (!token) {
 		throw new Error("expected verification token");
 	}
@@ -476,13 +445,11 @@ it("does not report an anonymous unknown token as authenticated", async () => {
 	});
 });
 
-async function enroll(forceReset: boolean) {
+async function enroll() {
 	const [user] = await db
 		.insert(users)
 		.values({
-			handle: "Alice",
 			username: "alice",
-			displayUsername: "Alice",
 			name: "Alice",
 			email: "alice@virtool.test",
 			password: Buffer.from(hash),
@@ -491,7 +458,6 @@ async function enroll(forceReset: boolean) {
 			active: true,
 			lifecycleState: "normal",
 			authMigratedAt: new Date(),
-			forceReset,
 		})
 		.returning({ id: users.id });
 	if (!user) {
@@ -521,74 +487,34 @@ async function enroll(forceReset: boolean) {
 	return { ...enrollment, userId: user.id };
 }
 
-it.each([false, true])(
-	"completes the pending TOTP challenge with forceReset=%s",
-	async (forceReset) => {
-		const { totpURI, userId } = await enroll(forceReset);
-		expect(
-			await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-		).toEqual({ twoFactorRedirect: true });
-		expect(await db.select().from(authSessions)).toEqual([]);
-		expect(
-			await auth.api.getSession({ headers: getRequest().headers }),
-		).toBeNull();
-		expect(
-			await callServerFn(handlers, "verifyTwoFactorFn", {
-				code: totp(totpURI),
-				recovery: false,
-			}),
-		).toEqual({ reset: forceReset });
-		const session = await auth.api.getSession({
-			headers: getRequest().headers,
-		});
-		expect(Number(session?.user.id)).toBe(userId);
-	},
-);
-
-it("keeps a TOTP user signed in after a forced reset", async () => {
-	const { totpURI, userId } = await enroll(true);
-	await callServerFn(handlers, "loginFn", { handle: "alice", password });
-	await callServerFn(handlers, "verifyTwoFactorFn", {
-		code: totp(totpURI),
-		recovery: false,
-	});
-	const [reset] = await db.select().from(authSessions);
-	if (!reset) {
-		throw new Error("second factor did not create a session");
-	}
-
+it("completes the pending TOTP challenge", async () => {
+	const { totpURI, userId } = await enroll();
 	expect(
-		await callServerFn(
-			handlers,
-			"resetPasswordFn",
-			{ password: "new-correct-horse-battery-staple" },
-			{
-				principal: {
-					kind: "password_reset",
-					userId,
-					sessionId: reset.id,
-					createdAt: reset.createdAt,
-				},
-			},
-		),
-	).toEqual({ login: false, reset: false });
-
-	const sessions = await db.select().from(authSessions);
-	expect(sessions).toHaveLength(1);
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ twoFactorRedirect: true });
+	expect(await db.select().from(authSessions)).toEqual([]);
+	expect(
+		await auth.api.getSession({ headers: getRequest().headers }),
+	).toBeNull();
+	expect(
+		await callServerFn(handlers, "verifyTwoFactorFn", {
+			code: totp(totpURI),
+			recovery: false,
+		}),
+	).toBeNull();
 	const session = await auth.api.getSession({
 		headers: getRequest().headers,
 	});
-	expect(Number(session?.session.id)).toBe(sessions[0]?.id);
 	expect(Number(session?.user.id)).toBe(userId);
 });
 
 it("asks for TOTP at sign-in from a browser that holds a trust cookie", async () => {
-	const { userId } = await enroll(false);
+	const { userId } = await enroll();
 	const trust = await seedTrustDevice(db, userId);
 	cookies.set(trust.name, trust.value);
 
 	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
 	).toEqual({ twoFactorRedirect: true });
 	expect(await db.select().from(authSessions)).toEqual([]);
 	expect(
@@ -600,8 +526,8 @@ it("asks for TOTP at sign-in from a browser that holds a trust cookie", async ()
 });
 
 it("refuses to trust the device when the second factor is verified", async () => {
-	const { totpURI } = await enroll(false);
-	await callServerFn(handlers, "loginFn", { handle: "alice", password });
+	const { totpURI } = await enroll();
+	await callServerFn(handlers, "loginFn", { username: "alice", password });
 
 	await expect(
 		auth.api.verifyTOTP({
@@ -616,8 +542,8 @@ it("refuses to trust the device when the second factor is verified", async () =>
 });
 
 it("keeps invalid codes unauthenticated and permits recovery-code continuation", async () => {
-	const { backupCodes, userId } = await enroll(false);
-	await callServerFn(handlers, "loginFn", { handle: "alice", password });
+	const { backupCodes, userId } = await enroll();
+	await callServerFn(handlers, "loginFn", { username: "alice", password });
 	await expect(
 		callServerFn(handlers, "verifyTwoFactorFn", {
 			code: "invalid",
@@ -634,7 +560,7 @@ it("keeps invalid codes unauthenticated and permits recovery-code continuation",
 			code: backupCodes[0],
 			recovery: true,
 		}),
-	).toEqual({ reset: false });
+	).toBeNull();
 	expect(
 		Number(
 			(await auth.api.getSession({ headers: getRequest().headers }))?.user.id,
@@ -657,8 +583,8 @@ it("rejects verification without a pending challenge", async () => {
 });
 
 it("refuses an incorrect recovery code with its own message", async () => {
-	await enroll(false);
-	await callServerFn(handlers, "loginFn", { handle: "alice", password });
+	await enroll();
+	await callServerFn(handlers, "loginFn", { username: "alice", password });
 
 	await expect(
 		callServerFn(handlers, "verifyTwoFactorFn", {
@@ -673,8 +599,8 @@ it("refuses an incorrect recovery code with its own message", async () => {
 });
 
 it("expires the challenge after five incorrect codes", async () => {
-	const { totpURI } = await enroll(false);
-	await callServerFn(handlers, "loginFn", { handle: "alice", password });
+	const { totpURI } = await enroll();
+	await callServerFn(handlers, "loginFn", { username: "alice", password });
 	for (let attempt = 0; attempt < 5; attempt++) {
 		await expect(
 			callServerFn(handlers, "verifyTwoFactorFn", {
@@ -697,9 +623,9 @@ it("expires the challenge after five incorrect codes", async () => {
 	expect(await db.select().from(authSessions)).toEqual([]);
 });
 
-async function expectRateLimited(handle: string, attempt: string) {
+async function expectRateLimited(username: string, attempt: string) {
 	await expect(
-		callServerFn(handlers, "loginFn", { handle, password: attempt }),
+		callServerFn(handlers, "loginFn", { username, password: attempt }),
 	).rejects.toMatchObject({
 		name: CLIENT_ERROR_NAME,
 		message: expect.stringContaining("Too many sign-in attempts"),
@@ -707,14 +633,14 @@ async function expectRateLimited(handle: string, attempt: string) {
 	});
 }
 
-async function failLogin(handle: string) {
+async function failLogin(username: string) {
 	await expect(
-		callServerFn(handlers, "loginFn", { handle, password: "wrong-password" }),
-	).rejects.toThrow("Invalid handle or password.");
+		callServerFn(handlers, "loginFn", { username, password: "wrong-password" }),
+	).rejects.toThrow("Incorrect username or password.");
 }
 
 it("limits password sign-in attempts from one address", async () => {
-	await seedUser(db, { handle: "alice", password: Buffer.from(hash) });
+	await seedUser(db, { username: "alice", password: Buffer.from(hash) });
 
 	clientIp = "198.51.100.1";
 	for (let attempt = 0; attempt < 3; attempt++) {
@@ -726,12 +652,12 @@ it("limits password sign-in attempts from one address", async () => {
 
 	clientIp = "198.51.100.2";
 	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-	).toEqual({ remediation: true, reset: false });
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ remediation: true });
 });
 
 it("doesn't spend an account's budget on a blocked address", async () => {
-	await seedUser(db, { handle: "alice", password: Buffer.from(hash) });
+	await seedUser(db, { username: "alice", password: Buffer.from(hash) });
 
 	clientIp = "198.51.100.1";
 	for (let attempt = 0; attempt < 3; attempt++) {
@@ -743,12 +669,12 @@ it("doesn't spend an account's budget on a blocked address", async () => {
 
 	clientIp = "198.51.100.2";
 	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-	).toEqual({ remediation: true, reset: false });
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ remediation: true });
 });
 
 it("limits failed attempts for one account across addresses", async () => {
-	await seedUser(db, { handle: "alice", password: Buffer.from(hash) });
+	await seedUser(db, { username: "alice", password: Buffer.from(hash) });
 
 	for (let attempt = 0; attempt < 10; attempt++) {
 		clientIp = `198.51.100.${attempt}`;
@@ -760,7 +686,7 @@ it("limits failed attempts for one account across addresses", async () => {
 	expect(await db.select().from(setupSessions)).toEqual([]);
 });
 
-it("limits a handle with no account like an existing one", async () => {
+it("limits a username with no account like an existing one", async () => {
 	for (let attempt = 0; attempt < 10; attempt++) {
 		clientIp = `198.51.100.${attempt}`;
 		await failLogin("nobody");
@@ -771,7 +697,7 @@ it("limits a handle with no account like an existing one", async () => {
 });
 
 it("clears an account's failures after a correct password", async () => {
-	await seedUser(db, { handle: "alice", password: Buffer.from(hash) });
+	await seedUser(db, { username: "alice", password: Buffer.from(hash) });
 
 	for (let round = 0; round < 2; round++) {
 		for (let attempt = 0; attempt < 9; attempt++) {
@@ -780,8 +706,8 @@ it("clears an account's failures after a correct password", async () => {
 		}
 		clientIp = `203.0.113.${round}`;
 		expect(
-			await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-		).toEqual({ remediation: true, reset: false });
+			await callServerFn(handlers, "loginFn", { username: "alice", password }),
+		).toEqual({ remediation: true });
 		cookies.clear();
 	}
 });
@@ -789,8 +715,8 @@ it("clears an account's failures after a correct password", async () => {
 async function signInFromDevice(): Promise<string> {
 	clientIp = "192.0.2.1";
 	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-	).toEqual({ remediation: true, reset: false });
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ remediation: true });
 	const device = cookies.get("login_device");
 	expect(device).toMatch(/^\d+\.\d+\.[\w-]+$/);
 	cookies.clear();
@@ -807,19 +733,19 @@ async function lockOutAlice() {
 }
 
 it("lets a known browser sign in while the account is locked", async () => {
-	await seedUser(db, { handle: "alice", password: Buffer.from(hash) });
+	await seedUser(db, { username: "alice", password: Buffer.from(hash) });
 	const device = await signInFromDevice();
 	await lockOutAlice();
 
 	cookies.set("login_device", device);
 	clientIp = "192.0.2.2";
 	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-	).toEqual({ remediation: true, reset: false });
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ remediation: true });
 });
 
 it("limits failed attempts from a known browser on its own budget", async () => {
-	await seedUser(db, { handle: "alice", password: Buffer.from(hash) });
+	await seedUser(db, { username: "alice", password: Buffer.from(hash) });
 	const device = await signInFromDevice();
 
 	for (let attempt = 0; attempt < 5; attempt++) {
@@ -834,17 +760,17 @@ it("limits failed attempts from a known browser on its own budget", async () => 
 	cookies.clear();
 	clientIp = "203.0.113.2";
 	expect(
-		await callServerFn(handlers, "loginFn", { handle: "alice", password }),
-	).toEqual({ remediation: true, reset: false });
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ remediation: true });
 });
 
 it("ignores a known browser after a password change", async () => {
-	await seedUser(db, { handle: "alice", password: Buffer.from(hash) });
+	await seedUser(db, { username: "alice", password: Buffer.from(hash) });
 	const device = await signInFromDevice();
 	await db
 		.update(users)
 		.set({ lastPasswordChange: new Date(Date.now() + 1000) })
-		.where(eq(users.handle, "alice"));
+		.where(eq(users.username, "alice"));
 	await lockOutAlice();
 
 	cookies.set("login_device", device);
@@ -853,7 +779,7 @@ it("ignores a known browser after a password change", async () => {
 });
 
 it("ignores a tampered device", async () => {
-	await seedUser(db, { handle: "alice", password: Buffer.from(hash) });
+	await seedUser(db, { username: "alice", password: Buffer.from(hash) });
 	const device = await signInFromDevice();
 	await lockOutAlice();
 
@@ -861,4 +787,83 @@ it("ignores a tampered device", async () => {
 	cookies.set("login_device", `${userId}.${Number(expiresAt) + 1000}.${mac}`);
 	clientIp = "192.0.2.2";
 	await expectRateLimited("alice", password);
+});
+
+async function seedPasswordUser(value: string, passwordChangeRequired = false) {
+	const hashed = await hashPassword(value);
+	const now = new Date();
+	const userId = await seedUser(db, {
+		authMigratedAt: now,
+		email: "alice@virtool.test",
+		password: hashed,
+	});
+	await db
+		.update(users)
+		.set({ passwordChangeRequired })
+		.where(eq(users.id, userId));
+	await db.insert(authAccounts).values({
+		accountId: String(userId),
+		providerId: "credential",
+		userId,
+		password: hashed.toString("utf8"),
+		createdAt: now,
+		updatedAt: now,
+	});
+	return userId;
+}
+
+async function isPasswordChangeRequired(userId: number) {
+	const [user] = await db.select().from(users).where(eq(users.id, userId));
+	return user?.passwordChangeRequired;
+}
+
+it.each([
+	["short", "tiny-pass", 15],
+	["common", "password123", 8],
+])(
+	"requires a change of a %s password at sign-in",
+	async (_kind, value, minimumPasswordLength) => {
+		await seedSettings(db, { minimumPasswordLength });
+		const userId = await seedPasswordUser(value);
+
+		expect(
+			await callServerFn(handlers, "loginFn", {
+				username: "alice",
+				password: value,
+			}),
+		).toEqual({ login: true });
+
+		expect(await isPasswordChangeRequired(userId)).toBe(true);
+	},
+);
+
+it("does not mark a user whose sign-in fails", async () => {
+	const userId = await seedPasswordUser(password);
+
+	await expect(
+		callServerFn(handlers, "loginFn", { username: "alice", password: "tiny" }),
+	).rejects.toThrow();
+
+	expect(await isPasswordChangeRequired(userId)).toBe(false);
+});
+
+it("lifts the requirement when the password obeys the current policy", async () => {
+	const userId = await seedPasswordUser(password, true);
+
+	await callServerFn(handlers, "loginFn", { username: "alice", password });
+
+	expect(await isPasswordChangeRequired(userId)).toBe(false);
+});
+
+it("marks an unmigrated user and still replaces the outdated hash", async () => {
+	await seedSettings(db, { minimumPasswordLength: 64 });
+	const userId = await seedUser(db, { password: Buffer.from(hash) });
+
+	expect(
+		await callServerFn(handlers, "loginFn", { username: "alice", password }),
+	).toEqual({ remediation: true });
+
+	expect(await isPasswordChangeRequired(userId)).toBe(true);
+	const [user] = await db.select().from(users).where(eq(users.id, userId));
+	expect(user?.password?.toString("utf8").startsWith("$argon2id$")).toBe(true);
 });

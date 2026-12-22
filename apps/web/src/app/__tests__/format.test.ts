@@ -4,6 +4,7 @@ import {
 	pluralize,
 	toGcContent,
 	toScientificNotation,
+	toShortCount,
 	toThousand,
 } from "../format";
 
@@ -26,6 +27,10 @@ describe("byteSize()", () => {
 	it("should convert 0 to 0.0B", () => {
 		const result = byteSize(0);
 		expect(result).toEqual("0.0B");
+	});
+
+	it("should separate the unit of 0 when asked", () => {
+		expect(byteSize(0, true)).toEqual("0.0 B");
 	});
 
 	it("should convert NaN to 0.0B", () => {
@@ -58,6 +63,10 @@ describe("toThousand()", () => {
 });
 
 describe("toScientificNotation()", () => {
+	it("should render zero as a plain 0", () => {
+		expect(toScientificNotation(0)).toEqual("0");
+	});
+
 	it("should use scientific notation for values below 0.01", () => {
 		expect(toScientificNotation(0.001)).toEqual("1.00E-3");
 	});
@@ -101,5 +110,23 @@ describe("toGcContent()", () => {
 
 	it("should handle a whole fraction", () => {
 		expect(toGcContent(1)).toEqual("100.0%");
+	});
+});
+
+describe("toShortCount()", () => {
+	it("should leave a count below one thousand as it is", () => {
+		expect(toShortCount(999)).toEqual("999");
+	});
+
+	it("should shorten thousands to one decimal place", () => {
+		expect(toShortCount(12340)).toEqual("12.3K");
+	});
+
+	it("should drop a zero decimal", () => {
+		expect(toShortCount(2000)).toEqual("2K");
+	});
+
+	it("should shorten millions", () => {
+		expect(toShortCount(1_250_000)).toEqual("1.3M");
 	});
 });

@@ -19,6 +19,7 @@ const defaultSettings: AccountSettings = {
 	showIds: true,
 	showVersions: true,
 	skipQuickAnalyzeDialog: true,
+	timeFormat: "relative",
 };
 
 /** Creates the security state of an account with a verified address and no TOTP. */
@@ -35,13 +36,23 @@ export function createFakeAccountSecurity(
 	};
 }
 
-export function createFakeAccount(overrides?: Partial<Account>): Account {
-	const { settings, email, ...userProps } = overrides || {};
+export function createFakeAccount(
+	overrides?: Partial<Omit<Account, "lifecycleState">>,
+): Account {
+	const {
+		settings,
+		email,
+		lastPasswordChange,
+		lastSeenChangelogAt,
+		...userProps
+	} = overrides || {};
 
 	return {
-		email: email ?? faker.internet.email(),
-		settings: { ...defaultSettings, ...settings },
 		...createFakeUser(userProps),
+		email: email ?? faker.internet.email(),
+		lastPasswordChange: lastPasswordChange ?? faker.date.past(),
+		lastSeenChangelogAt: lastSeenChangelogAt ?? faker.date.past(),
+		settings: { ...defaultSettings, ...settings },
 	};
 }
 
@@ -56,7 +67,6 @@ export function createFakeApiKey(overrides?: Partial<ApiKey>): ApiKey {
 		id: faker.number.int({ min: 1, max: 100000 }),
 		name: faker.word.noun({ strategy: "any-length" }),
 		permissions: createFakePermissions({
-			cancel_job: true,
 			create_ref: true,
 		}),
 		...overrides,

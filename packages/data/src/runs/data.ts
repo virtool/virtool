@@ -22,6 +22,7 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { groupMinimalColumns } from "../groups/data";
 import { canCreateFromInstrument, insertInstrument } from "../instruments/data";
+import { selectSetUpUsername } from "../users/username";
 
 /** The identity a FASTQ header gives a run. */
 export type RunIdentity = Pick<
@@ -97,8 +98,16 @@ function selectRuns(db: Db) {
 				name: instruments.name,
 				serial: instruments.serial,
 			},
-			technician: { id: technicians.id, handle: technicians.handle },
-			user: { id: users.id, handle: users.handle },
+			technician: {
+				id: technicians.id,
+				username: selectSetUpUsername(technicians.username),
+				kind: technicians.kind,
+			},
+			user: {
+				id: users.id,
+				username: selectSetUpUsername(users.username),
+				kind: users.kind,
+			},
 		})
 		.from(runs)
 		.leftJoin(instruments, eq(instruments.id, runs.instrumentId))

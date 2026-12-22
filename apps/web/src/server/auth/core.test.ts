@@ -1,19 +1,14 @@
-import { hashPassword, verifyPassword } from "@virtool/data/auth/password";
-import {
-	seedSession,
-	seedSetupSession,
-	seedUser,
-} from "@virtool/data/auth/test/fixtures";
+import { hashPassword } from "@virtool/data/auth/password";
+import { seedSetupSession, seedUser } from "@virtool/data/auth/test/fixtures";
+import { createKeyring } from "@virtool/data/crypto/keyring";
 import type { Db } from "@virtool/data/db/pg";
-import { authAccounts, authSessions } from "@virtool/data/db/schema/auth";
-import { emailOutbox } from "@virtool/data/db/schema/emailOutbox";
+import { authAccounts } from "@virtool/data/db/schema/auth";
 import { setupSessions } from "@virtool/data/db/schema/setup";
 import { users } from "@virtool/data/db/schema/users";
 import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
-import { seedSettings } from "@virtool/data/settings/test/fixtures";
 import { eq } from "drizzle-orm";
 import {
 	afterAll,
@@ -24,6 +19,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { getReleaseDate } from "../changelog/release";
 import type { CookieAdapter } from "./cookies";
 import {
 	createFirstUser,
@@ -31,9 +27,9 @@ import {
 	InvalidCredentialsError,
 	loginLegacyIdentity,
 	logout,
-	PasswordReuseError,
-	resetPassword,
 } from "./core";
+
+const keyring = createKeyring(undefined, undefined);
 
 let database: TestDatabase;
 let db: Db;
@@ -60,42 +56,23 @@ function fakeCookies(setupSessionId?: string): CookieAdapter {
 	};
 }
 
-async function seedCredentialedUser(forceReset = true): Promise<number> {
-	const password = await hashPassword("old-password-123");
-	const userId = await seedUser(db, { forceReset, password });
-	await db
-		.update(users)
-		.set({ authMigratedAt: new Date() })
-		.where(eq(users.id, userId));
-	const now = new Date();
-	await db.insert(authAccounts).values({
-		accountId: String(userId),
-		providerId: "credential",
-		userId,
-		password: password.toString("utf8"),
-		createdAt: now,
-		updatedAt: now,
-	});
-	return userId;
-}
-
 describe("loginLegacyIdentity", () => {
 	it("exchanges a valid unmigrated password for a remediation session", async () => {
 		const password = await hashPassword("legacy-password-123");
 		const userId = await seedUser(db, {
 			email: "",
-			handle: "LegacyUser",
+			username: "legacyuser",
 			password,
 		});
 		const cookies = fakeCookies();
 
 		await expect(
 			loginLegacyIdentity(db, cookies, {
-				handle: "legacyuser",
+				username: "LegacyUser",
 				password: "legacy-password-123",
 				ip: "127.0.0.1",
 			}),
-		).resolves.toEqual({ remediation: true, reset: false });
+		).resolves.toEqual({ remediation: true });
 
 		const [session] = await db.select().from(setupSessions);
 		expect(session).toMatchObject({
@@ -115,28 +92,28 @@ describe("loginLegacyIdentity", () => {
 
 		await expect(
 			loginLegacyIdentity(db, fakeCookies(), {
-				handle: "alice",
+				username: "alice",
 				password: "wrong-password",
 				ip: "127.0.0.1",
 			}),
 		).rejects.toBeInstanceOf(InvalidCredentialsError);
 	});
 
-	it.each(["invalid-handle", "invalid-password"] as const)(
+	it.each(["invalid-username", "invalid-password"] as const)(
 		"generically refuses an ineligible legacy identity with %s",
 		async (reason) => {
 			const identity =
-				reason === "invalid-handle"
+				reason === "invalid-username"
 					? {
-							handle: "bad handle",
+							username: "bad username",
 							password: await hashPassword("legacy-password-123"),
 						}
-					: { handle: "alice", password: Buffer.from("not-bcrypt") };
+					: { username: "alice", password: Buffer.from("not-bcrypt") };
 			await seedUser(db, identity);
 
 			await expect(
 				loginLegacyIdentity(db, fakeCookies(), {
-					handle: identity.handle,
+					username: identity.username,
 					password: "legacy-password-123",
 					ip: "127.0.0.1",
 				}),
@@ -145,18 +122,18 @@ describe("loginLegacyIdentity", () => {
 		},
 	);
 
-	it("sends an unmigrated forced-reset user to remediation first", async () => {
+	it("sends an unmigrated user to email remediation", async () => {
 		const password = await hashPassword("legacy-password-123");
-		const userId = await seedUser(db, { forceReset: true, password });
+		const userId = await seedUser(db, { password });
 		const cookies = fakeCookies();
 
 		await expect(
 			loginLegacyIdentity(db, cookies, {
-				handle: "alice",
+				username: "alice",
 				password: "legacy-password-123",
 				ip: "127.0.0.1",
 			}),
-		).resolves.toEqual({ remediation: true, reset: false });
+		).resolves.toEqual({ remediation: true });
 
 		const [session] = await db.select().from(setupSessions);
 		expect(session).toMatchObject({ userId, purpose: "email_remediation" });
@@ -171,7 +148,7 @@ describe("loginLegacyIdentity", () => {
 
 		await expect(
 			loginLegacyIdentity(db, fakeCookies(), {
-				handle: "alice",
+				username: "alice",
 				password: "any-password",
 				ip: "127.0.0.1",
 			}),
@@ -182,10 +159,11 @@ describe("loginLegacyIdentity", () => {
 describe("createFirstUser", () => {
 	it("creates the full administrator and Better Auth credential", async () => {
 		const result = await createFirstUser(db, {
-			handle: "alice",
+			username: "alice",
 			email: "alice@example.com",
 			password: "a-real-password",
 			deliveryAvailable: false,
+			keyring,
 			getVerificationUrl: () => "https://virtool.test/verify-email",
 		});
 
@@ -193,14 +171,32 @@ describe("createFirstUser", () => {
 		expect(await db.select().from(authAccounts)).toHaveLength(1);
 	});
 
+	it("starts the watermark at this build's release date", async () => {
+		const { user } = await createFirstUser(db, {
+			username: "alice",
+			email: "alice@example.com",
+			password: "a-real-password",
+			deliveryAvailable: false,
+			keyring,
+			getVerificationUrl: () => "https://virtool.test/verify-email",
+		});
+
+		const [row] = await db
+			.select({ lastSeenChangelogAt: users.lastSeenChangelogAt })
+			.from(users)
+			.where(eq(users.id, user.id));
+		expect(row?.lastSeenChangelogAt).toEqual(getReleaseDate());
+	});
+
 	it("refuses a second first user", async () => {
 		await seedUser(db);
 		await expect(
 			createFirstUser(db, {
-				handle: "bob",
+				username: "bob",
 				email: "bob@example.com",
 				password: "a-real-password",
 				deliveryAvailable: false,
+				keyring,
 				getVerificationUrl: () => "https://virtool.test/verify-email",
 			}),
 		).rejects.toBeInstanceOf(FirstUserExistsError);
@@ -211,17 +207,19 @@ describe("createFirstUser", () => {
 		try {
 			const results = await Promise.allSettled([
 				createFirstUser(db, {
-					handle: "alice",
+					username: "alice",
 					email: "alice@example.com",
 					password: "a-real-password",
 					deliveryAvailable: false,
+					keyring,
 					getVerificationUrl: () => "https://virtool.test/verify-email",
 				}),
 				createFirstUser(other.db, {
-					handle: "bob",
+					username: "bob",
 					email: "bob@example.com",
 					password: "another-real-password",
 					deliveryAvailable: false,
+					keyring,
 					getVerificationUrl: () => "https://virtool.test/verify-email",
 				}),
 			]);
@@ -245,56 +243,5 @@ describe("logout", () => {
 
 		expect(await db.select().from(setupSessions)).toHaveLength(0);
 		expect(cookies.clearSetup).toHaveBeenCalledOnce();
-	});
-});
-
-describe("resetPassword", () => {
-	it("updates both password copies and revokes every Better Auth session", async () => {
-		const userId = await seedCredentialedUser();
-		await seedSession(db, userId);
-		await seedSession(db, userId);
-
-		await resetPassword(db, {
-			userId,
-			password: "new-password-123",
-		});
-
-		const [user] = await db.select().from(users).where(eq(users.id, userId));
-		const [credential] = await db
-			.select()
-			.from(authAccounts)
-			.where(eq(authAccounts.userId, userId));
-		expect(user?.forceReset).toBe(false);
-		expect(
-			await verifyPassword("new-password-123", user?.password as Buffer),
-		).toBe(true);
-		expect(credential?.password).toBe(user?.password?.toString("utf8"));
-		expect(await db.select().from(authSessions)).toHaveLength(0);
-	});
-
-	it("notifies the verified address", async () => {
-		await seedSettings(db, { emailEnabled: true });
-		const userId = await seedCredentialedUser();
-		await db
-			.update(users)
-			.set({ email: "alice@example.com", emailVerified: true })
-			.where(eq(users.id, userId));
-
-		await resetPassword(db, { userId, password: "new-password-123" });
-
-		const messages = await db
-			.select()
-			.from(emailOutbox)
-			.where(eq(emailOutbox.recipient, "alice@example.com"));
-		expect(messages.map(({ template }) => template)).toEqual([
-			{ type: "password_changed", username: "alice" },
-		]);
-	});
-
-	it("refuses password reuse", async () => {
-		const userId = await seedCredentialedUser();
-		await expect(
-			resetPassword(db, { userId, password: "old-password-123" }),
-		).rejects.toBeInstanceOf(PasswordReuseError);
 	});
 });

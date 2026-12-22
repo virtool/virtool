@@ -1,10 +1,12 @@
+import { notifyMutationError } from "@app/mutationErrors";
 import { createOutageRecovery, notifyOutage } from "@app/outage";
 import {
 	handleQueryError,
 	isServiceUnavailable,
 	shouldRetryQuery,
 } from "@app/queryErrors";
-import { readSentryDsn } from "@app/sentryDsn";
+import { parseSearch, stringifySearch } from "@app/searchParams";
+import { readDsnFromMeta } from "@app/sentryDsn";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import RouteError from "@base/RouteError";
 import * as Sentry from "@sentry/tanstackstart-react";
@@ -30,10 +32,12 @@ export function getRouter() {
 			},
 		}),
 		mutationCache: new MutationCache({
-			onError: (error) => {
+			onError: (error, _variables, _context, mutation) => {
 				handleQueryError(error);
 				if (isServiceUnavailable(error)) {
 					notifyOutage();
+				} else {
+					notifyMutationError(error, mutation.meta);
 				}
 			},
 		}),
@@ -53,6 +57,8 @@ export function getRouter() {
 	const router = createRouter({
 		routeTree,
 		context: { queryClient },
+		parseSearch,
+		stringifySearch,
 		// Every route inherits this error boundary unless it sets its own
 		// `errorComponent`. It catches both rejected loaders and errors thrown
 		// from `useSuspenseQuery` during render, so a failed query surfaces a
@@ -128,14 +134,14 @@ export function getRouter() {
 	// reference in the SSR build would warn about an undefined import.
 	if (!import.meta.env.SSR) {
 		// The DSN comes from a `<meta>` tag the server renders from its runtime
-		// env (see `@app/sentryDsn` and the root route's `head`), not from a
+		// configuration (see `@app/sentryDsn` and the root route's `head`), not from a
 		// build-time `import.meta.env.VT_SENTRY_DSN` inline that would freeze in
 		// whatever DSN (usually none) was present when the image was built.
 		// `MODE` is read from `import.meta.env.MODE`: it is the build mode and
 		// only drives sample rates.
 		const options = getCommonOptions({
 			MODE: import.meta.env.MODE,
-			VT_SENTRY_DSN: readSentryDsn(),
+			VT_SENTRY_DSN: readDsnFromMeta(),
 		});
 		if (options.dsn) {
 			Sentry.init({
@@ -161,5 +167,11 @@ declare module "@tanstack/react-router" {
 	// biome-ignore lint/style/useConsistentTypeDefinitions: module augmentation merges into TanStack Router's Register interface
 	interface Register {
 		router: ReturnType<typeof getRouter>;
+	}
+
+	// biome-ignore lint/style/useConsistentTypeDefinitions: module augmentation merges into TanStack Router's HistoryState interface
+	interface HistoryState {
+		/** The username typed on the sign-in form, kept out of the recovery URL. */
+		recoveryUsername?: string;
 	}
 }

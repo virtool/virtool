@@ -4,6 +4,7 @@ import {
 	passwordPolicyQueryKeys,
 	roleQueryKeys,
 	settingsQueryKeys,
+	uploadUsageQueryKeys,
 } from "@administration/keys";
 import { useRecentlyAuthenticatedMutation } from "@app/recentAuthentication";
 import {
@@ -17,6 +18,7 @@ import {
 	clearNcbiApiKeyFn,
 	getCacheUsageFn,
 	getSettingsFn,
+	getUploadUsageFn,
 	setMfaPolicyFn,
 	setNcbiApiKeyFn,
 	updateSettingsFn,
@@ -36,6 +38,7 @@ import type {
 	EmailTestResult,
 	MfaPolicy,
 	Settings,
+	UploadUsageSnapshot,
 } from "@virtool/contracts";
 
 /** Fields that can be changed when updating the server settings */
@@ -52,6 +55,9 @@ export type SettingsUpdate = {
 	sampleGroup?: string;
 	sampleGroupRead?: boolean;
 	sampleGroupWrite?: boolean;
+	/** A new age, in days, at which the sweep deletes an unfinished upload. */
+	uploadSweepAgeDays?: number;
+	uploadSweepEnabled?: boolean;
 };
 
 /**
@@ -86,6 +92,19 @@ export function cacheUsageQueryOptions() {
 /** Fetch the workflow-cache usage history prefetched by the caching route. */
 export function useSuspenseCacheUsage() {
 	return useSuspenseQuery(cacheUsageQueryOptions());
+}
+
+/** Query options for the retained upload usage history. */
+export function uploadUsageQueryOptions() {
+	return queryOptions<UploadUsageSnapshot[]>({
+		queryKey: uploadUsageQueryKeys.all(),
+		queryFn: () => getUploadUsageFn(),
+	});
+}
+
+/** Fetch the upload usage history prefetched by the uploads route. */
+export function useSuspenseUploadUsage() {
+	return useSuspenseQuery(uploadUsageQueryOptions());
 }
 
 /**
@@ -149,6 +168,7 @@ export function useSetMfaPolicy() {
 	);
 
 	return useMutation<Settings, Error, MfaPolicy>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: invalidate,
 	});
@@ -222,6 +242,7 @@ export function useUpdateEmailSettings() {
 	const invalidate = useEmailInvalidation();
 
 	return useMutation<EmailSettings, Error, EmailSettingsUpdate>({
+		meta: { errorToast: false },
 		mutationFn: (update) => updateEmailSettingsFn({ data: update }),
 		onSuccess: invalidate,
 	});
@@ -232,6 +253,7 @@ export function useSetEmailApiKey() {
 	const invalidate = useEmailInvalidation();
 
 	return useMutation<EmailSettings, Error, string>({
+		meta: { errorToast: false },
 		mutationFn: (apiKey) => setEmailApiKeyFn({ data: { apiKey } }),
 		onSuccess: invalidate,
 	});
@@ -242,6 +264,7 @@ export function useClearEmailApiKey() {
 	const invalidate = useEmailInvalidation();
 
 	return useMutation<EmailSettings, Error, void>({
+		meta: { errorToast: false },
 		mutationFn: () => clearEmailApiKeyFn(),
 		onSuccess: invalidate,
 	});
@@ -257,6 +280,7 @@ export function useSendTestEmail() {
 	const invalidate = useEmailInvalidation();
 
 	return useMutation<EmailTestResult, Error, string>({
+		meta: { errorToast: false },
 		mutationFn: (recipient) => sendTestEmailFn({ data: { recipient } }),
 		onSettled: invalidate,
 	});

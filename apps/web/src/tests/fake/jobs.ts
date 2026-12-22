@@ -41,10 +41,7 @@ export function createFakeJobNested(overrides?: Partial<JobNested>): JobNested {
 			"running",
 			"succeeded",
 		]),
-		user: {
-			handle: faker.internet.username(),
-			id: faker.number.int(),
-		},
+		user: createFakeUserNested(),
 		workflow: faker.helpers.arrayElement<JobWorkflow>([
 			"build_index",
 			"create_sample",

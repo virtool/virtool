@@ -4,6 +4,7 @@ import QueryError from "@base/QueryError";
 import SectionHeader from "@base/SectionHeader";
 import { useListGroups } from "@groups/queries";
 import { useUpdateUser } from "@users/queries";
+import { getGroupRemoval } from "@users/utils";
 import type { GroupMinimal } from "@virtool/contracts";
 import GroupMembershipField from "./GroupMembershipField";
 
@@ -19,6 +20,9 @@ type UserGroupsProps = {
 
 	/** The unique user id */
 	userId: number;
+
+	/** The kind of account. A service account has its own update request */
+	kind?: "human" | "service";
 };
 
 /**
@@ -28,9 +32,10 @@ export default function UserGroups({
 	memberGroups,
 	primaryGroup,
 	userId,
+	kind = "human",
 }: UserGroupsProps) {
 	const { data, isPending, isError } = useListGroups();
-	const mutation = useUpdateUser();
+	const mutation = useUpdateUser({ kind });
 
 	const memberIds = memberGroups.map((group) => group.id);
 
@@ -42,12 +47,15 @@ export default function UserGroups({
 	}
 
 	function removeGroup(id: number) {
+		const { groups, clearsPrimary } = getGroupRemoval(
+			memberIds,
+			primaryGroup?.id ?? null,
+			id,
+		);
+
 		mutation.mutate({
 			userId,
-			update: {
-				groups: memberIds.filter((memberId) => memberId !== id),
-				...(primaryGroup?.id === id ? { primaryGroup: null } : {}),
-			},
+			update: { groups, ...(clearsPrimary ? { primaryGroup: null } : {}) },
 		});
 	}
 
@@ -100,6 +108,7 @@ export default function UserGroups({
 				onAdd={addGroup}
 				onRemove={removeGroup}
 				onPrimaryGroupChange={setPrimaryGroup}
+				noun={kind === "service" ? "service account" : "user"}
 				addPlaceholder={addPlaceholder}
 			/>
 		);

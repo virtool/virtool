@@ -11,6 +11,7 @@ import { tasks } from "../db/schema/tasks";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import type { ReferenceActor } from "../references/data";
+import { collectFrames } from "../test/frames";
 import {
 	createIndex,
 	findIndexes,
@@ -46,12 +47,12 @@ beforeEach(async () => {
 	await db.delete(users);
 });
 
-// Handles are unique case-insensitively, so every seeded user needs its own.
-let handleCounter = 0;
+// Usernames are unique, so every seeded user needs its own.
+let usernameCounter = 0;
 
 function seedNextUser(): Promise<number> {
-	handleCounter += 1;
-	return seedUser(db, { handle: `user-${handleCounter}` });
+	usernameCounter += 1;
+	return seedUser(db, { username: `user-${usernameCounter}` });
 }
 
 function adminActor(userId: number): ReferenceActor {
@@ -239,6 +240,47 @@ describe("getIndex", () => {
 		await expect(getIndex(db, 404)).rejects.toBeInstanceOf(IndexNotFoundError);
 	});
 
+	it("gives the kind of the builder and of each contributor", async () => {
+		const systemId = await seedUser(db, {
+			kind: "system",
+			username: "system-builder",
+		});
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "service-contributor",
+		});
+		const referenceId = await seedReference(db, systemId);
+		const indexId = await seedIndex(db, {
+			referenceId,
+			userId: systemId,
+			version: 0,
+		});
+
+		await seedChange(db, {
+			referenceId,
+			userId: serviceId,
+			otuId: await seedOtu(db, referenceId),
+			otuName: "Alpha virus",
+			indexId,
+		});
+
+		const index = await getIndex(db, indexId);
+
+		expect(index.user).toEqual({
+			id: systemId,
+			username: "system-builder",
+			kind: "system",
+		});
+		expect(index.contributors).toEqual([
+			{
+				id: serviceId,
+				username: "service-contributor",
+				kind: "service",
+				count: 1,
+			},
+		]);
+	});
+
 	it("returns the contributors, OTUs, files, and manifest", async () => {
 		const userId = await seedNextUser();
 		const otherId = await seedNextUser();
@@ -289,8 +331,8 @@ describe("getIndex", () => {
 		expect(index.manifest).toEqual({ abc: 3 });
 
 		expect(index.contributors).toEqual([
-			{ id: userId, handle: expect.any(String), count: 2 },
-			{ id: otherId, handle: expect.any(String), count: 1 },
+			{ id: userId, username: expect.any(String), kind: "human", count: 2 },
+			{ id: otherId, username: expect.any(String), kind: "human", count: 1 },
 		]);
 
 		// Sorted by name, so Alpha precedes Zebra despite being seeded second.
@@ -373,6 +415,20 @@ describe("createIndex", () => {
 		expect(index.manifest).toEqual({ [otuId]: 4 });
 		expect(index.user.id).toBe(userId);
 		expect(index.reference.id).toBe(referenceId);
+	});
+
+	it("publishes one create event", async () => {
+		const { userId, referenceId } = await seedBuildable();
+
+		const frames = await collectFrames(database.client, async () => {
+			await createIndex(db, referenceId, userId);
+		});
+
+		const [row] = await db.select({ id: indexes.id }).from(indexes);
+
+		expect(frames).toEqual([
+			{ domain: "indexes", resource_id: row?.id, operation: "create" },
+		]);
 	});
 
 	it("stamps every unbuilt change with the new build", async () => {

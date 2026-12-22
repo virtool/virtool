@@ -1,10 +1,6 @@
 /** A value that can be used as a filter segment in a query key. */
 export type QueryKeyFilter =
-	| string
-	| number
-	| boolean
-	| undefined
-	| readonly (string | number)[];
+	string | number | boolean | undefined | readonly (string | number)[];
 
 /** An identifier for a single cached record. */
 export type QueryKeyId = string | number;
@@ -33,6 +29,9 @@ export type QueryKeys = {
  * and derive the extra member from a base key, keeping it inside the hierarchy.
  * Give custom variants their own segment; an empty filter list aliases the
  * invalidation prefix instead of distinguishing a cache entry.
+ *
+ * Define a feature's keys in a `keys.ts` module apart from its `queries.ts`, so
+ * that invalidators can use the keys without loading the request layer.
  *
  * @param domain - The namespace the keys are rooted at, usually the plural resource name
  * @returns The query keys for the domain

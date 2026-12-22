@@ -6,6 +6,7 @@ import {
 	type SearchResult,
 	type StoredJobClaim,
 	type StoredJobStep,
+	type UserNested,
 } from "@virtool/contracts";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { hashToken, newJobKey } from "../auth/tokens";
@@ -21,6 +22,7 @@ import { users } from "../db/schema/users";
 import { withTimeout } from "../db/timeout";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { selectSetUpUsername } from "../users/username";
 
 /** A job as it appears in a search result list. */
 export type JobMinimal = {
@@ -28,7 +30,7 @@ export type JobMinimal = {
 	createdAt: Date;
 	progress: number;
 	state: JobState;
-	user: { id: number; handle: string };
+	user: UserNested;
 	/**
 	 * Deliberately open. `jobs.workflow` carries no CHECK constraint, so a row
 	 * can name a workflow this build has never heard of.
@@ -48,7 +50,7 @@ export type Job = {
 	progress: number;
 	state: JobState;
 	steps: StoredJobStep[] | null;
-	user: { id: number; handle: string };
+	user: UserNested;
 	/** Open for the same reason as {@link JobMinimal.workflow}. */
 	workflow: string;
 };
@@ -72,6 +74,8 @@ export type FindJobsOptions = {
 	page: number;
 	perPage: number;
 	states: JobState[];
+	/** The ids of the users whose jobs to include. Empty includes every user. */
+	users: number[];
 };
 
 /** Thrown when a requested job does not exist. */
@@ -123,10 +127,15 @@ function buildCounts(
 
 export async function findJobs(
 	db: Db,
-	{ page, perPage, states }: FindJobsOptions,
+	{ page, perPage, states, users: userIds }: FindJobsOptions,
 ): Promise<JobSearchResult> {
-	// TODO: add a `users` filter here if a caller needs to scope jobs by user.
+	// The per-state counts follow the user filter but not the state filter, so
+	// the state menu shows how many jobs each state would add.
+	const userFilter = userIds.length
+		? inArray(jobs.user_id, userIds)
+		: undefined;
 	const stateFilter = states.length ? inArray(jobs.state, states) : undefined;
+	const filter = and(userFilter, stateFilter);
 
 	const [countRows, totalCountRows, foundCountRows, rows] = await Promise.all([
 		db
@@ -136,13 +145,12 @@ export async function findJobs(
 				count: count(),
 			})
 			.from(jobs)
+			.where(userFilter)
 			.groupBy(jobs.state, jobs.workflow),
 		db.select({ value: count() }).from(jobs),
-		// Without a state filter the found count equals the total count, so
-		// skip the redundant query and reuse totalCount below.
-		stateFilter
-			? db.select({ value: count() }).from(jobs).where(stateFilter)
-			: undefined,
+		// Without a filter the found count equals the total count, so skip the
+		// redundant query and reuse totalCount below.
+		filter ? db.select({ value: count() }).from(jobs).where(filter) : undefined,
 		db
 			.select({
 				id: jobs.id,
@@ -151,11 +159,12 @@ export async function findJobs(
 				steps: jobs.steps,
 				workflow: jobs.workflow,
 				userId: users.id,
-				handle: users.handle,
+				username: selectSetUpUsername(users.username),
+				userKind: users.kind,
 			})
 			.from(jobs)
 			.innerJoin(users, eq(jobs.user_id, users.id))
-			.where(stateFilter)
+			.where(filter)
 			.orderBy(desc(jobs.created_at), desc(jobs.id))
 			.offset(getPageOffset(page, perPage))
 			.limit(perPage),
@@ -171,7 +180,7 @@ export async function findJobs(
 		createdAt: row.createdAt,
 		progress: computeJobProgress(row.state, row.steps),
 		state: row.state,
-		user: { id: row.userId, handle: row.handle },
+		user: { id: row.userId, username: row.username, kind: row.userKind },
 		workflow: row.workflow,
 	}));
 
@@ -221,7 +230,7 @@ function toJob(row: JobRowWithResources): Job {
 		progress: computeJobProgress(row.state, row.steps),
 		state: row.state,
 		steps: row.steps,
-		user: { id: row.userId, handle: row.handle },
+		user: { id: row.userId, username: row.username, kind: row.userKind },
 		workflow: row.workflow,
 	};
 }
@@ -239,7 +248,8 @@ function selectJobsWithResources(db: Db) {
 			steps: jobs.steps,
 			workflow: jobs.workflow,
 			userId: users.id,
-			handle: users.handle,
+			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 			sample_id: legacySamples.id,
 			index_id: indexes.id,
 			subtraction_id: subtractions.id,
@@ -341,7 +351,7 @@ export type ClaimedJob = {
 	/** Returned once and never stored in the clear. */
 	key: string;
 	steps: StoredJobStep[];
-	user: { id: number; handle: string };
+	user: { id: number; username: string };
 	workflow: string;
 };
 
@@ -414,7 +424,7 @@ export async function claimJob(
 
 		const user = takeFirstOrThrow(
 			await tx
-				.select({ id: users.id, handle: users.handle })
+				.select({ id: users.id, username: selectSetUpUsername(users.username) })
 				.from(users)
 				.where(eq(users.id, pending.user_id))
 				.limit(1),

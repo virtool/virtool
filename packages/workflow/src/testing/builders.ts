@@ -12,14 +12,13 @@
  */
 
 import type {
-	Job,
 	JobClaim,
 	JobClaimed,
 	JobStep,
 	Quality,
-	UserNested,
 	WorkflowAnalysis,
 	WorkflowIndex,
+	WorkflowJob,
 	WorkflowSample,
 	WorkflowSampleRead,
 	WorkflowSampleUpload,
@@ -82,7 +81,7 @@ export const SAMPLE_UPLOAD_FILENAMES = [
 	"sample_R2.fastq.gz",
 ] as const;
 
-const HANDLES = ["bob", "fred", "leeashley", "zclark", "kmiller"];
+const USERNAMES = ["bob", "fred", "leeashley", "zclark", "kmiller"];
 
 /**
  * A storage key in the shape `mintStorageKey` produces, drawn from the seed.
@@ -116,14 +115,14 @@ function seededRootStorageKey(random: SeededRandom, domain: string): string {
 
 /** A user embedded in another resource. */
 export function createFakeUser(
-	overrides: Partial<UserNested> = {},
+	overrides: Partial<WorkflowJob["user"]> = {},
 	seed: number = DEFAULT_SEED,
-): UserNested {
+): WorkflowJob["user"] {
 	const random = createSeededRandom(seed);
 
 	return {
 		id: random.int(1, 999),
-		handle: random.pick(HANDLES),
+		username: random.pick(USERNAMES),
 		...overrides,
 	};
 }
@@ -170,9 +169,9 @@ export function createFakeJobSteps(): JobStep[] {
 
 /** A job as the lifecycle endpoints return it. */
 export function createFakeJob(
-	overrides: Partial<Job> = {},
+	overrides: Partial<WorkflowJob> = {},
 	seed: number = DEFAULT_SEED,
-): Job {
+): WorkflowJob {
 	const random = createSeededRandom(seed);
 
 	return {
@@ -247,8 +246,8 @@ export function createFakeQuality(
  * seeds the objects and hands back the keys to attach here.
  *
  * `uploads` is empty, which is what the jobs API serves for a finished sample:
- * finalize marks the input uploads removed and `getSampleUploads` excludes
- * those.
+ * finalize deletes the input uploads and `getSampleUploads` excludes deleted
+ * ones.
  */
 export function createFakeSample(
 	overrides: Partial<WorkflowSample> = {},
@@ -284,7 +283,7 @@ export function createFakeSample(
  *
  * The uploads ride on the sample because that is where the jobs API serves
  * them from — a `create_sample` job's `args` carry `sample_id` and nothing
- * else. Their order is `sample_uploads.index`, which is what decides which
+ * else. Their order is that of the create request, which is what decides which
  * becomes `reads_1.fq.gz`.
  *
  * **`paired` is `false` even for a two-upload sample**, and that is not an

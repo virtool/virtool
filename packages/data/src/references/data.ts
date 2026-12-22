@@ -48,6 +48,9 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { getSettings } from "../settings/data";
 import { createTask } from "../tasks/data";
+import { lockUploadForUse } from "../uploads/data";
+import { grantablePrincipalFilter } from "../users/principals";
+import { getUserIdentity, selectSetUpUsername } from "../users/username";
 
 /** Filters and pagination accepted by {@link findReferences}. */
 export type FindReferencesOptions = {
@@ -78,7 +81,10 @@ export class ReferenceArchivedError extends AppError {}
 /** Thrown when the reference a clone is created from does not exist. */
 export class ReferenceCloneSourceNotFoundError extends AppError {}
 
-/** Thrown when the upload a reference is imported from does not exist. */
+/**
+ * Thrown when the upload a reference is imported from does not exist, is
+ * deleted or unfinished, or is not a reference upload.
+ */
 export class ReferenceImportUploadNotFoundError extends AppError {}
 
 /** Thrown when a membership operation targets a non-existent member row. */
@@ -106,7 +112,8 @@ function selectReferences(db: DbOrTx) {
 			restrict_source_types: legacyReferences.restrict_source_types,
 			source_types: legacyReferences.source_types,
 			ownerId: ownerUser.id,
-			ownerHandle: ownerUser.handle,
+			ownerUsername: ownerUser.username,
+			ownerKind: ownerUser.kind,
 			clonedFromId: legacyReferences.cloned_from_id,
 			clonedFromName: clonedRef.name,
 			taskId: tasks.id,
@@ -121,7 +128,8 @@ function selectReferences(db: DbOrTx) {
 			uploadCreatedAt: uploads.createdAt,
 			uploadSize: uploads.size,
 			uploadUserId: uploadUser.id,
-			uploadUserHandle: uploadUser.handle,
+			uploadUsername: uploadUser.username,
+			uploadUserKind: uploadUser.kind,
 		})
 		.from(legacyReferences)
 		.leftJoin(ownerUser, eq(legacyReferences.user_id, ownerUser.id))
@@ -164,7 +172,11 @@ function mapMinimal(
 					user:
 						row.uploadUserId == null
 							? null
-							: { id: row.uploadUserId, handle: row.uploadUserHandle ?? "" },
+							: {
+									id: row.uploadUserId,
+									username: row.uploadUsername ?? "",
+									kind: row.uploadUserKind ?? "unknown",
+								},
 				};
 
 	return {
@@ -185,7 +197,11 @@ function mapMinimal(
 		user:
 			row.ownerId == null
 				? null
-				: { id: row.ownerId, handle: row.ownerHandle ?? "" },
+				: {
+						id: row.ownerId,
+						username: row.ownerUsername ?? "",
+						kind: row.ownerKind ?? "unknown",
+					},
 	};
 }
 
@@ -223,7 +239,8 @@ async function getLatestBuilds(
 			version: indexes.version,
 			createdAt: indexes.created_at,
 			userId: users.id,
-			userHandle: users.handle,
+			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 		})
 		.from(indexes)
 		.innerJoin(users, eq(indexes.user_id, users.id))
@@ -244,7 +261,7 @@ async function getLatestBuilds(
 				id: row.id,
 				version: row.version ?? 0,
 				createdAt: row.createdAt ?? new Date(),
-				user: { id: row.userId, handle: row.userHandle },
+				user: { id: row.userId, username: row.username, kind: row.userKind },
 			});
 		}
 	}
@@ -257,16 +274,22 @@ async function getContributors(
 	referenceId: number,
 ): Promise<ReferenceContributor[]> {
 	const rows = await db
-		.select({ id: users.id, handle: users.handle, value: count() })
+		.select({
+			id: users.id,
+			username: selectSetUpUsername(users.username),
+			kind: users.kind,
+			value: count(),
+		})
 		.from(legacyHistory)
 		.innerJoin(users, eq(legacyHistory.user_id, users.id))
 		.where(eq(legacyHistory.reference_id, referenceId))
-		.groupBy(users.id, users.handle)
+		.groupBy(users.id, users.username)
 		.orderBy(asc(users.id));
 
 	return rows.map((row) => ({
 		id: row.id,
-		handle: row.handle,
+		username: row.username,
+		kind: row.kind,
 		count: row.value,
 	}));
 }
@@ -281,7 +304,8 @@ async function getReferenceUsers(
 	const rows = await db
 		.select({
 			id: users.id,
-			handle: users.handle,
+			lifecycleState: users.lifecycleState,
+			username: users.username,
 			build: legacyReferenceUsers.build,
 			modify: legacyReferenceUsers.modify,
 			modifyOtu: legacyReferenceUsers.modify_otu,
@@ -291,7 +315,13 @@ async function getReferenceUsers(
 		.where(eq(legacyReferenceUsers.reference_id, referenceId))
 		.orderBy(asc(users.id));
 
-	return rows.map((row) => ({ ...row, createdAt }));
+	return rows.map((row) => ({
+		...getUserIdentity(row),
+		build: row.build,
+		modify: row.modify,
+		modifyOtu: row.modifyOtu,
+		createdAt,
+	}));
 }
 
 async function getReferenceGroups(
@@ -671,11 +701,7 @@ export async function createReference(
 			taskType = "clone_reference";
 			taskContext = { manifest, user_id: values.userId };
 		} else if (values.importFrom !== undefined) {
-			const [upload] = await tx
-				.select({ id: uploads.id, nameOnDisk: uploads.nameOnDisk })
-				.from(uploads)
-				.where(eq(uploads.id, values.importFrom))
-				.limit(1);
+			const upload = await lockUploadForUse(tx, values.importFrom, "reference");
 
 			if (!upload) {
 				throw new ReferenceImportUploadNotFoundError();
@@ -798,14 +824,25 @@ export async function addReferenceUser(
 ): Promise<ReferenceUser> {
 	const reference = await getReferenceRow(db, referenceId);
 
-	const [user] = await db
-		.select({ id: users.id, handle: users.handle })
+	const [row] = await db
+		.select({
+			id: users.id,
+			lifecycleState: users.lifecycleState,
+			username: users.username,
+		})
 		.from(users)
-		.where(eq(users.id, userId))
+		.where(and(eq(users.id, userId), grantablePrincipalFilter()))
 		.limit(1);
 
-	if (!user) {
+	if (!row) {
 		throw new ReferenceMemberConflictError("User does not exist.");
+	}
+
+	const user = getUserIdentity(row);
+	if (user.lifecycleState === "pending") {
+		throw new ReferenceMemberConflictError(
+			"User has not set up their account.",
+		);
 	}
 
 	const resolved: ReferenceRights = {
@@ -835,8 +872,7 @@ export async function addReferenceUser(
 	await emit("references", referenceId, "update");
 
 	return {
-		id: user.id,
-		handle: user.handle,
+		...user,
 		...resolved,
 		createdAt: reference.created_at,
 	};
@@ -906,7 +942,9 @@ export async function updateReferenceUser(
 
 	const [row] = await db
 		.select({
-			handle: users.handle,
+			id: users.id,
+			lifecycleState: users.lifecycleState,
+			username: users.username,
 			build: legacyReferenceUsers.build,
 			modify: legacyReferenceUsers.modify,
 			modifyOtu: legacyReferenceUsers.modify_otu,
@@ -949,8 +987,7 @@ export async function updateReferenceUser(
 	await emit("references", referenceId, "update");
 
 	return {
-		id: userId,
-		handle: row.handle,
+		...getUserIdentity(row),
 		...merged,
 		createdAt: reference.created_at,
 	};

@@ -1,4 +1,5 @@
 import { isRecentAuthenticationCancelled } from "@app/recentAuthentication";
+import { holdSessionEnd } from "@app/session";
 import * as Sentry from "@sentry/tanstackstart-react";
 import { PROTECTED_OPERATIONS } from "@server/auth/freshness";
 import { challengeRecentAuthenticationFn } from "@server/auth/recentAuthentication";
@@ -14,11 +15,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 /** Why a passkey ceremony ended without a credential. */
 type PasskeyErrorKind =
-	| "cancelled"
-	| "incomplete"
-	| "duplicate"
-	| "unsupported"
-	| "failed";
+	"cancelled" | "incomplete" | "duplicate" | "unsupported" | "failed";
 
 const PASSKEY_CEREMONY_ERROR_NAME = "PasskeyCeremonyError";
 
@@ -328,12 +325,14 @@ export async function verifyRecentAuthenticationWithPasskey(): Promise<void> {
 		});
 	});
 
-	await challengeRecentAuthenticationFn({
-		data: {
-			method: "passkey",
-			response: { ...response, clientExtensionResults: {} },
-		},
-	});
+	await holdSessionEnd(() =>
+		challengeRecentAuthenticationFn({
+			data: {
+				method: "passkey",
+				response: { ...response, clientExtensionResults: {} },
+			},
+		}),
+	);
 }
 
 /** Stop the passkey ceremony that is running, if there is one. */

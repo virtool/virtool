@@ -81,7 +81,7 @@ export type SchedulerState = {
 /** The administrator the daemon creates in environments that have no users. */
 export type DefaultAdministrator = {
 	email: string;
-	handle: string;
+	username: string;
 };
 
 /** A complete management UI state snapshot. */
@@ -97,10 +97,7 @@ export type Snapshot = {
 
 /** One supported bioinformatics workflow. */
 export type Workflow =
-	| "create_sample"
-	| "create_subtraction"
-	| "nuvs"
-	| "pathoscope";
+	"create_sample" | "create_subtraction" | "nuvs" | "pathoscope";
 
 /** A lifecycle mutation accepted by the daemon. */
 export type Mutation = {

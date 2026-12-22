@@ -3,6 +3,7 @@ import type {
 	Account,
 	AdministeredUserDetail,
 	Invitation,
+	SetUpUser,
 	User,
 	UserNested,
 } from "@virtool/contracts";
@@ -10,7 +11,7 @@ import { expect, type Mock, vi } from "vitest";
 
 /**
  * Mock handles for the `@server/users/functions` server-fn module. Wired in
- * globally from `tests/setup.tsx` so any test importing this helper can stub
+ * globally from `tests/serverFnMocks.ts` so any test importing this helper can stub
  * the users server functions without per-file `vi.mock` boilerplate.
  */
 export const userServerFnMocks = {
@@ -25,23 +26,26 @@ export const userServerFnMocks = {
 	regenerateInvitationFn: vi.fn(),
 	deletePendingUserFn: vi.fn(),
 	resetUserTotpFn: vi.fn(),
+	revokeUserAccessFn: vi.fn(),
 	updateUserFn: vi.fn(),
-	updateAccountHandleFn: vi.fn(),
+	updateAccountUsernameFn: vi.fn(),
 	updateAccountSettingsFn: vi.fn(),
 	changePasswordFn: vi.fn(),
+	changeRequiredPasswordFn: vi.fn(),
 	setAdministratorRoleFn: vi.fn(),
 	listAdministratorRolesFn: vi.fn(),
 };
 
 /**
  * Sets up findUsers to resolve with a single page containing the given users.
- * A user without an email gets one derived from their handle.
+ * A user without an email gets one derived from their username, or from their
+ * ID when they have no username yet.
  */
 export function mockFindUsers(users: (User & { email?: string })[]): Mock {
 	userServerFnMocks.findUsersFn.mockResolvedValue({
 		items: users.map((user) => ({
 			...user,
-			email: user.email ?? `${user.handle}@example.com`,
+			email: user.email ?? `${user.username ?? `user${user.id}`}@example.com`,
 		})),
 		foundCount: users.length,
 		page: 1,
@@ -53,7 +57,7 @@ export function mockFindUsers(users: (User & { email?: string })[]): Mock {
 }
 
 /** Sets up searchUsers to resolve with a single page containing the given users. */
-export function mockSearchUsers(users: User[]): Mock {
+export function mockSearchUsers(users: SetUpUser[]): Mock {
 	userServerFnMocks.searchUsersFn.mockResolvedValue({
 		items: users,
 		foundCount: users.length,
@@ -65,10 +69,10 @@ export function mockSearchUsers(users: User[]): Mock {
 	return userServerFnMocks.searchUsersFn;
 }
 
-/** Sets up listUsers to resolve with the given users, reduced to id and handle. */
+/** Sets up listUsers to resolve with the given users, reduced to id and username. */
 export function mockListUsers(users: UserNested[]): Mock {
 	userServerFnMocks.listUsersFn.mockResolvedValue(
-		users.map(({ handle, id }) => ({ handle, id })),
+		users.map(({ username, id }) => ({ username, id })),
 	);
 	return userServerFnMocks.listUsersFn;
 }
@@ -102,6 +106,19 @@ export function mockGetAccountUnauthorized(): Mock {
 export function mockGetAccountMfaEnrollmentRequired(): Mock {
 	const error = new Error("Two-factor enrollment required");
 	error.name = "MfaEnrollmentRequiredError";
+
+	userServerFnMocks.getAccountFn.mockRejectedValue(error);
+
+	return userServerFnMocks.getAccountFn;
+}
+
+/**
+ * Sets up getAccount to reject the way it does for a user who must replace
+ * their password before using Virtool.
+ */
+export function mockGetAccountPasswordChangeRequired(): Mock {
+	const error = new Error("Password change required");
+	error.name = "PasswordChangeRequiredError";
 
 	userServerFnMocks.getAccountFn.mockRejectedValue(error);
 
@@ -190,6 +207,15 @@ export function mockDeletePendingUser(): Mock {
 	return userServerFnMocks.deletePendingUserFn;
 }
 
+/** Sets up revokeUserAccess to resolve with the user, their factor removed. */
+export function mockRevokeUserAccess(user: User): Mock {
+	userServerFnMocks.revokeUserAccessFn.mockResolvedValue({
+		...user,
+		twoFactorEnabled: false,
+	});
+	return userServerFnMocks.revokeUserAccessFn;
+}
+
 /** Sets up resetUserTotp to resolve with the user, their factor removed. */
 export function mockResetUserTotp(user: User): Mock {
 	userServerFnMocks.resetUserTotpFn.mockResolvedValue({
@@ -239,33 +265,33 @@ export function mockUpdateUser(
 }
 
 /**
- * Sets up updateAccountHandle to resolve with the updated user (or reject on a
- * 4xx code, e.g. 409 for a duplicate handle).
+ * Sets up updateAccountUsername to resolve with the updated user (or reject on a
+ * 4xx code, e.g. 409 for a duplicate username).
  *
- * When `expectedHandle` is given, the resolved variant also asserts the payload
- * carried the expected handle so callers can verify the value actually sent.
+ * When `expectedUsername` is given, the resolved variant also asserts the payload
+ * carried the expected username so callers can verify the value actually sent.
  */
-export function mockUpdateAccountHandle(
+export function mockUpdateAccountUsername(
 	user?: User,
 	statusCode = 200,
 	message = "User already exists.",
-	expectedHandle?: string,
+	expectedUsername?: string,
 ): Mock {
 	if (statusCode >= 400) {
-		userServerFnMocks.updateAccountHandleFn.mockRejectedValue(
+		userServerFnMocks.updateAccountUsernameFn.mockRejectedValue(
 			new Error(message),
 		);
 	} else {
-		userServerFnMocks.updateAccountHandleFn.mockImplementation(
-			async ({ data }: { data: { handle: string } }) => {
-				if (expectedHandle !== undefined) {
-					expect(data.handle).toBe(expectedHandle);
+		userServerFnMocks.updateAccountUsernameFn.mockImplementation(
+			async ({ data }: { data: { username: string } }) => {
+				if (expectedUsername !== undefined) {
+					expect(data.username).toBe(expectedUsername);
 				}
 				return user ?? {};
 			},
 		);
 	}
-	return userServerFnMocks.updateAccountHandleFn;
+	return userServerFnMocks.updateAccountUsernameFn;
 }
 
 /**

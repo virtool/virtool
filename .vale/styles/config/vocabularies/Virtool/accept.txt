@@ -1,4 +1,5 @@
 # Product names
+Dependabot
 Coasts
 
 # One-off identifiers
@@ -217,3 +218,36 @@ SDK('s|s)?
 [Uu]nsetting
 [Ww]orktrees?('s)?
 Worktrunk('s)?
+Knope
+[Rr]ollouts?
+domestica
+Foveavirus
+Capillovirus
+mali
+phaseoli
+Apscaviroid
+cicatricimali
+Coguvirus
+eburi
+chlorotic
+ilarvirus
+nt
+[Mm]etagenomic
+[Mm]icrobiome
+[Uu]nassembled
+
+# Cited authors
+Antipov
+Bankevich
+Bendall
+Fu
+Godzik
+Jiang
+Langmead
+Manimaran
+Niu
+Nurk
+Salzberg
+Sharpton
+Shen
+Zhu

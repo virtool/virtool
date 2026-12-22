@@ -1,15 +1,24 @@
 import AnalysisItem from "@analyses/components/AnalysisItem";
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createFakeAccount } from "@tests/fake/account";
 import { createFakeAnalysisMinimal } from "@tests/fake/analyses";
+import { createFakeSample } from "@tests/fake/samples";
+import { mockDeleteAnalysis } from "@tests/server-fn/analyses";
+import { mockGetSample } from "@tests/server-fn/samples";
 import { mockGetAccount } from "@tests/server-fn/users";
 import { MemoryRouter, renderWithProviders } from "@tests/setup";
-import type { AnalysisMinimal, JobState } from "@virtool/contracts";
+import {
+	type AnalysisMinimal,
+	CLIENT_ERROR_NAME,
+	type JobState,
+} from "@virtool/contracts";
 import { beforeEach, describe, expect, it } from "vitest";
 
 describe("<AnalysisItem />", () => {
 	beforeEach(() => {
 		mockGetAccount(createFakeAccount({ administratorRole: "full" }));
+		mockGetSample(createFakeSample());
 	});
 
 	function renderItem(overrides: Partial<AnalysisMinimal>) {
@@ -59,55 +68,141 @@ describe("<AnalysisItem />", () => {
 		},
 	);
 
-	// The workflow writes its analysis result before the job is marked terminal,
-	// so `ready` alone would advertise a button the server answers with a 409.
-	it("withholds removal from a ready analysis whose job is still running", async () => {
-		renderItem(withJob("running", true));
+	describe("deletion", () => {
+		async function openDialog(overrides: Partial<AnalysisMinimal> = {}) {
+			renderItem({ id: 42, workflow: "pathoscope", ...overrides });
 
-		await expectNoRemoveButton();
-	});
+			await userEvent.click(
+				await screen.findByRole("button", { name: "Delete" }),
+			);
 
-	// An OOM-killed or evicted pod leaves the analysis unready forever. It has to
-	// stay removable, or the user is stuck looking at it.
-	it.each<JobState>(["cancelled", "failed", "succeeded"])(
-		"offers removal for an unready analysis whose job is %s",
-		async (state) => {
-			renderItem(withJob(state, false));
+			return screen.findByRole("alertdialog");
+		}
+
+		it("opens a dialog without deleting", async () => {
+			const deleteAnalysis = mockDeleteAnalysis();
+
+			const dialog = await openDialog({
+				sample: { id: 7, name: "Grapevine 12" },
+			});
 
 			expect(
-				await screen.findByRole("button", { name: "Delete" }),
+				within(dialog).getByRole("heading", { name: "Delete Analysis" }),
 			).toBeInTheDocument();
-			// The failure itself stays on screen alongside the remove button.
-			expect(screen.getByRole("progressbar")).toBeInTheDocument();
-		},
-	);
+			expect(dialog).toMatchTextContent(
+				"Are you sure you want to delete the Pathoscope analysis of Grapevine 12? You can't undo this action.",
+			);
+			expect(deleteAnalysis).not.toHaveBeenCalled();
+		});
 
-	it("offers removal for an unready analysis with no job", async () => {
-		renderItem({ ready: false, job: null });
+		it("leaves out the sample when it has no name", async () => {
+			const dialog = await openDialog({ sample: { id: 7, name: "" } });
 
-		expect(
-			await screen.findByRole("button", { name: "Delete" }),
-		).toBeInTheDocument();
+			expect(dialog).toMatchTextContent(
+				"Are you sure you want to delete the Pathoscope analysis? You can't undo this action.",
+			);
+		});
+
+		it("deletes the analysis and closes when confirmed", async () => {
+			const deleteAnalysis = mockDeleteAnalysis();
+
+			const dialog = await openDialog();
+			await userEvent.click(
+				within(dialog).getByRole("button", { name: "Confirm" }),
+			);
+
+			await waitFor(() =>
+				expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+			);
+			expect(deleteAnalysis).toHaveBeenCalledOnce();
+			expect(deleteAnalysis).toHaveBeenCalledWith({
+				data: { analysisId: 42 },
+			});
+		});
+
+		it("does not delete when cancelled", async () => {
+			const deleteAnalysis = mockDeleteAnalysis();
+
+			const dialog = await openDialog();
+			await userEvent.click(
+				within(dialog).getByRole("button", { name: "Cancel" }),
+			);
+
+			await waitFor(() =>
+				expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+			);
+			expect(deleteAnalysis).not.toHaveBeenCalled();
+		});
+
+		it("shows a refusal from the server and stays open", async () => {
+			const refusal = new Error("Analysis is still running");
+			refusal.name = CLIENT_ERROR_NAME;
+			mockDeleteAnalysis().mockRejectedValue(refusal);
+
+			const dialog = await openDialog();
+			await userEvent.click(
+				within(dialog).getByRole("button", { name: "Confirm" }),
+			);
+
+			expect(await within(dialog).findByRole("alert")).toMatchTextContent(
+				"Analysis is still running",
+			);
+			expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+		});
 	});
 
-	it("withholds removal from a user without the users role", async () => {
-		mockGetAccount(createFakeAccount({ administratorRole: null }));
-
-		renderItem(withJob("succeeded", true));
-
-		await expectNoRemoveButton();
-	});
-
-	it("labels the version of an unready analysis as pending", async () => {
+	it("labels the version of an unfinished analysis as pending", async () => {
 		renderItem({ ready: false, workflowVersion: null });
 
 		expect(await screen.findByText("Pending")).toBeInTheDocument();
-		expect(screen.queryByText("not recorded")).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Version not recorded" }),
+		).not.toBeInTheDocument();
 	});
 
-	it("labels a ready analysis with no version as not recorded", async () => {
+	it("explains a version that was never recorded", async () => {
 		renderItem({ ready: true, workflowVersion: null });
 
-		expect(await screen.findByText("not recorded")).toBeInTheDocument();
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Version not recorded" }),
+		);
+
+		expect(await screen.findByRole("dialog")).toMatchTextContent(
+			/before workflows started reporting their versions/,
+		);
+	});
+
+	it("links the reference and subtraction badges", async () => {
+		renderItem({
+			index: { id: 7, version: 2 },
+			reference: { id: 3, name: "Plant Viruses" },
+			subtractions: [{ id: 5, name: "Arabidopsis thaliana", ready: true }],
+		});
+
+		expect(
+			await screen.findByRole("link", { name: "Plant Viruses v2" }),
+		).toHaveAttribute("href", "/refs/3/indexes/7");
+		expect(
+			screen.getByRole("link", { name: "Arabidopsis thaliana" }),
+		).toHaveAttribute("href", "/subtractions/5");
+	});
+
+	it("gives the badges a full-width row below the analysis", async () => {
+		renderItem({
+			reference: { id: 3, name: "Plant Viruses" },
+			index: { id: 7, version: 2 },
+			workflow: "pathoscope",
+		});
+
+		const badge = await screen.findByRole("link", { name: "Plant Viruses v2" });
+		const [analysisRow, badgeRow] = screen.getAllByRole("row");
+
+		expect(analysisRow).toContainElement(
+			screen.getByRole("link", { name: "Pathoscope" }),
+		);
+		expect(badgeRow).toContainElement(badge);
+		expect(badge.closest("td")?.getBoundingClientRect().width).toBe(
+			analysisRow?.getBoundingClientRect().width,
+		);
 	});
 });

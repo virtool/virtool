@@ -12,15 +12,16 @@
 		"@node-rs/argon2": "^2.2.2",
 		"@virtool/contracts": "workspace:*",
 		"@virtool/data": "workspace:*",
+		"@virtool/env": "workspace:*",
 		"@virtool/logger": "workspace:*",
 		"bcrypt": "^6.0.0",
-		"pino": "^10.1.0",
-		"postgres": "^3.4.9",
+		"pino": "^10.4.0",
+		"postgres": "^4.3.0",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@virtool/tsconfig": "workspace:*",
-		"tsdown": "^0.23.0",
-		"vitest": "^5.0.5"
+		"tsdown": "^0.23.11",
+		"vitest": "^5.1.2"
 	}
 }

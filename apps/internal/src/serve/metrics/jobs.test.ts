@@ -30,7 +30,7 @@ beforeEach(async () => {
 	await db.delete(jobs);
 	await db.delete(users);
 
-	userId = await seedUser(db, { handle: "bob" });
+	userId = await seedUser(db, { username: "bob" });
 });
 
 async function seedQueuedJob(
@@ -50,7 +50,7 @@ async function seedQueuedJob(
  * The value of one rendered sample, or undefined when the series is absent.
  *
  * Matches on the label pairs rather than on a whole rendered line, so a change
- * in the order prom-client emits labels does not silently turn every assertion
+ * in the order the client library emits labels does not silently turn every assertion
  * below into `undefined === undefined`.
  */
 function sample(

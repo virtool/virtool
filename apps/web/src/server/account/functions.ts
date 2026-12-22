@@ -6,6 +6,7 @@ import {
 	type PasskeySummary,
 	passkeyNameSchema,
 	permissionsSchema,
+	rowIdSchema,
 } from "@virtool/contracts";
 import {
 	ApiKeyNotFoundError,
@@ -29,7 +30,6 @@ import {
 } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import { rowIdSchema } from "../validation";
 import {
 	BrowserSessionEndedError,
 	BrowserSessionNotFreshError,
@@ -83,8 +83,15 @@ function rethrowSessionManagementError(
 	throw err;
 }
 
-/** List the signed-in user's live Better Auth browser sessions. */
-export const findActiveBrowserSessionsFn = createServerFn({ method: "GET" })
+/**
+ * List the signed-in user's live Better Auth browser sessions.
+ *
+ * The numeric session id is only a management id. The random `token` never
+ * enters the account API, which is why Better Auth's own list and revoke routes
+ * are off. Browser, OS, and IP are hints from client headers, not device
+ * identity.
+ */
+export const findActiveBrowserSessionsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async ({ context }) => {
 		try {
@@ -144,7 +151,7 @@ export const revokeOtherBrowserSessionsFn = createServerFn({ method: "POST" })
 		}
 	});
 
-export const findApiKeysFn = createServerFn({ method: "GET" })
+export const findApiKeysFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async ({ context }) => findApiKeys(db, context.principal.userId));
 
@@ -236,6 +243,7 @@ function rethrowPasskeyError(err: unknown): never {
 }
 
 // Read the session without rolling its expiry, as every server function does.
+// Background traffic from an unattended tab therefore can't extend a session.
 const READ_ONLY_SESSION = { disableRefresh: true } as const;
 
 async function loadAuth() {
@@ -244,7 +252,7 @@ async function loadAuth() {
 }
 
 /** List the signed-in user's passkeys without any credential material. */
-export const findPasskeysFn = createServerFn({ method: "GET" })
+export const findPasskeysFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async () => {
 		const { auth, headers } = await loadAuth();
@@ -307,7 +315,7 @@ export const removePasskeyFn = createServerFn({ method: "POST" })
  *
  * Only the number of recovery codes leaves the server, never the codes.
  */
-export const getAccountSecurityFn = createServerFn({ method: "GET" })
+export const getAccountSecurityFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.handler(async ({ context }): Promise<AccountSecurity> => {
 		const security = await getAccountSecurity(db, context.principal.userId);

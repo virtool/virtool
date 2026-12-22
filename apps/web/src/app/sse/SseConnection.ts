@@ -5,11 +5,7 @@ import { SseMessageSchema } from "@virtool/contracts";
 import { reactQueryHandler } from "./reactQueryHandler";
 
 type ConnectionStatus =
-	| "initializing"
-	| "connecting"
-	| "connected"
-	| "abandoned"
-	| "reconnecting";
+	"initializing" | "connecting" | "connected" | "abandoned" | "reconnecting";
 
 let connection: EventSource | null = null;
 let connectionStatus: ConnectionStatus = "initializing";
@@ -66,7 +62,7 @@ async function handleRejectedConnection(): Promise<void> {
 	let status: number;
 
 	try {
-		const response = await window.fetch("/events", { method: "HEAD" });
+		const response = await fetch("/events", { method: "HEAD" });
 		status = response.status;
 	} catch {
 		// The probe never landed, so it says nothing about the session.
@@ -80,8 +76,14 @@ async function handleRejectedConnection(): Promise<void> {
 	}
 
 	if (status === 401) {
-		connectionStatus = "abandoned";
-		endSession();
+		if (await endSession()) {
+			connectionStatus = "abandoned";
+			return;
+		}
+
+		// The cookie was replaced, or the check did not land. The stream is still
+		// wanted.
+		scheduleReconnect();
 		return;
 	}
 
@@ -105,7 +107,7 @@ export function establishConnection(): void {
 
 	connection?.close();
 
-	connection = new window.EventSource("/events");
+	connection = new EventSource("/events");
 	connectionStatus = "connecting";
 
 	connection.onopen = () => {
@@ -136,7 +138,7 @@ export function establishConnection(): void {
 		// destroys the only signal the platform gives the client. CLOSED here means the
 		// browser gave up on a response it considered fatal and will not retry on
 		// its own. Anything else is a dropped transport, which it would retry.
-		const rejected = connection?.readyState === window.EventSource.CLOSED;
+		const rejected = connection?.readyState === EventSource.CLOSED;
 
 		connection?.close();
 		connection = null;

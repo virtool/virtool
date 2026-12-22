@@ -67,7 +67,10 @@ beforeEach(() => {
 });
 
 describe("getRoot", () => {
-	it("reports firstUser when the instance has no users", async () => {
+	it("reports firstUser when the instance has only principals", async () => {
+		await seedUser(db, { username: "unknown", kind: "unknown" });
+		await seedUser(db, { username: "virtool", kind: "system" });
+
 		const root = (await callServerFn(handlers, "getRootFn", undefined)) as {
 			firstUser: boolean;
 			version: string;

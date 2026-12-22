@@ -8,18 +8,13 @@ import {
 import {
 	CLIENT_ERROR_NAME,
 	FORBIDDEN_ERROR_NAME,
-	PASSWORD_RESET_REQUIRED_ERROR_NAME,
-	SESSION_NOT_FRESH_ERROR_NAME,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { endSession } = vi.hoisted(() => ({ endSession: vi.fn() }));
+const { followAuthError } = vi.hoisted(() => ({ followAuthError: vi.fn() }));
 
-vi.mock("@app/session", () => ({
-	armSessionEnd: vi.fn(),
-	endSession,
-}));
+vi.mock("@app/session", () => ({ followAuthError }));
 
 const { captureException } = vi.hoisted(() => ({ captureException: vi.fn() }));
 
@@ -93,19 +88,17 @@ describe("shouldRetryQuery", () => {
 		},
 	);
 
-	it.each([
-		UNAUTHORIZED_ERROR_NAME,
-		FORBIDDEN_ERROR_NAME,
-		PASSWORD_RESET_REQUIRED_ERROR_NAME,
-	])("gives up immediately on a server function's %s", (name) => {
-		expect(shouldRetryQuery(0, serializedAuthError(name, name))).toBe(false);
-	});
+	it.each([UNAUTHORIZED_ERROR_NAME, FORBIDDEN_ERROR_NAME])(
+		"gives up immediately on a server function's %s",
+		(name) => {
+			expect(shouldRetryQuery(0, serializedAuthError(name, name))).toBe(false);
+		},
+	);
 
 	it("keeps retrying an auth error whose name was lost in serialization", () => {
 		// Guards the adapter's whole reason for existing: without `name`, an
 		// UnauthorizedError is indistinguishable from a transient failure and is
-		// retried ~4× over ~15s before the user reaches the login wall. See
-		// VIR-2783 for the end-to-end coverage this cannot provide.
+		// retried ~4× over ~15s before the user reaches the login wall.
 		expect(shouldRetryQuery(0, new Error("Unauthorized"))).toBe(true);
 	});
 
@@ -123,39 +116,16 @@ describe("shouldRetryQuery", () => {
 
 describe("handleQueryError", () => {
 	afterEach(() => {
-		endSession.mockClear();
+		followAuthError.mockClear();
 		captureException.mockClear();
 	});
 
-	it("ends the session when a server function rejects the session", () => {
-		handleQueryError(
-			serializedAuthError(UNAUTHORIZED_ERROR_NAME, "Unauthorized"),
-		);
+	it("hands every error to the auth handler", () => {
+		const error = serializedAuthError(UNAUTHORIZED_ERROR_NAME, "Unauthorized");
 
-		expect(endSession).toHaveBeenCalledTimes(1);
-	});
+		handleQueryError(error);
 
-	it("leaves the session alone when the user merely lacks the role", () => {
-		handleQueryError(serializedAuthError(FORBIDDEN_ERROR_NAME, "Forbidden"));
-
-		expect(endSession).not.toHaveBeenCalled();
-	});
-
-	it("leaves a stale but valid session active for ordinary operations", () => {
-		handleQueryError(
-			serializedAuthError(
-				SESSION_NOT_FRESH_ERROR_NAME,
-				"Recent authentication required",
-			),
-		);
-
-		expect(endSession).not.toHaveBeenCalled();
-	});
-
-	it("leaves the session alone when a query fails for any other reason", () => {
-		handleQueryError(new Error("network down"));
-
-		expect(endSession).not.toHaveBeenCalled();
+		expect(followAuthError).toHaveBeenCalledWith(error);
 	});
 
 	it("reports a drifted contract to Sentry so it fails loudly", () => {

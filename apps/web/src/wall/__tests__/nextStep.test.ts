@@ -4,17 +4,19 @@ import { createFakeAccount } from "@tests/fake/account";
 import { mockGetAccount, userServerFnMocks } from "@tests/server-fn/users";
 import {
 	MFA_ENROLLMENT_REQUIRED_ERROR_NAME,
-	PASSWORD_RESET_REQUIRED_ERROR_NAME,
+	PASSWORD_CHANGE_REQUIRED_ERROR_NAME,
 	SETUP_REQUIRED_ERROR_NAME,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { getAuthNextStep } from "../authStep";
 import { rootQueryKeys } from "../keys";
-import {
-	getAuthNextStep,
-	getAuthNextStepRoute,
-	resolveAuthNextStep,
-} from "../nextStep";
+import { getAuthNextStepRoute, resolveAuthNextStep } from "../nextStep";
+
+vi.mock("@server/users/functions", async () => {
+	const { userServerFnMocks } = await import("@tests/server-fn/users");
+	return userServerFnMocks;
+});
 
 function namedError(name: string, purpose?: string) {
 	return Object.assign(new Error(name), { name, purpose });
@@ -23,8 +25,8 @@ function namedError(name: string, purpose?: string) {
 describe("getAuthNextStep", () => {
 	it.each([
 		[UNAUTHORIZED_ERROR_NAME, undefined, "login"],
-		[PASSWORD_RESET_REQUIRED_ERROR_NAME, undefined, "password_reset"],
 		[MFA_ENROLLMENT_REQUIRED_ERROR_NAME, undefined, "mfa_enrollment"],
+		[PASSWORD_CHANGE_REQUIRED_ERROR_NAME, undefined, "password_change"],
 		[SETUP_REQUIRED_ERROR_NAME, "email_remediation", "email_remediation"],
 		[SETUP_REQUIRED_ERROR_NAME, "account_completion", "login"],
 	])("maps %s (%s) to %s", (name, purpose, type) => {
@@ -40,12 +42,17 @@ describe("getAuthNextStep", () => {
 describe("getAuthNextStepRoute", () => {
 	it("carries the redirect into the application and every wall", () => {
 		expect(getAuthNextStepRoute({ type: "application" }, "/samples")).toEqual({
-			to: "/samples",
+			href: "/samples",
 		});
-		expect(getAuthNextStepRoute({ type: "application" })).toEqual({ to: "/" });
+		expect(getAuthNextStepRoute({ type: "application" })).toEqual({
+			href: "/",
+		});
 		expect(
 			getAuthNextStepRoute({ type: "mfa_enrollment" }, "/samples"),
 		).toEqual({ to: "/mfa-enrollment", search: { redirect: "/samples" } });
+		expect(
+			getAuthNextStepRoute({ type: "password_change" }, "/samples"),
+		).toEqual({ to: "/password-change", search: { redirect: "/samples" } });
 		expect(
 			getAuthNextStepRoute({ type: "email_remediation" }, "/samples"),
 		).toEqual({ to: "/email-remediation", search: { redirect: "/samples" } });
@@ -64,9 +71,9 @@ describe("resolveAuthNextStep", () => {
 		queryClient.setQueryData(rootQueryKeys.all(), { firstUser: true });
 		queryClient.setQueryData(
 			accountQueryKeys.all(),
-			createFakeAccount({ handle: "previous" }),
+			createFakeAccount({ username: "previous" }),
 		);
-		const account = createFakeAccount({ handle: "current" });
+		const account = createFakeAccount({ username: "current" });
 		const getAccount = mockGetAccount(account);
 
 		await expect(resolveAuthNextStep(queryClient)).resolves.toEqual({

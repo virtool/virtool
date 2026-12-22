@@ -1,4 +1,22 @@
-export * from "./accountCredentials";
+/**
+ * Framework-independent types, schemas, and constants for wire shapes that a
+ * server writes and a client reads, so neither side depends on the other's
+ * modules.
+ *
+ * Search here before you declare a wire shape. Import names directly from this
+ * package and do not re-export them through an app feature. Keep client-only
+ * request state in the app, and data-layer options, values, errors, and row
+ * types in `@virtool/data`.
+ *
+ * The manual on the site renders its request tables from the public API's
+ * request schemas. Give each field of those schemas a description that API
+ * users can read. Set `documentedType` with `.meta()` when the type that the
+ * schema accepts is not the type to show.
+ *
+ * Server-only helpers live in subpaths so Node APIs stay out of the browser
+ * graph.
+ */
+
 export * from "./administrators";
 export * from "./analyses";
 export * from "./apiKeys";
@@ -9,7 +27,6 @@ export * from "./email";
 export * from "./emailAddress";
 export * from "./errors";
 export * from "./groups";
-export * from "./handle";
 export * from "./hmms";
 export * from "./indexes";
 export * from "./invitations";
@@ -37,4 +54,7 @@ export * from "./subtractions";
 export * from "./tasks";
 export * from "./timestamps";
 export * from "./uploads";
+export * from "./username";
+export * from "./userOperations";
 export * from "./users";
+export * from "./validation";

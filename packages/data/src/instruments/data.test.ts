@@ -167,9 +167,9 @@ describe("canCreateFromInstrument", () => {
 	});
 
 	it("allows only members of an owning group when the instrument is owned", async () => {
-		const member = await seedUser(db, { handle: "member" });
-		const outsider = await seedUser(db, { handle: "outsider" });
-		const loner = await seedUser(db, { handle: "loner" });
+		const member = await seedUser(db, { username: "member" });
+		const outsider = await seedUser(db, { username: "outsider" });
+		const loner = await seedUser(db, { username: "loner" });
 		const bench = await seedGroup(db, { name: "bench" });
 		const core = await seedGroup(db, { name: "core" });
 		const other = await seedGroup(db, { name: "other" });

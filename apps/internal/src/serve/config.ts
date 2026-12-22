@@ -1,4 +1,4 @@
-import { resolveFileBacked } from "@virtool/contracts/env";
+import { resolveFileBacked } from "@virtool/env";
 import type { StorageConfig } from "@virtool/storage";
 
 /**
@@ -39,10 +39,6 @@ export type Config = {
  * Named explicitly rather than derived, because the `<KEY>_FILE` resolution
  * below walks this list: a key missing from it silently loses its file variant
  * and reads only the plain environment.
- *
- * `VT_SENTRY_DSN` is here even though `@virtool/sentry` can read it itself.
- * `readDsn` goes straight to `process.env` and so would skip the file variant;
- * the DSN is resolved here and passed to `Sentry.init` explicitly instead.
  */
 const KEYS = [
 	"VT_JOBS_API_HOST",
@@ -110,9 +106,9 @@ function readNumber(
  *
  * `@virtool/storage` owns the shape but reads no environment of its own, so
  * each host application resolves it. This is a hand-rolled counterpart to the
- * zod schema in `apps/web/src/server/config.ts` rather than a shared parser:
- * this service deliberately carries no zod, and the two only have to agree on
- * the variable names, which are the deployment's contract either way.
+ * zod schema in `apps/web/src/server/configSchema.ts` rather than a shared
+ * parser: this service deliberately carries no zod, and the two only have to
+ * agree on the variable names, which are the deployment's contract either way.
  */
 function buildStorage(resolved: NodeJS.ProcessEnv): StorageConfig {
 	const backend = present(resolved.VT_STORAGE_BACKEND);
@@ -158,7 +154,7 @@ function buildStorage(resolved: NodeJS.ProcessEnv): StorageConfig {
  * Resolve configuration from the environment.
  *
  * Every key also accepts a `<KEY>_FILE` variant naming a file to read the value
- * from, via the resolver shared with `apps/web` in `@virtool/contracts/env`. It
+ * from, via the resolver shared with `apps/web` in `@virtool/env`. It
  * is imported rather than copied so the precedence rule — the file wins over a
  * plain variable of the same name — cannot drift between the two services.
  *

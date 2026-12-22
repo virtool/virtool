@@ -2,7 +2,6 @@ import type { ErrorEvent, EventHint } from "@sentry/tanstackstart-react";
 import {
 	CLIENT_ERROR_NAME,
 	FORBIDDEN_ERROR_NAME,
-	PASSWORD_RESET_REQUIRED_ERROR_NAME,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
 import { describe, expect, it } from "vitest";
@@ -55,25 +54,14 @@ describe("dropExpectedClientErrors", () => {
 		expect(result).toBeNull();
 	});
 
-	it("drops a password-reset restriction", () => {
-		const result = dropExpectedClientErrors(
-			{} as ErrorEvent,
-			{
-				originalException: namedError(
-					PASSWORD_RESET_REQUIRED_ERROR_NAME,
-					"Password reset required",
-				),
-			} as EventHint,
-		);
-
-		expect(result).toBeNull();
-	});
-
 	it("drops an event whose original exception is a ClientError", () => {
 		const result = dropExpectedClientErrors(
 			{} as ErrorEvent,
 			{
-				originalException: new ClientError("Invalid handle or password.", 401),
+				originalException: new ClientError(
+					"Incorrect username or password.",
+					401,
+				),
 			} as EventHint,
 		);
 

@@ -2,11 +2,17 @@ import { createServerFn } from "@tanstack/react-start";
 import {
 	type CacheUsageSnapshot,
 	MAX_UPLOAD_SIZE,
+	MINIMUM_PASSWORD_LENGTH_CEILING,
+	MINIMUM_PASSWORD_LENGTH_FLOOR,
 	mfaPolicies,
 	type SampleGroup,
 	type Settings,
 	sampleGroups,
+	UPLOAD_SWEEP_AGE_DAYS_CEILING,
+	UPLOAD_SWEEP_AGE_DAYS_FLOOR,
+	type UploadUsageSnapshot,
 } from "@virtool/contracts";
+import { hasPasskey } from "@virtool/data/auth/passkeys";
 import { listCacheUsage } from "@virtool/data/caches/usage";
 import {
 	getSettings,
@@ -19,6 +25,7 @@ import {
 	resolveNcbiApiKey,
 	setNcbiApiKey,
 } from "@virtool/data/settings/ncbi";
+import { listUploadUsage } from "@virtool/data/uploads/usage";
 import { getUser } from "@virtool/data/users/data";
 import { z } from "zod";
 import { PROTECTED_OPERATIONS } from "../auth/freshness";
@@ -68,15 +75,14 @@ function rethrowAsHttp(err: unknown): never {
 }
 
 /**
- * Password policy server function. Unauthenticated by necessity — the
- * forced-reset and first-user forms both set a password before any session
- * exists, and they can only apply the configured minimum if they can read it.
+ * Password policy server function. Unauthenticated by necessity because the
+ * first-user form sets a password before any session exists.
  *
  * It returns the minimum length alone rather than the settings row. The rest of
  * that row is instance configuration that no unauthenticated caller has any
  * business reading.
  */
-export const getPasswordPolicyFn = createServerFn({ method: "GET" })
+export const getPasswordPolicyFn = createServerFn({ method: "POST" })
 	.middleware([open()])
 	.handler(async (): Promise<PasswordPolicy> => {
 		const { minimumPasswordLength } = await getSettings(db);
@@ -98,7 +104,12 @@ const updateSettingsSchema = z
 		defaultSourceTypes: z.array(z.string()).optional(),
 		enableSentry: z.boolean().optional(),
 		maxUploadSize: z.number().int().positive().max(MAX_UPLOAD_SIZE).optional(),
-		minimumPasswordLength: z.number().int().min(1).optional(),
+		minimumPasswordLength: z
+			.number()
+			.int()
+			.min(MINIMUM_PASSWORD_LENGTH_FLOOR)
+			.max(MINIMUM_PASSWORD_LENGTH_CEILING)
+			.optional(),
 		sampleAllRead: z.boolean().optional(),
 		sampleAllWrite: z.boolean().optional(),
 		sampleGroup: z
@@ -111,18 +122,29 @@ const updateSettingsSchema = z
 			.optional(),
 		sampleGroupRead: z.boolean().optional(),
 		sampleGroupWrite: z.boolean().optional(),
+		uploadSweepAgeDays: z
+			.number()
+			.int()
+			.min(UPLOAD_SWEEP_AGE_DAYS_FLOOR)
+			.max(UPLOAD_SWEEP_AGE_DAYS_CEILING)
+			.optional(),
+		uploadSweepEnabled: z.boolean().optional(),
 	})
 	.refine((data) => Object.keys(data).length > 0, {
 		message: "At least one setting must be provided.",
 	});
 
-export const getSettingsFn = createServerFn({ method: "GET" })
+export const getSettingsFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])
 	.handler(async (): Promise<Settings> => toSettings(await getSettings(db)));
 
-export const getCacheUsageFn = createServerFn({ method: "GET" })
+export const getCacheUsageFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])
 	.handler(async (): Promise<CacheUsageSnapshot[]> => listCacheUsage(db));
+
+export const getUploadUsageFn = createServerFn({ method: "POST" })
+	.middleware([adminRole("settings")])
+	.handler(async (): Promise<UploadUsageSnapshot[]> => listUploadUsage(db));
 
 export const updateSettingsFn = createServerFn({ method: "POST" })
 	.middleware([adminRole("settings")])
@@ -169,8 +191,9 @@ export const clearNcbiApiKeyFn = createServerFn({ method: "POST" })
  * {@link updateSettingsFn}: `required` restricts every unenrolled user's
  * session, which is more than the `settings` role may decide.
  *
- * `required` is refused until the caller has enrolled, because the policy
- * would otherwise restrict the administrator who set it.
+ * `required` is refused until the caller has confirmed TOTP or registered a
+ * passkey, because the policy would otherwise restrict the administrator who
+ * set it.
  */
 export const setMfaPolicyFn = createServerFn({ method: "POST" })
 	.middleware([
@@ -180,11 +203,14 @@ export const setMfaPolicyFn = createServerFn({ method: "POST" })
 	.validator(z.object({ mfaPolicy: z.enum(mfaPolicies) }))
 	.handler(async ({ context, data }): Promise<Settings> => {
 		if (data.mfaPolicy === "required") {
-			const caller = await getUser(db, context.principal.userId);
+			const [caller, callerHasPasskey] = await Promise.all([
+				getUser(db, context.principal.userId),
+				hasPasskey(db, context.principal.userId),
+			]);
 
-			if (!caller.twoFactorEnabled) {
+			if (!caller.twoFactorEnabled && !callerHasPasskey) {
 				throw new ClientError(
-					"Set up two-factor authentication before requiring it.",
+					"Set up two-factor authentication or add a passkey before requiring two-factor authentication.",
 					409,
 				);
 			}

@@ -34,6 +34,7 @@ export function useCreateLabel() {
 		Error,
 		{ name: string; description: string; color: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn: ({ name, description, color }) =>
 			createLabelFn({ data: { color, description, name } }),
 		onSuccess: (label) => {
@@ -59,6 +60,7 @@ export function useUpdateLabel() {
 		Error,
 		{ labelId: number; name: string; description: string; color: string }
 	>({
+		meta: { errorToast: false },
 		mutationFn: ({ labelId, name, description, color }) =>
 			updateLabelFn({ data: { color, description, labelId, name } }),
 		onSuccess: (label) => {
@@ -80,6 +82,7 @@ export function useDeleteLabel() {
 	const queryClient = useQueryClient();
 
 	return useMutation<null, Error, { labelId: number }>({
+		meta: { errorToast: false },
 		mutationFn: ({ labelId }) => deleteLabelFn({ data: { labelId } }),
 		onSuccess: (_data, { labelId }) => {
 			invalidateChange(queryClient, {

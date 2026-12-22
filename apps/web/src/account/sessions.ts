@@ -35,6 +35,7 @@ export function useRevokeBrowserSession() {
 	);
 
 	return useMutation<null, Error, { managementId: number }>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({
@@ -52,6 +53,7 @@ export function useRevokeOtherBrowserSessions() {
 	);
 
 	return useMutation<{ revoked: number }, Error>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: () => {
 			queryClient.invalidateQueries({

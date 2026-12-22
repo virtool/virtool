@@ -1,9 +1,9 @@
-import { endSession } from "@app/session";
+import { followAuthError } from "@app/session";
 import * as Sentry from "@sentry/tanstackstart-react";
 import {
 	FORBIDDEN_ERROR_NAME,
 	MFA_ENROLLMENT_REQUIRED_ERROR_NAME,
-	PASSWORD_RESET_REQUIRED_ERROR_NAME,
+	PASSWORD_CHANGE_REQUIRED_ERROR_NAME,
 	SESSION_NOT_FRESH_ERROR_NAME,
 	SETUP_REQUIRED_ERROR_NAME,
 	UNAUTHORIZED_ERROR_NAME,
@@ -62,10 +62,9 @@ function isValidationError(error: Error): boolean {
  * Surface a contract-drift validation error to the console and Sentry.
  *
  * React Query swallows a rejected `.parse()` into query state, so without this
- * it reaches neither place and the drift fails silently — which is how the
- * index integer-id cutover broke the analysis dialog in production unseen
- * (VIR-2804). The dev console is the only place a developer sees it locally,
- * where Sentry has no DSN; Sentry carries it in production.
+ * it reaches neither place and the drift fails silently. The dev console is the
+ * only place a developer sees it locally, where Sentry has no DSN; Sentry carries
+ * it in production.
  */
 function reportContractDrift(error: Error): void {
 	if (import.meta.env.DEV) {
@@ -78,22 +77,18 @@ function reportContractDrift(error: Error): void {
 /**
  * Handle a settled query or mutation error at the cache boundary.
  *
- * Wired into the query and mutation caches' `onError`. Ends the session when it
- * is gone, and reports a drifted contract so it fails loudly.
+ * Wired into the query and mutation caches' `onError`. Follows an auth failure
+ * to the login wall or a restriction's wall, and reports a drifted contract so
+ * it fails loudly.
  */
 // Server-function errors reach the client with their `name` preserved only
 // because `serverErrorSerializationAdapter` (start.ts) carries it past Router's
-// ShallowErrorPlugin, so a 401 is matched by name here.
+// ShallowErrorPlugin, so auth failures are matched by name.
 //
-// A 403 is deliberately not handled: the session is valid, the user just lacks
-// the role, so bouncing them to the login wall would be wrong. Nor is a
-// `SetupRequiredError`, for a stronger version of the same reason — the caller
-// holds a live setup credential, and ending their session would take it with
-// it and strand them part-way through a flow.
+// An ordinary 403 is deliberately not handled: the session is valid, the user
+// just lacks the role, so bouncing them to the login wall would be wrong.
 export function handleQueryError(error: Error): void {
-	if (error.name === UNAUTHORIZED_ERROR_NAME) {
-		endSession();
-	}
+	followAuthError(error);
 
 	if (isValidationError(error)) {
 		reportContractDrift(error);
@@ -120,8 +115,8 @@ export function shouldRetryQuery(
 	if (
 		error.name === UNAUTHORIZED_ERROR_NAME ||
 		error.name === FORBIDDEN_ERROR_NAME ||
-		error.name === PASSWORD_RESET_REQUIRED_ERROR_NAME ||
 		error.name === MFA_ENROLLMENT_REQUIRED_ERROR_NAME ||
+		error.name === PASSWORD_CHANGE_REQUIRED_ERROR_NAME ||
 		error.name === SESSION_NOT_FRESH_ERROR_NAME ||
 		error.name === SETUP_REQUIRED_ERROR_NAME
 	) {

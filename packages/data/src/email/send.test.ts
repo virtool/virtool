@@ -35,6 +35,25 @@ function stubFetch(response: Response | Promise<Response>) {
 	return fetchMock;
 }
 
+/** Stub a `fetch` that never answers and, like the real one, rejects on abort. */
+function stubPendingFetch() {
+	const fetchMock = vi.fn().mockImplementation((_url, init: RequestInit) => {
+		return new Promise((_resolve, reject) => {
+			function rejectAborted() {
+				reject(new DOMException("aborted", "AbortError"));
+			}
+
+			if (init.signal?.aborted) {
+				rejectAborted();
+			} else {
+				init.signal?.addEventListener("abort", rejectAborted);
+			}
+		});
+	});
+	vi.stubGlobal("fetch", fetchMock);
+	return fetchMock;
+}
+
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
@@ -258,23 +277,14 @@ describe("sendEmailViaResend", () => {
 
 	it("aborts through the caller's signal and reports it as retryable", async () => {
 		const controller = new AbortController();
-
-		vi.stubGlobal(
-			"fetch",
-			vi.fn().mockImplementation((_url, init: RequestInit) => {
-				return new Promise((_resolve, reject) => {
-					init.signal?.addEventListener("abort", () =>
-						reject(new DOMException("aborted", "AbortError")),
-					);
-				});
-			}),
-		);
+		const fetchMock = stubPendingFetch();
 
 		const pending = sendEmailViaResend({
 			...request,
 			signal: controller.signal,
 		});
 
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
 		controller.abort();
 
 		const outcome = await pending;
@@ -314,16 +324,7 @@ describe("sendEmailViaResend", () => {
 	});
 
 	it("marks the internal deadline as a timeout", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn().mockImplementation((_url, init: RequestInit) => {
-				return new Promise((_resolve, reject) => {
-					init.signal?.addEventListener("abort", () =>
-						reject(new DOMException("aborted", "AbortError")),
-					);
-				});
-			}),
-		);
+		stubPendingFetch();
 
 		await expect(
 			sendEmailViaResend({ ...request, timeoutMs: 1 }),

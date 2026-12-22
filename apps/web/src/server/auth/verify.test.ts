@@ -59,23 +59,7 @@ describe("verifyBrowserPrincipal", () => {
 			verifyBrowserPrincipal(db, new Request("https://virtool.test/"), resolve),
 		).resolves.toMatchObject({
 			kind: "browser",
-			sessionId: seeded.sessionId,
-			userId,
-		});
-	});
-
-	it("classifies a forced-reset user without widening their authority", async () => {
-		const userId = await seedUser(db, { forceReset: true });
-		const seeded = await seedSession(db, userId);
-		const resolve = vi.fn().mockResolvedValue({
-			session: { id: seeded.sessionId },
-			user: { id: userId },
-		});
-
-		await expect(
-			verifyBrowserPrincipal(db, new Request("https://virtool.test/"), resolve),
-		).resolves.toMatchObject({
-			kind: "password_reset",
+			username: "alice",
 			sessionId: seeded.sessionId,
 			userId,
 		});
@@ -107,6 +91,25 @@ describe("verifyBrowserPrincipal", () => {
 			),
 		).resolves.toBeNull();
 	});
+
+	it.each(["service", "system", "unknown"] as const)(
+		"rejects a live session held by a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			const seeded = await seedSession(db, userId);
+
+			await expect(
+				verifyBrowserPrincipal(
+					db,
+					new Request("https://virtool.test/"),
+					vi.fn().mockResolvedValue({
+						session: { id: String(seeded.sessionId) },
+						user: { id: String(userId) },
+					}),
+				),
+			).resolves.toBeNull();
+		},
+	);
 
 	it("propagates provider failures", async () => {
 		await expect(
@@ -144,11 +147,36 @@ describe("verifyApiKey", () => {
 
 		await expect(verifyApiKey(db, "ALICE", key)).resolves.toEqual({
 			kind: "api_key",
+			username: "alice",
 			keyId: row?.id,
 			permissions: { ...emptyPermissions(), upload_file: true },
 			userId,
 		});
 	});
+
+	it("accepts a service principal's key", async () => {
+		const userId = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+		const key = await seedApiKey(db, userId, { upload_file: true });
+
+		await expect(verifyApiKey(db, "uploader", key)).resolves.toMatchObject({
+			kind: "api_key",
+			userId,
+			permissions: { ...emptyPermissions(), upload_file: true },
+		});
+	});
+
+	it.each(["system", "unknown"] as const)(
+		"rejects a key held by a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			const key = await seedApiKey(db, userId);
+
+			expect(await verifyApiKey(db, "alice", key)).toBeNull();
+		},
+	);
 
 	it("rejects invalid, inactive, and job-prefixed callers", async () => {
 		const userId = await seedUser(db, { active: false });
@@ -169,7 +197,14 @@ describe("parsers", () => {
 			parseBasicAuthHeader(
 				`Basic ${Buffer.from("alice:key").toString("base64")}`,
 			),
-		).toEqual({ handle: "alice", key: "key" });
+		).toEqual({ username: "alice", key: "key" });
+	});
+
+	it("keeps a cookie value that is not valid percent-encoding", () => {
+		expect(parseCookieHeader("theme=100%; a=b%20c")).toEqual({
+			theme: "100%",
+			a: "b c",
+		});
 	});
 
 	it("rejects malformed Basic credentials", () => {

@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createFakeUserNested } from "@tests/fake/user";
 import { uploadServerFnMocks } from "@tests/server-fn/uploads";
 import { renderWithProviders } from "@tests/setup";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,20 +29,27 @@ describe("<UploadItem />", () => {
 			id: 1,
 			name: "foo.fa",
 			size: 10,
-			user: { id: 1, handle: "bill" },
+			user: { id: 1, username: "bill", kind: "human" },
 		};
 	});
 
-	it("should render", () => {
-		const user = { id: 1, handle: "bill" };
+	it("should render the file with a download link named after it", () => {
+		const user = createFakeUserNested({ id: 1, username: "bill" });
 		renderItem({ ...props, user });
 
-		expect(screen.getByRole("cell", { name: user.handle })).toBeInTheDocument();
+		expect(
+			screen.getByRole("cell", { name: user.username }),
+		).toBeInTheDocument();
 		expect(screen.getByRole("cell", { name: props.name })).toBeInTheDocument();
 		expect(screen.getByText("10.0 B")).toBeInTheDocument();
 		expect(
 			screen.getByRole("button", { name: `Delete ${props.name}` }),
 		).toBeInTheDocument();
+
+		const link = screen.getByRole("link", { name: `Download ${props.name}` });
+
+		expect(link).toHaveAttribute("href", `/uploads/${props.id}`);
+		expect(link).toHaveAttribute("download", props.name);
 	});
 
 	it("should name the file as retrieved when [user=null]", () => {
@@ -55,15 +63,6 @@ describe("<UploadItem />", () => {
 		expect(
 			screen.getByRole("button", { name: `Delete ${props.name}` }),
 		).toBeInTheDocument();
-	});
-
-	it("should link to the download route, named after the file", () => {
-		renderItem(props);
-
-		const link = screen.getByRole("link", { name: `Download ${props.name}` });
-
-		expect(link).toHaveAttribute("href", `/uploads/${props.id}`);
-		expect(link).toHaveAttribute("download", props.name);
 	});
 
 	// Downloading is not gated on the delete permission — every signed-in user

@@ -7,7 +7,6 @@ import * as Sse from "@app/sse/SseConnection";
 import Banner from "@banner/components/Banner";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import SkipLink from "@base/SkipLink";
-import { Toaster } from "@base/Toast";
 import Nav from "@nav/components/Nav";
 import Sidebar from "@nav/components/Sidebar";
 import * as Sentry from "@sentry/tanstackstart-react";
@@ -39,10 +38,12 @@ export const Route = createFileRoute("/_authenticated")({
 		const [
 			{ rootQueryOptions },
 			{ accountQueryOptions },
-			{ getAuthNextStep, getAuthNextStepRoute },
+			{ getAuthNextStep },
+			{ getAuthNextStepRoute },
 		] = await Promise.all([
 			import("@nav/queries"),
 			import("@account/account"),
+			import("@wall/authStep"),
 			import("@wall/nextStep"),
 		]);
 
@@ -87,7 +88,7 @@ function AuthenticatedLayout() {
 
 	useEffect(() => {
 		if (data) {
-			Sentry.setUser({ id: data.id, username: data.handle });
+			Sentry.setUser({ id: data.id, username: data.username });
 		}
 	}, [data]);
 
@@ -117,7 +118,7 @@ function AuthenticatedLayout() {
 					<Banner />
 					<Nav
 						administratorRole={data.administratorRole}
-						handle={data.handle}
+						username={data.username}
 					/>
 				</div>
 
@@ -139,8 +140,6 @@ function AuthenticatedLayout() {
 			<Suspense fallback={null}>
 				<UploadOverlay />
 			</Suspense>
-
-			<Toaster />
 		</>
 	);
 }

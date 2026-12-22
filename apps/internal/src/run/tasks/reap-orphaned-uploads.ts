@@ -1,4 +1,9 @@
-import { ORPHAN_AGE_SECONDS, reapUploads } from "@virtool/data/uploads/data";
+import { getSettings } from "@virtool/data/settings/data";
+import {
+	reapStaleUploads,
+	sweepDeletedUploads,
+} from "@virtool/data/uploads/data";
+import { recordUploadUsage } from "@virtool/data/uploads/usage";
 import { z } from "zod";
 import { defineTask } from "../framework/define";
 import type { TaskContext } from "./registry";
@@ -11,13 +16,24 @@ import type { TaskContext } from "./registry";
  */
 const payload = z.object({});
 
+const SECONDS_PER_DAY = 24 * 60 * 60;
+
 /**
- * Delete reserved uploads that no sample claims.
+ * Delete unfinished uploads, and finish the removal of deleted uploads.
  *
- * The body is one call. The candidate count is known before the loop starts and
- * each iteration costs a round trip to object storage, so this reports a
- * position within the step rather than jumping 0 to 100. `report` takes a
- * fraction where the data layer publishes percent.
+ * The settings row gives the age for unfinished uploads and can turn the sweep
+ * off. A task still spawns while the sweep is off, and completes without
+ * deleting anything.
+ *
+ * Each run then records an upload usage snapshot, also when the sweep is off.
+ * It records after the sweep, so that the snapshot shows the result of the run.
+ * The snapshot is keyed by the task ID, so a reclaimed task records it only
+ * one time.
+ *
+ * The type keeps the name of the sweep it once ran, because rows already
+ * written carry it.
+ *
+ * `report` takes a fraction where the data layer publishes percent.
  */
 export const reapOrphanedUploadsTask = defineTask<typeof payload, TaskContext>({
 	type: "reap_orphaned_uploads",
@@ -25,45 +41,51 @@ export const reapOrphanedUploadsTask = defineTask<typeof payload, TaskContext>({
 	// The name is written to the row's `step` column, which is what the UI shows
 	// and what rows already written carry, so it is fixed.
 	steps: ["reap"],
-	async run({ ctx, helpers, logger, signal }) {
+	async run({ ctx, helpers, logger, signal, taskId }) {
 		await helpers.runStep("reap", async (report) => {
-			const orphaned = await reapUploads(
+			const { uploadSweepAgeDays, uploadSweepEnabled } = await getSettings(
 				ctx.db,
-				ctx.storage,
-				logger,
-				"orphaned",
-				ORPHAN_AGE_SECONDS,
-				async (percent) => {
-					report(percent / 100);
-				},
-				signal,
 			);
 
-			if (orphaned.found > 0) {
-				logger.info(
-					{ found: orphaned.found, deleted: orphaned.deleted },
-					"reaped orphaned reserved uploads",
+			const ageSeconds = uploadSweepAgeDays * SECONDS_PER_DAY;
+
+			if (uploadSweepEnabled) {
+				const stale = await reapStaleUploads(
+					ctx.db,
+					ctx.storage,
+					logger,
+					ageSeconds,
+					signal,
 				);
+
+				if (stale.found > 0) {
+					logger.info(
+						{ found: stale.found, deleted: stale.deleted },
+						"reaped stale pending uploads",
+					);
+				}
+
+				const swept = await sweepDeletedUploads(
+					ctx.db,
+					ctx.storage,
+					logger,
+					async (percent) => {
+						report(percent / 100);
+					},
+					signal,
+				);
+
+				if (swept.objects > 0 || swept.rows > 0) {
+					logger.info(
+						{ objects: swept.objects, rows: swept.rows },
+						"swept deleted uploads",
+					);
+				}
+			} else {
+				logger.info("upload sweep is disabled");
 			}
 
-			// Chunked uploads reserved but never finalized leave unfinished rows the
-			// reserved sweep above does not match. Clear those in the same run.
-			const stale = await reapUploads(
-				ctx.db,
-				ctx.storage,
-				logger,
-				"stale",
-				ORPHAN_AGE_SECONDS,
-				undefined,
-				signal,
-			);
-
-			if (stale.found > 0) {
-				logger.info(
-					{ found: stale.found, deleted: stale.deleted },
-					"reaped stale pending uploads",
-				);
-			}
+			await recordUploadUsage(ctx.db, taskId, ageSeconds);
 		});
 	},
 });

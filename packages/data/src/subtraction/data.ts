@@ -28,6 +28,8 @@ import { users } from "../db/schema/users";
 import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { lockUploadForUse, whereUploadNotDeleted } from "../uploads/data";
+import { selectSetUpUsername } from "../users/username";
 
 /** Fields accepted when creating a subtraction. */
 export type CreateSubtractionValues = {
@@ -61,8 +63,8 @@ export type SubtractionFileValues = {
  * The upload a subtraction was created from, as {@link getSubtractionUpload}
  * resolves it.
  *
- * Every field but the id mirrors a nullable column. A row without a
- * `storageKey` names no retrievable object, and nothing recomposes one.
+ * Every field but the id mirrors a nullable column. A null `storageKey` means
+ * the upload has no object.
  */
 export type SubtractionUploadFile = {
 	id: number;
@@ -90,7 +92,10 @@ export class SubtractionAlreadyFinalizedError extends AppError {}
  */
 export class SubtractionNotOwnedError extends AppError {}
 
-/** Thrown when the upload a subtraction is created from does not exist. */
+/**
+ * Thrown when the upload a subtraction is created from does not exist, is
+ * deleted or unfinished, or is not a subtraction upload.
+ */
 export class SubtractionUploadNotFoundError extends AppError {}
 
 const jobUser = alias(users, "job_user");
@@ -118,19 +123,23 @@ function selectSubtractionsWithResources(db: DbOrTx) {
 			)`,
 			uploadId: uploads.id,
 			uploadName: uploads.name,
-			userId: users.id,
-			userHandle: users.handle,
+			user: {
+				id: users.id,
+				username: selectSetUpUsername(users.username),
+				kind: users.kind,
+			},
 			jobId: jobs.id,
 			jobCreatedAt: jobs.created_at,
 			jobState: jobs.state,
 			jobSteps: jobs.steps,
 			jobWorkflow: jobs.workflow,
 			jobUserId: jobUser.id,
-			jobUserHandle: jobUser.handle,
+			jobUsername: jobUser.username,
+			jobUserKind: jobUser.kind,
 		})
 		.from(subtractions)
 		.leftJoin(uploads, eq(subtractions.upload_id, uploads.id))
-		.leftJoin(users, eq(subtractions.user_id, users.id))
+		.innerJoin(users, eq(subtractions.user_id, users.id))
 		.leftJoin(jobs, eq(subtractions.job_id, jobs.id))
 		.leftJoin(jobUser, eq(jobs.user_id, jobUser.id));
 }
@@ -156,7 +165,11 @@ function toMinimal(row: SubtractionResourceRow): SubtractionMinimal {
 					user:
 						row.jobUserId == null
 							? null
-							: { id: row.jobUserId, handle: row.jobUserHandle ?? "" },
+							: {
+									id: row.jobUserId,
+									username: row.jobUsername ?? "",
+									kind: row.jobUserKind ?? "unknown",
+								},
 					// `jobs.workflow` carries no constraint, so it arrives as free
 					// text; only the union members are ever written there.
 					workflow: (row.jobWorkflow ?? "create_subtraction") as JobWorkflow,
@@ -172,10 +185,7 @@ function toMinimal(row: SubtractionResourceRow): SubtractionMinimal {
 		nickname: row.nickname,
 		ready: row.ready,
 		sampleCount: row.sampleCount,
-		user:
-			row.userId == null
-				? null
-				: { id: row.userId, handle: row.userHandle ?? "" },
+		user: row.user,
 	};
 }
 
@@ -321,9 +331,9 @@ async function checkSubtractionExists(
  * {@link getSubtraction}: an upload's `storage_key` must not be returned.
  *
  * Returns null when the subtraction does not exist, names no upload, or names a
- * removed one. Every column here is nullable, so the fields are handed back as
- * they stand — a caller that needs the bytes checks `storageKey` itself, because
- * there is no fallback that finds the object.
+ * deleted one. Every column here is nullable, so the fields are handed back as
+ * they stand. A caller that needs the bytes checks `storageKey` itself, because
+ * a null key means the upload has no object.
  */
 export async function getSubtractionUpload(
 	db: DbOrTx,
@@ -342,7 +352,7 @@ export async function getSubtractionUpload(
 			and(
 				eq(subtractions.id, subtractionId),
 				eq(subtractions.deleted, false),
-				eq(uploads.removed, false),
+				whereUploadNotDeleted(),
 			),
 		)
 		.limit(1);
@@ -414,14 +424,10 @@ export async function createSubtraction(
 	db: Db,
 	values: CreateSubtractionValues,
 ): Promise<Subtraction> {
-	const newId = await db.transaction(async (tx) => {
-		const upload = await tx
-			.select({ id: uploads.id })
-			.from(uploads)
-			.where(eq(uploads.id, values.uploadId))
-			.limit(1);
+	const { jobId, subtractionId } = await db.transaction(async (tx) => {
+		const upload = await lockUploadForUse(tx, values.uploadId, "subtraction");
 
-		if (upload.length === 0) {
+		if (!upload) {
 			throw new SubtractionUploadNotFoundError();
 		}
 
@@ -457,10 +463,13 @@ export async function createSubtraction(
 				.returning({ id: subtractions.id }),
 		);
 
-		return subtraction.id;
+		return { jobId: job.id, subtractionId: subtraction.id };
 	});
 
-	return getSubtraction(db, newId);
+	await emit("jobs", jobId, "create");
+	await emit("subtractions", subtractionId, "create");
+
+	return getSubtraction(db, subtractionId);
 }
 
 /**

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { rowIdSchema, searchTermSchema } from "@virtool/contracts";
 import {
 	findHmms,
 	getHmm,
@@ -10,7 +11,6 @@ import { z } from "zod";
 import { authenticated, permission } from "../auth/policy";
 import { db } from "../composition";
 import { ClientError } from "../errors";
-import { rowIdSchema, searchTermSchema } from "../validation";
 import { installUpdate } from "./service";
 
 const findHmmsSchema = z.object({
@@ -41,7 +41,7 @@ export const findHmmsFn = createServerFn({ method: "POST" })
 	.validator(findHmmsSchema)
 	.handler(async ({ data }) => findHmms(db, data));
 
-export const getHmmFn = createServerFn({ method: "GET" })
+export const getHmmFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(hmmIdSchema)
 	.handler(async ({ data }) => {

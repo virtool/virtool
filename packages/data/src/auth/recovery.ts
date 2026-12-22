@@ -1,10 +1,12 @@
+import { canAuthenticateWith, normalizeUsername } from "@virtool/contracts";
 import { and, eq, isNull, sql } from "drizzle-orm";
-
+import type { Keyring } from "../crypto/keyring";
 import type { Db, DbOrTx } from "../db/pg";
 import { authAccounts, authSessions } from "../db/schema/auth";
+import { emailOutbox } from "../db/schema/emailOutbox";
 import { setupSessions, setupTokens } from "../db/schema/setup";
 import { users } from "../db/schema/users";
-import { enqueueEmail } from "../email/outbox";
+import { enqueueLinkEmail } from "../email/outbox";
 import { EMAIL_DELIVERY_DEADLINE_SECONDS } from "../email/retry";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
@@ -23,9 +25,13 @@ import { hashToken } from "./tokens";
 const RECOVERY_LIFETIME_MS = 60 * 60 * 1000;
 const EMAILED_RECOVERY_LIFETIME_MS =
 	(EMAIL_DELIVERY_DEADLINE_SECONDS + 60 * 60) * 1000;
+const SELF_SERVICE_REISSUE_DELAY_SECONDS = 60 * 60;
 
 /** A recovery link cannot be issued for the requested account. */
 export class RecoveryNotEligibleError extends AppError {}
+
+/** A recent self-service recovery link is still live for the account. */
+export class RecoveryRecentlyIssuedError extends AppError {}
 
 /** The replacement password matches the current credential. */
 export class RecoveryPasswordReuseError extends AppError {}
@@ -43,6 +49,7 @@ export type IssueRecoveryLinkInput = {
 	issuerUserId?: number;
 	deliveryAvailable: boolean;
 	getRecoveryUrl: (token: string) => string;
+	keyring: Keyring;
 };
 
 /** An administrator's one-time link and bounded delivery result. */
@@ -102,7 +109,41 @@ async function getCredential(
 	return credential;
 }
 
-/** Issue a recovery link, optionally queuing mail in the same transaction. */
+/**
+ * Report whether the user holds a recent live self-service link.
+ *
+ * A link whose email failed doesn't count, because the user never received it.
+ */
+async function hasRecentSelfServiceLink(
+	db: DbOrTx,
+	userId: number,
+): Promise<boolean> {
+	const [recent] = await db
+		.select({ id: setupTokens.id })
+		.from(setupTokens)
+		.leftJoin(emailOutbox, eq(emailOutbox.setup_token_id, setupTokens.id))
+		.where(
+			and(
+				eq(setupTokens.userId, userId),
+				eq(setupTokens.purpose, "password_recovery"),
+				isNull(setupTokens.consumedAt),
+				isNull(setupTokens.supersededAt),
+				sql`${setupTokens.expiresAt} > timezone('utc', clock_timestamp())`,
+				sql`${setupTokens.createdAt} > timezone('utc', clock_timestamp()) - make_interval(secs => ${SELF_SERVICE_REISSUE_DELAY_SECONDS})`,
+				sql`${emailOutbox.status} is distinct from 'failed'`,
+			),
+		)
+		.limit(1);
+	return recent !== undefined;
+}
+
+/**
+ * Issue a recovery link, optionally queuing mail in the same transaction.
+ *
+ * Issuing supersedes the user's earlier links, and the outbox drops mail for a
+ * superseded link. A public request therefore leaves a recent link in place, so
+ * anyone who knows a username can't invalidate the link its owner is waiting for.
+ */
 export async function issueRecoveryLink(
 	db: Db,
 	input: IssueRecoveryLinkInput,
@@ -115,15 +156,21 @@ export async function issueRecoveryLink(
 				authMigratedAt: users.authMigratedAt,
 				email: users.email,
 				emailVerified: users.emailVerified,
-				handle: users.handle,
+				username: users.username,
 				administratorRole: users.administratorRole,
+				kind: users.kind,
 				lifecycleState: users.lifecycleState,
 			})
 			.from(users)
 			.where(eq(users.id, input.userId))
 			.for("update")
 			.limit(1);
-		if (!user?.active || user.lifecycleState !== "normal") {
+		if (
+			!user?.active ||
+			user.lifecycleState !== "normal" ||
+			user.username === null ||
+			!canAuthenticateWith(user.kind, "sign_in")
+		) {
 			throw new RecoveryNotEligibleError();
 		}
 		// An unmigrated account has no email to recover through, so only an
@@ -155,6 +202,12 @@ export async function issueRecoveryLink(
 		if (input.purpose === "password_recovery" && !canEmail) {
 			throw new RecoveryNotEligibleError();
 		}
+		if (
+			input.purpose === "password_recovery" &&
+			(await hasRecentSelfServiceLink(tx, input.userId))
+		) {
+			throw new RecoveryRecentlyIssuedError();
+		}
 		const issued = await issueSetupTokenInTransaction(tx, {
 			userId: input.userId,
 			purpose: input.purpose,
@@ -169,14 +222,15 @@ export async function issueRecoveryLink(
 				delivery: "copy_only" as const,
 			};
 		}
-		const queued = await enqueueEmail(tx, {
+		const queued = await enqueueLinkEmail(tx, input.keyring, {
 			idempotencyKey: `${input.purpose}/${input.userId}/${issued.tokenId}`,
 			recipient: user.email,
 			setupTokenId: issued.tokenId,
 			template: {
 				type: "password_recovery",
-				username: user.handle,
+				username: user.username,
 				recoveryUrl: input.getRecoveryUrl(issued.token),
+				expiresInHours: EMAILED_RECOVERY_LIFETIME_MS / (60 * 60 * 1000),
 			},
 		});
 		if (queued.status !== "queued") {
@@ -197,10 +251,10 @@ export async function issueRecoveryLink(
 	});
 }
 
-/** Resolve a handle to an eligible verified-email recovery target. */
+/** Resolve a username to an eligible verified-email recovery target. */
 export async function getSelfServiceRecoveryTarget(
 	db: Db,
-	handle: string,
+	username: string,
 ): Promise<number | null> {
 	const [row] = await db
 		.select({ id: users.id })
@@ -208,7 +262,7 @@ export async function getSelfServiceRecoveryTarget(
 		.innerJoin(authAccounts, eq(authAccounts.userId, users.id))
 		.where(
 			and(
-				sql`lower(${users.handle}) = ${handle.trim().toLowerCase()}`,
+				eq(users.username, normalizeUsername(username)),
 				eq(users.active, true),
 				eq(users.lifecycleState, "normal"),
 				eq(users.emailVerified, true),
@@ -240,18 +294,50 @@ export async function revokeAdministratorRecoveryLinks(
 	});
 }
 
-/** Change a password and revoke all browser and setup authority atomically. */
+/** The account a recovery changed, and what the change cancelled. */
+export type CompletedPasswordRecovery = {
+	userId: number;
+	/** Whether the change cancelled a live email verification link. */
+	emailVerificationCancelled: boolean;
+};
+
+async function hasLiveEmailVerification(
+	db: DbOrTx,
+	userId: number,
+): Promise<boolean> {
+	const [live] = await db
+		.select({ id: setupTokens.id })
+		.from(setupTokens)
+		.where(
+			and(
+				eq(setupTokens.userId, userId),
+				eq(setupTokens.purpose, "email_verification"),
+				isNull(setupTokens.consumedAt),
+				isNull(setupTokens.supersededAt),
+				sql`${setupTokens.expiresAt} > timezone('utc', clock_timestamp())`,
+			),
+		)
+		.limit(1);
+	return live !== undefined;
+}
+
+/**
+ * Change a password and revoke all browser and setup authority atomically.
+ *
+ * The result can name a cancelled email verification because the caller holds
+ * a recovery link, which already proves control of the account.
+ */
 export async function completePasswordRecovery(
 	db: Db,
 	token: string,
 	purpose: RecoveryPurpose,
 	password: string,
-): Promise<number> {
+): Promise<CompletedPasswordRecovery> {
 	if ((await inspectRecoveryLink(db, token, purpose)) === "unusable") {
 		throw new SetupCredentialError();
 	}
 	const hashed = await hashPassword(password);
-	const userId = await db.transaction(async (tx) => {
+	const completed = await db.transaction(async (tx) => {
 		const [target] = await tx
 			.select({ userId: setupTokens.userId })
 			.from(setupTokens)
@@ -314,9 +400,10 @@ export async function completePasswordRecovery(
 		await tx
 			.update(users)
 			.set({
+				accessRevokedAt: null,
 				password: hashed,
+				passwordChangeRequired: false,
 				lastPasswordChange: new Date(),
-				forceReset: false,
 			})
 			.where(eq(users.id, consumed.userId));
 		await tx
@@ -325,10 +412,14 @@ export async function completePasswordRecovery(
 		await tx
 			.delete(setupSessions)
 			.where(eq(setupSessions.userId, consumed.userId));
+		const emailVerificationCancelled = await hasLiveEmailVerification(
+			tx,
+			consumed.userId,
+		);
 		await invalidateUserSetupTokens(tx, consumed.userId);
 		await queuePasswordChangedEmail(tx, consumed.userId);
-		return consumed.userId;
+		return { userId: consumed.userId, emailVerificationCancelled };
 	});
-	await emit("users", userId, "update");
-	return userId;
+	await emit("users", completed.userId, "update");
+	return completed;
 }

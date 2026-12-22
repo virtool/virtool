@@ -1,10 +1,10 @@
 import { fileURLToPath } from "node:url";
-import { resolveFileBacked } from "@virtool/contracts/env";
 import {
 	acquireDataMigrationsLock,
 	getDataMigration,
 	releaseDataMigrationsLock,
 } from "@virtool/data/data-migrations/data";
+import { resolveFileBacked } from "@virtool/env";
 import type { Logger } from "@virtool/logger";
 import { z } from "zod";
 
@@ -106,6 +106,18 @@ async function doMigrate(env: MigrateEnvValues, logger: Logger): Promise<void> {
 				migrationsTable: "__drizzle_migrations",
 				registry: DATA_MIGRATIONS,
 			});
+
+			if (result.interrupted) {
+				logger.warn(
+					{
+						applied_through: result.appliedThrough,
+						...(result.blockedAt && { blocked_at: result.blockedAt }),
+					},
+					"migrations were interrupted; rerun migrate to continue",
+				);
+				process.exitCode = 1;
+				return;
+			}
 
 			if (result.blockedAt === undefined) {
 				logger.info(

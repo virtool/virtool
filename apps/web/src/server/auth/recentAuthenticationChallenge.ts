@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import {
+	type AuthenticatorTransportFuture,
 	generateAuthenticationOptions,
 	verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
@@ -7,8 +9,11 @@ import { RECENT_AUTHENTICATION_PASSKEY_OPTIONS_PATH } from "@virtool/contracts";
 import {
 	getPasskeyCredentialIds,
 	getUserPasskey,
+	hasPasskey,
 	setPasskeyCounter,
 } from "@virtool/data/auth/passkeys";
+import { getRateLimitKey, spendRateLimit } from "@virtool/data/auth/rateLimits";
+import { hasVerifiedTotp } from "@virtool/data/auth/twoFactor";
 import type { Db } from "@virtool/data/db/pg";
 import type { BetterAuthPlugin } from "better-auth";
 import {
@@ -18,6 +23,10 @@ import {
 } from "better-auth/api";
 import { generateRandomString } from "better-auth/crypto";
 import { z } from "zod";
+import {
+	clearProofAttempts,
+	spendProofAttempt,
+} from "./recentAuthenticationBudget";
 
 export const RECENT_AUTHENTICATION_PATH = "/virtool-session/challenge";
 
@@ -27,6 +36,10 @@ const PASSKEY_CHALLENGE_MAX_AGE_SECONDS = 300;
 
 const PASSKEY_CHALLENGE_TYPE = "step-up";
 
+// A code stays valid for about 90 seconds on the clock of the web instance
+// that checks it. The margin covers an instance whose clock runs behind.
+const USED_CODE_RULE = { window: 120, max: 1 };
+
 const TRANSPORTS = new Set<string>([
 	"ble",
 	"cable",
@@ -35,7 +48,7 @@ const TRANSPORTS = new Set<string>([
 	"nfc",
 	"smart-card",
 	"usb",
-]);
+] satisfies AuthenticatorTransportFuture[]);
 
 const base64Url = z.string().min(1).max(4096);
 
@@ -108,9 +121,23 @@ function getSessionUserId(user: { id: string | number }): number {
 	return userId;
 }
 
-function toTransports(value: string | null): string[] {
-	return (value?.split(",") ?? []).filter((transport) =>
-		TRANSPORTS.has(transport),
+function getUsedCodeKey(userId: number, code: string): string {
+	const digest = createHash("sha256").update(code).digest("hex");
+	return getRateLimitKey("step-up", "code", String(userId), digest);
+}
+
+async function hasSecondFactor(db: Db, userId: number): Promise<boolean> {
+	const [totp, passkey] = await Promise.all([
+		hasVerifiedTotp(db, userId),
+		hasPasskey(db, userId),
+	]);
+	return totp || passkey;
+}
+
+function toTransports(value: string | null): AuthenticatorTransportFuture[] {
+	return (value?.split(",") ?? []).filter(
+		(transport): transport is AuthenticatorTransportFuture =>
+			TRANSPORTS.has(transport),
 	);
 }
 
@@ -121,6 +148,20 @@ function toTransports(value: string | null): string[] {
  * Passkeys use their own ceremony and not Better Auth's
  * `/passkey/verify-authentication`. That endpoint signs in whoever holds the
  * passkey and does not check that it belongs to the user of this session.
+ *
+ * A user with TOTP or a passkey must use one of them, because a password alone
+ * would let a stolen session and a phished password through. Recovery codes
+ * are not accepted: a user who lost their authenticator signs in again with a
+ * recovery code, and the new session is fresh.
+ *
+ * Better Auth counts TOTP failures only at sign-in, so password and TOTP
+ * attempts spend from a per-user budget here. An attempt spends before its
+ * check, so concurrent guesses can't overrun the budget, and a correct proof
+ * gives the budget back. Passkeys spend nothing: an assertion can't be guessed,
+ * and a passkey lets the user through while the budget is spent.
+ *
+ * Direct `auth.api` calls bypass the rate limit, so verification must enter
+ * through the HTTP handler.
  */
 export function recentAuthenticationPlugin({
 	db,
@@ -196,12 +237,61 @@ export function recentAuthenticationPlugin({
 					requireHeaders: true,
 				},
 				async (ctx) => {
+					const userId = getSessionUserId(ctx.context.session.user);
+
+					// Better Auth treats a correct code for an unconfirmed factor as
+					// the end of enrollment. That replaces the session in the middle
+					// of the challenge.
+					if (
+						ctx.body.method === "totp" &&
+						!(await hasVerifiedTotp(db, userId))
+					) {
+						throw new APIError("BAD_REQUEST", {
+							code: "TOTP_NOT_ENABLED",
+							message: "TOTP is not enabled",
+						});
+					}
+
+					// Refused before the password check, so the response says nothing
+					// about the password.
+					if (
+						ctx.body.method === "password" &&
+						(await hasSecondFactor(db, userId))
+					) {
+						throw new APIError("BAD_REQUEST", {
+							code: "SECOND_FACTOR_REQUIRED",
+							message: "A second factor is required",
+						});
+					}
+
 					if (ctx.body.method !== "passkey") {
+						if (!(await spendProofAttempt(db, userId))) {
+							throw new APIError("TOO_MANY_REQUESTS", {
+								code: "STEP_UP_LOCKED",
+								message: "Too many failed attempts",
+							});
+						}
+
 						await verify(ctx.headers, ctx.body);
+
+						if (ctx.body.method === "totp") {
+							const unused = await spendRateLimit(
+								db,
+								getUsedCodeKey(userId, ctx.body.code),
+								USED_CODE_RULE,
+							);
+							if (!unused) {
+								throw new APIError("UNAUTHORIZED", {
+									code: "INVALID_CODE",
+									message: "Invalid code",
+								});
+							}
+						}
+
+						await clearProofAttempts(db, userId);
 						return ctx.json({ status: true });
 					}
 
-					const userId = getSessionUserId(ctx.context.session.user);
 					const cookie = ctx.context.createAuthCookie(PASSKEY_CHALLENGE_COOKIE);
 					const token = await ctx.getSignedCookie(
 						cookie.name,

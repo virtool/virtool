@@ -6,6 +6,9 @@ export const settingsQueryKeys = createQueryKeys("settings");
 /** Query keys for retained workflow-cache usage snapshots. */
 export const cacheUsageQueryKeys = createQueryKeys("cacheUsage");
 
+/** Query keys for retained upload usage snapshots. */
+export const uploadUsageQueryKeys = createQueryKeys("uploadUsage");
+
 /**
  * Query keys for the instance email delivery configuration.
  *

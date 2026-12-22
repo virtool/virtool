@@ -54,10 +54,12 @@ beforeEach(async () => {
 	await db.delete(uploads);
 	await db.delete(users);
 
-	userId = await seedUser(db, { handle: "bob" });
+	userId = await seedUser(db, { username: "bob" });
 });
 
-async function seedUpload(): Promise<number> {
+async function seedUpload(
+	overrides: Partial<typeof uploads.$inferInsert> = {},
+): Promise<number> {
 	return takeFirstOrThrow(
 		await db
 			.insert(uploads)
@@ -65,7 +67,10 @@ async function seedUpload(): Promise<number> {
 				createdAt: new Date(),
 				name: "genome.fa.gz",
 				nameOnDisk: `disk-${Math.random()}`,
+				ready: true,
+				type: "subtraction",
 				userId,
+				...overrides,
 			})
 			.returning({ id: uploads.id }),
 	).id;
@@ -77,7 +82,12 @@ async function linkSample(name: string, subtractionId: number): Promise<void> {
 	const sampleId = takeFirstOrThrow(
 		await db
 			.insert(legacySamples)
-			.values({ name, library_type: "normal", created_at: new Date() })
+			.values({
+				name,
+				library_type: "normal",
+				created_at: new Date(),
+				user_id: userId,
+			})
 			.returning({ id: legacySamples.id }),
 	).id;
 
@@ -177,6 +187,51 @@ describe("findSubtractions", () => {
 		expect(result.items.map((item) => item.name)).toEqual(["Ready"]);
 	});
 
+	it("gives the kind of the owner and of the job's starter", async () => {
+		const systemId = await seedUser(db, {
+			kind: "system",
+			username: "system-owner",
+		});
+		const serviceId = await seedUser(db, {
+			kind: "service",
+			username: "service-starter",
+		});
+		const jobId = takeFirstOrThrow(
+			await db
+				.insert(jobs)
+				.values({
+					created_at: new Date(),
+					state: "running",
+					steps: [],
+					user_id: serviceId,
+					workflow: "create_subtraction",
+				})
+				.returning({ id: jobs.id }),
+		).id;
+
+		await seedSubtraction({ job_id: jobId, user_id: systemId });
+
+		const [item] = (
+			await findSubtractions(db, {
+				page: 1,
+				perPage: 25,
+				term: "",
+				ready: false,
+			})
+		).items;
+
+		expect(item?.user).toEqual({
+			id: systemId,
+			username: "system-owner",
+			kind: "system",
+		});
+		expect(item?.job?.user).toEqual({
+			id: serviceId,
+			username: "service-starter",
+			kind: "service",
+		});
+	});
+
 	it("attaches the owning user and create job", async () => {
 		const jobId = takeFirstOrThrow(
 			await db
@@ -209,7 +264,7 @@ describe("findSubtractions", () => {
 		});
 
 		const [item] = result.items;
-		expect(item?.user).toEqual({ id: userId, handle: "bob" });
+		expect(item?.user).toEqual({ id: userId, username: "bob", kind: "human" });
 		expect(item?.job).toMatchObject({
 			id: jobId,
 			progress: 50,
@@ -324,6 +379,38 @@ describe("createSubtraction", () => {
 
 		expect(await db.select().from(subtractions)).toHaveLength(0);
 		expect(await db.select().from(jobs)).toHaveLength(0);
+	});
+});
+
+describe("createSubtraction uploads", () => {
+	it.each([
+		["unfinished", { ready: false }],
+		["deleted", { deletedAt: new Date() }],
+		["wrong-type", { type: "reads" }],
+	] as const)("rejects an upload that is %s", async (_state, overrides) => {
+		const uploadId = await seedUpload(overrides);
+
+		await expect(
+			createSubtraction(db, {
+				name: "Arabidopsis",
+				nickname: "",
+				uploadId,
+				userId,
+			}),
+		).rejects.toThrow(SubtractionUploadNotFoundError);
+
+		expect(await db.select().from(subtractions)).toHaveLength(0);
+		expect(await db.select().from(jobs)).toHaveLength(0);
+	});
+
+	it("creates more than one subtraction from the same upload", async () => {
+		const uploadId = await seedUpload();
+		const values = { name: "Arabidopsis", nickname: "", uploadId, userId };
+
+		await createSubtraction(db, values);
+		await createSubtraction(db, values);
+
+		expect(await db.select().from(subtractions)).toHaveLength(2);
 	});
 });
 
@@ -450,6 +537,41 @@ describe("client events", () => {
 	function published() {
 		return notify.mock.calls.map(([, payload]) => JSON.parse(payload));
 	}
+
+	it("publishes a new subtraction and its job", async () => {
+		const subtraction = await createSubtraction(db, {
+			name: "Arabidopsis",
+			nickname: "",
+			uploadId: await seedUpload(),
+			userId,
+		});
+
+		expect(published()).toEqual([
+			{
+				domain: "jobs",
+				resource_id: subtraction.job?.id,
+				operation: "create",
+			},
+			{
+				domain: "subtractions",
+				resource_id: subtraction.id,
+				operation: "create",
+			},
+		]);
+	});
+
+	it("publishes nothing when the upload does not exist", async () => {
+		await expect(
+			createSubtraction(db, {
+				name: "Arabidopsis",
+				nickname: "",
+				uploadId: 999_999,
+				userId,
+			}),
+		).rejects.toThrow(SubtractionUploadNotFoundError);
+
+		expect(notify).not.toHaveBeenCalled();
+	});
 
 	it("publishes an edit and a removal", async () => {
 		const subtractionId = await seedSubtraction();

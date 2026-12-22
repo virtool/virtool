@@ -2,23 +2,22 @@
 	"name": "virtool-ui",
 	"private": true,
 	"type": "module",
-	"packageManager": "pnpm@11.23.0",
+	"packageManager": "pnpm@12.30.1",
 	"scripts": {
 		"build": "pnpm -r --filter \"./apps/*\" --filter \"!@virtool/site\" build",
-		"check": "biome check --error-on-warnings apps packages",
+		"check": "biome check --error-on-warnings apps packages scripts && pnpm --filter @virtool/site format:check",
 		"develop": "pnpm --filter @virtool/web develop",
-		"docs:lint": "vale sync && vale --glob='*.{md,mdx}' .",
-		"format": "biome check --write apps packages",
+		"docs:lint": "vale sync && git ls-files -z '*.md' '*.mdx' | xargs -0 vale",
+		"format": "biome check --write apps packages scripts && pnpm --filter @virtool/site format",
 		"knip": "knip",
 		"test": "pnpm -r test",
+		"test:scripts": "node --test 'scripts/*.test.mjs'",
 		"typecheck": "pnpm -r typecheck"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.5.15",
-		"@changesets/changelog-github": "^1.0.0",
-		"@changesets/cli": "^3.0.1",
-		"@types/node": "^26.4.1",
-		"knip": "^6.42.1",
-		"typescript": "^7.0.2"
+		"@biomejs/biome": "^2.6.11",
+		"@types/node": "^26.6.12",
+		"knip": "^6.57.0",
+		"typescript": "^7.1.2"
 	}
 }

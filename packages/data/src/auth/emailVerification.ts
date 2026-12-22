@@ -4,11 +4,11 @@ import {
 	normalizeEmail,
 } from "@virtool/contracts";
 import { and, eq, isNull, sql } from "drizzle-orm";
-
+import type { Keyring } from "../crypto/keyring";
 import type { Db, DbOrTx } from "../db/pg";
 import { setupTokens } from "../db/schema/setup";
 import { users } from "../db/schema/users";
-import { enqueueEmail } from "../email/outbox";
+import { enqueueLinkEmail } from "../email/outbox";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { claimEmail } from "./email";
@@ -33,13 +33,17 @@ export class EmailVerificationRateLimitedError extends AppError {}
 /** The mail service could not accept the verification challenge. */
 export class EmailVerificationUnavailableError extends AppError {}
 
+/** An address-change link belongs to an account other than the signed-in one. */
+export class EmailChangeAccountMismatchError extends AppError {}
+
 /** Inputs for issuing and mailing a verification challenge in a transaction. */
 export type QueueEmailVerificationInput = {
 	userId: number;
 	candidateEmail: string;
 	sourceEmail: string;
-	handle: string;
+	username: string;
 	getVerificationUrl: (token: string) => string;
+	keyring: Keyring;
 };
 
 /** Issue a verification token and queue its message in the caller's transaction. */
@@ -54,13 +58,13 @@ export async function queueEmailVerificationInTransaction(
 		sourceEmail: input.sourceEmail,
 		lifetimeMs: EMAIL_VERIFICATION_LIFETIME_MS,
 	});
-	const queued = await enqueueEmail(tx, {
+	const queued = await enqueueLinkEmail(tx, input.keyring, {
 		idempotencyKey: `email_verification/${input.userId}/${issued.tokenId}`,
 		recipient: input.candidateEmail,
 		setupTokenId: issued.tokenId,
 		template: {
 			type: "email_verification",
-			username: input.handle,
+			username: input.username,
 			verifyUrl: input.getVerificationUrl(issued.token),
 			expiresInHours: EMAIL_VERIFICATION_LIFETIME_MS / (60 * 60 * 1000),
 		},
@@ -74,6 +78,7 @@ export type BeginEmailVerificationInput = {
 	email: string;
 	deliveryAvailable: boolean;
 	getVerificationUrl: (token: string) => string;
+	keyring: Keyring;
 };
 
 /** The non-secret result of queuing an email-verification challenge. */
@@ -104,8 +109,8 @@ export async function beginEmailVerification(
 				authMigratedAt: users.authMigratedAt,
 				email: users.email,
 				emailVerified: users.emailVerified,
-				handle: users.handle,
 				lifecycleState: users.lifecycleState,
+				username: users.username,
 			})
 			.from(users)
 			.where(eq(users.id, input.userId))
@@ -114,7 +119,8 @@ export async function beginEmailVerification(
 		if (
 			!user?.active ||
 			!user.authMigratedAt ||
-			user.lifecycleState !== "normal"
+			user.lifecycleState !== "normal" ||
+			user.username === null
 		) {
 			throw new EmailVerificationError();
 		}
@@ -149,8 +155,9 @@ export async function beginEmailVerification(
 			userId: input.userId,
 			candidateEmail,
 			sourceEmail: user.email,
-			handle: user.handle,
+			username: user.username,
 			getVerificationUrl: input.getVerificationUrl,
+			keyring: input.keyring,
 		});
 		if (!issued.queued) {
 			throw new EmailVerificationUnavailableError();
@@ -226,11 +233,13 @@ export async function completeEmailVerification(
 				),
 			)
 			.limit(1);
-		if (
-			!target ||
-			(expectedUserId !== undefined && expectedUserId !== target.userId)
-		) {
+		if (!target) {
 			throw new SetupCredentialError();
+		}
+		// Thrown before the token is consumed, so the link still works for the
+		// account that requested the change.
+		if (expectedUserId !== undefined && expectedUserId !== target.userId) {
+			throw new EmailChangeAccountMismatchError();
 		}
 		await lockUserSetupCredentials(tx, target.userId);
 		const [challenge] = await tx
@@ -248,8 +257,8 @@ export async function completeEmailVerification(
 				authMigratedAt: users.authMigratedAt,
 				email: users.email,
 				emailVerified: users.emailVerified,
-				handle: users.handle,
 				lifecycleState: users.lifecycleState,
+				username: users.username,
 			})
 			.from(users)
 			.where(eq(users.id, consumed.userId))
@@ -259,6 +268,7 @@ export async function completeEmailVerification(
 			!user?.active ||
 			!user.authMigratedAt ||
 			user.lifecycleState !== "normal" ||
+			user.username === null ||
 			user.email !== challenge?.sourceEmail
 		) {
 			throw new SetupCredentialError();
@@ -284,7 +294,11 @@ export async function completeEmailVerification(
 				supersedeSetupTokens(tx, consumed.userId, "password_recovery"),
 				supersedeSetupTokens(tx, consumed.userId, "administrator_recovery"),
 			]);
-			await queueEmailChangedEmail(tx, consumed.userId, user);
+			await queueEmailChangedEmail(tx, consumed.userId, {
+				email: user.email,
+				emailVerified: user.emailVerified,
+				username: user.username,
+			});
 		}
 		return consumed.userId;
 	});

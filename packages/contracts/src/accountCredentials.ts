@@ -1,36 +1,42 @@
 import { INVALID_EMAIL_MESSAGE, isValidEmail } from "./emailAddress";
+import { checkNewPassword } from "./passwordCheck";
 import {
-	INVALID_HANDLE_MESSAGE,
-	isReservedHandle,
-	isValidHandle,
-	RESERVED_HANDLE_MESSAGE,
-} from "./handle";
-import { checkPasswordLength } from "./passwordPolicy";
+	getReservedUsernameMessage,
+	INVALID_USERNAME_MESSAGE,
+	isReservedUsername,
+	isValidUsername,
+	normalizeUsername,
+} from "./username";
 
-/** The handle, email, and password for a new account. */
+/** The username, email, and password for a new account. */
 export type AccountCredentials = {
 	email: string;
-	handle: string;
+	username: string;
 	password: string;
 };
 
 /**
- * Check new account credentials against the handle, email, and password rules.
+ * Check new account credentials against the username, email, and password
+ * rules.
  *
- * Throws an `Error` with a message that a form can show to the user.
+ * Server-only, because the password rules include the common-password list.
+ *
+ * The username is checked in its normalized form, so the caller may pass it in
+ * any case. Throws an `Error` with a message that a form can show to the user.
  */
 export function checkAccountCredentials(
 	credentials: AccountCredentials,
 	minimumPasswordLength: number,
 ): void {
-	if (!isValidHandle(credentials.handle)) {
-		throw new Error(INVALID_HANDLE_MESSAGE);
+	const username = normalizeUsername(credentials.username);
+	if (!isValidUsername(username)) {
+		throw new Error(INVALID_USERNAME_MESSAGE);
 	}
-	if (isReservedHandle(credentials.handle)) {
-		throw new Error(RESERVED_HANDLE_MESSAGE);
+	if (isReservedUsername(username)) {
+		throw new Error(getReservedUsernameMessage(username));
 	}
 	if (!isValidEmail(credentials.email)) {
 		throw new Error(INVALID_EMAIL_MESSAGE);
 	}
-	checkPasswordLength(credentials.password, minimumPasswordLength);
+	checkNewPassword(credentials.password, minimumPasswordLength);
 }

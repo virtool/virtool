@@ -29,6 +29,9 @@ type GroupMembershipFieldProps = {
 	/** Called when the primary group changes */
 	onPrimaryGroupChange: (id: number | null) => void;
 
+	/** What the groups belong to, as the messages name it */
+	noun?: string;
+
 	/** Content shown instead of the combobox, such as a loading or error state */
 	addPlaceholder?: ReactNode;
 };
@@ -48,6 +51,7 @@ export default function GroupMembershipField({
 	onAdd,
 	onRemove,
 	onPrimaryGroupChange,
+	noun = "user",
 	addPlaceholder,
 }: GroupMembershipFieldProps) {
 	const [results, term, setTerm] = useFuse<GroupMinimal>(groups, ["name"]);
@@ -65,7 +69,7 @@ export default function GroupMembershipField({
 
 		if (memberIds.size >= groups.length) {
 			return (
-				<p className="text-gray-500">This user is a member of every group.</p>
+				<p className="text-gray-500">This {noun} is a member of every group.</p>
 			);
 		}
 
@@ -92,7 +96,7 @@ export default function GroupMembershipField({
 		if (sortedMembers.length === 0) {
 			return (
 				<p className="mt-4 text-gray-500">
-					This user is not a member of any groups.
+					This {noun} is not a member of any groups.
 				</p>
 			);
 		}

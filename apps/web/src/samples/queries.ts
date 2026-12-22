@@ -13,6 +13,7 @@ import {
 } from "@server/samples/functions";
 import {
 	keepPreviousData,
+	type MutationMeta,
 	queryOptions,
 	useMutation,
 	useQuery,
@@ -30,8 +31,8 @@ import type {
 	SampleSortField,
 	SortDirection,
 } from "@virtool/contracts";
-import { union } from "es-toolkit";
 import { useEffect } from "react";
+import { getToggledLabels } from "./labels";
 import type { CreateSampleRequest, SampleUpdate } from "./types";
 
 /** A label carried by at least one of the selected samples */
@@ -180,6 +181,7 @@ export function useRecordSampleView(sampleId: number) {
 	const queryClient = useQueryClient();
 
 	const { mutate } = useMutation<null, Error, number>({
+		meta: { errorToast: false },
 		mutationFn: (id) =>
 			recordSampleViewFn({ data: { sampleId: id } }) as Promise<null>,
 		onSuccess: () => {
@@ -242,6 +244,7 @@ export function useCreateSample() {
 	const queryClient = useQueryClient();
 
 	return useMutation<Sample, Error, CreateSampleRequest>({
+		meta: { errorToast: false },
 		mutationFn: ({
 			name,
 			isolate,
@@ -296,6 +299,7 @@ export function useCreateSamples() {
 	const queryClient = useQueryClient();
 
 	return useMutation<CreateSamplesResult, Error, CreateSampleRequest[]>({
+		meta: { errorToast: false },
 		mutationFn: async (requests) => {
 			const results = await Promise.allSettled(
 				requests.map(
@@ -352,10 +356,11 @@ export function useCreateSamples() {
  *
  * @returns A mutator for updating a sample
  */
-export function useUpdateSample(sampleId: number) {
+export function useUpdateSample(sampleId: number, meta?: MutationMeta) {
 	const queryClient = useQueryClient();
 
 	return useMutation<Sample, Error, { update: SampleUpdate }>({
+		meta,
 		mutationFn: ({ update }) =>
 			updateSampleFn({
 				data: { sampleId, ...update },
@@ -379,6 +384,7 @@ export function useDeleteSample() {
 	const queryClient = useQueryClient();
 
 	return useMutation<null, Error, { sampleId: number }>({
+		meta: { errorToast: false },
 		mutationFn: ({ sampleId }) =>
 			deleteSampleFn({ data: { sampleId } }) as Promise<null>,
 		onSuccess: (_data, { sampleId }) => {
@@ -433,25 +439,12 @@ export function useUpdateLabel(
 	const queryClient = useQueryClient();
 
 	return useMutation<Sample[], Error, number>({
-		mutationFn: (labelId) => {
-			const clicked = selectedLabels.find((label) => label.id === labelId);
-			const allLabeled = clicked?.allLabeled === true;
-
-			return Promise.all(
-				selectedSamples.map((sample) => {
-					const labelIds = sample.labels.map((label) => label.id);
-
-					return updateSampleFn({
-						data: {
-							sampleId: sample.id,
-							labels: allLabeled
-								? labelIds.filter((id) => id !== labelId)
-								: union(labelIds, [labelId]),
-						},
-					}) as Promise<Sample>;
-				}),
-			);
-		},
+		mutationFn: (labelId) =>
+			Promise.all(
+				getToggledLabels(selectedLabels, selectedSamples, labelId).map(
+					(data) => updateSampleFn({ data }) as Promise<Sample>,
+				),
+			),
 		onSuccess: (samples) => {
 			invalidateChanges(
 				queryClient,

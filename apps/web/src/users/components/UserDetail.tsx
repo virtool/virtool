@@ -1,5 +1,4 @@
 import { useFetchAccount } from "@account/account";
-import { useCheckAdminRole } from "@administration/hooks";
 import Alert from "@base/Alert";
 import { InitialIcon, UserAvatar } from "@base/Icon";
 import Label from "@base/Label";
@@ -10,16 +9,18 @@ import {
 	useSuspenseUser,
 	useUpdateUser,
 } from "@users/queries";
-import { hasSufficientAdminRole } from "@virtool/contracts";
+import { canEditUser, canManageUser, canResetTotp } from "@users/utils";
 import { CircleAlert, MailClock, ShieldUserIcon } from "lucide-react";
+import { ConvertToServiceAccount } from "./ConvertToServiceAccount";
 import { DeletePendingUser } from "./DeletePendingUser";
-import Handle from "./Handle";
 import { InvitationControls } from "./InvitationControls";
-import Password from "./Password";
+import RecoveryLink from "./RecoveryLink";
 import { ResetUserTotp } from "./ResetUserTotp";
+import { RevokeUserAccess } from "./RevokeUserAccess";
 import { UserActivationBanner } from "./UserActivationBanner";
 import UserAdministratorRole from "./UserAdministratorRole";
 import UserGroups from "./UserGroups";
+import Username from "./Username";
 import UserPermissions from "./UserPermissions";
 
 type UserDetailProps = {
@@ -33,23 +34,27 @@ type UserDetailProps = {
 export default function UserDetail({ userId }: UserDetailProps) {
 	const { data } = useSuspenseUser(userId);
 	const { data: account } = useFetchAccount();
-	const { hasPermission: canEdit } = useCheckAdminRole(
-		data.administratorRole === null ? "users" : "full",
-	);
+	const canEdit = canEditUser(account, data);
 
 	const isInvited = data.lifecycleState === "pending";
 	const { data: invitation } = useQuery({
 		...invitationQueryOptions(userId),
-		enabled: isInvited && Boolean(canEdit),
+		enabled: isInvited && canEdit,
 	});
 
 	const mutation = useUpdateUser();
 
-	const canResetTotp =
-		data.twoFactorEnabled &&
-		account !== undefined &&
-		account.id !== userId &&
-		hasSufficientAdminRole("full", account.administratorRole);
+	const showResetTotp = canResetTotp(account, data);
+	const showRevokeAccess = canManageUser(account, data, "access_revoke");
+	const showConvert = canManageUser(account, data, "service_account_convert");
+	const showActivation =
+		!data.active || canManageUser(account, data, "deactivate");
+	const showDangerZone =
+		isInvited ||
+		showResetTotp ||
+		showRevokeAccess ||
+		showConvert ||
+		showActivation;
 
 	if (!canEdit) {
 		return (
@@ -63,16 +68,7 @@ export default function UserDetail({ userId }: UserDetailProps) {
 		);
 	}
 
-	const {
-		handle,
-		administratorRole,
-		id,
-		groups,
-		primaryGroup,
-		permissions,
-		lastPasswordChange,
-		forceReset,
-	} = data;
+	const { administratorRole, id, groups, primaryGroup, permissions } = data;
 
 	return (
 		<div>
@@ -88,8 +84,8 @@ export default function UserDetail({ userId }: UserDetailProps) {
 							</>
 						) : (
 							<>
-								<UserAvatar size="xl" handle={handle} />
-								<span>{handle}</span>
+								<UserAvatar size="xl" username={data.username} />
+								<span>{data.username}</span>
 							</>
 						)}
 					</h2>
@@ -110,13 +106,8 @@ export default function UserDetail({ userId }: UserDetailProps) {
 			) : (
 				<>
 					<UserAdministratorRole id={id} role={administratorRole} />
-					<Handle key={`handle-${id}`} id={id} handle={handle} />
-					<Password
-						key={id}
-						id={id}
-						lastPasswordChange={lastPasswordChange}
-						forceReset={forceReset}
-					/>
+					<Username key={`username-${id}`} id={id} username={data.username} />
+					<RecoveryLink userId={id} />
 				</>
 			)}
 
@@ -131,27 +122,39 @@ export default function UserDetail({ userId }: UserDetailProps) {
 				<UserPermissions permissions={permissions} />
 			</div>
 
-			<section>
-				<SectionHeader level={3}>
-					<h3>Danger Zone</h3>
-				</SectionHeader>
-				{isInvited ? (
-					<DeletePendingUser userId={id} email={invitation?.email} />
-				) : (
-					<>
-						{canResetTotp && <ResetUserTotp userId={id} handle={handle} />}
-						<UserActivationBanner
-							onClick={() =>
-								mutation.mutate({
-									userId: id,
-									update: { active: !data.active },
-								})
-							}
-							verb={data.active ? "deactivate" : "activate"}
-						/>
-					</>
-				)}
-			</section>
+			{showDangerZone && (
+				<section>
+					<SectionHeader level={3}>
+						<h3>Danger Zone</h3>
+					</SectionHeader>
+					{isInvited ? (
+						<DeletePendingUser userId={id} email={invitation?.email} />
+					) : (
+						<>
+							{showResetTotp && (
+								<ResetUserTotp userId={id} username={data.username} />
+							)}
+							{showRevokeAccess && (
+								<RevokeUserAccess userId={id} username={data.username} />
+							)}
+							{showConvert && (
+								<ConvertToServiceAccount userId={id} username={data.username} />
+							)}
+							{showActivation && (
+								<UserActivationBanner
+									onClick={() =>
+										mutation.mutate({
+											userId: id,
+											update: { active: !data.active },
+										})
+									}
+									verb={data.active ? "deactivate" : "activate"}
+								/>
+							)}
+						</>
+					)}
+				</section>
+			)}
 		</div>
 	);
 }

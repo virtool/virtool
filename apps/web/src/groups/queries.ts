@@ -29,12 +29,21 @@ import type { PermissionsUpdate } from "./types";
  * @param term - The search term to filter groups by
  * @returns A paginated list of the group search results
  */
-export function useInfiniteFindGroups(perPage: number, term: string) {
+export function useInfiniteFindGroups(
+	perPage: number,
+	term: string,
+	excludeIds: readonly number[],
+) {
 	return useInfiniteQuery<GroupSearchResult>({
-		queryKey: groupQueryKeys.infiniteList([perPage, term]),
+		queryKey: groupQueryKeys.infiniteList([perPage, term, excludeIds]),
 		queryFn: ({ pageParam }) =>
 			findGroupsFn({
-				data: { term, page: pageParam as number, perPage },
+				data: {
+					term,
+					page: pageParam as number,
+					perPage,
+					excludeIds: [...excludeIds],
+				},
 			}),
 		initialPageParam: 1,
 		getNextPageParam: (lastPage) => {
@@ -113,6 +122,7 @@ export function useUpdateGroup() {
 export function useDeleteGroup() {
 	const queryClient = useQueryClient();
 	return useMutation<null, Error, { id: string | number }>({
+		meta: { errorToast: false },
 		mutationFn: ({ id }) =>
 			deleteGroupFn({ data: { groupId: Number(id) } }) as Promise<null>,
 		onSuccess: (_data, { id }) => {

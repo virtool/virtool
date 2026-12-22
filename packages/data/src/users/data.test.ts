@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
 	afterAll,
@@ -13,6 +14,7 @@ import {
 import { hashPassword, verifyPassword } from "../auth/password";
 import { issueSetupTokenInTransaction } from "../auth/setup";
 import { seedSession, seedUser } from "../auth/test/fixtures";
+import { createKeyring } from "../crypto/keyring";
 import type { Db, PgClient } from "../db/pg";
 import { authSessions } from "../db/schema/auth";
 import { groups, userGroups } from "../db/schema/groups";
@@ -23,9 +25,12 @@ import { createEmitter } from "../events/emit";
 import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { seedSettings } from "../settings/test/fixtures";
 import { testLogger } from "../test/logger";
+import { LastFullAdministratorError } from "./administrators";
 import {
 	changePassword,
+	createFirstAdministrator,
 	createUser,
+	FirstAdministratorExistsError,
 	findAdministeredUsers,
 	findUsers,
 	GroupMembershipError,
@@ -35,10 +40,11 @@ import {
 	getGravatarEmail,
 	getUser,
 	getUserCount,
-	getUserHandle,
+	getUsername,
 	InvalidPasswordError,
 	listAdministratorRoles,
 	listUsers,
+	markChangelogSeen,
 	PendingAccountError,
 	setAdministratorRole,
 	UserConflictError,
@@ -163,7 +169,7 @@ describe("getAccount", () => {
 	it("returns the email and settings that only the account holder may read", async () => {
 		const userId = await seedUser(db, {
 			email: "alice@example.com",
-			handle: "alice",
+			username: "alice",
 			settings: storedSettings,
 		});
 
@@ -180,6 +186,7 @@ describe("getAccount", () => {
 			showIds: false,
 			showVersions: true,
 			skipQuickAnalyzeDialog: false,
+			timeFormat: "relative",
 		});
 	});
 
@@ -188,7 +195,7 @@ describe("getAccount", () => {
 	// of handing the client `undefined` for a boolean it renders a toggle from.
 	it("falls back to the defaults for keys the stored blob is missing", async () => {
 		const userId = await seedUser(db, {
-			handle: "bob",
+			username: "bob",
 			settings: { show_ids: false },
 		});
 
@@ -204,23 +211,24 @@ describe("getAccount", () => {
 			showIds: false,
 			showVersions: true,
 			skipQuickAnalyzeDialog: true,
+			timeFormat: "relative",
 		});
 	});
 
 	it("returns the same user fields the administration views see", async () => {
 		const userId = await seedUser(db, {
 			administratorRole: "full",
-			handle: "alice",
+			username: "alice",
 		});
 
 		const account = await getAccount(db, userId);
 
 		expect(account).toMatchObject({
 			id: userId,
-			handle: "alice",
+			lifecycleState: "normal",
+			username: "alice",
 			administratorRole: "full",
 			active: true,
-			forceReset: false,
 			groups: [],
 			primaryGroup: null,
 		});
@@ -233,21 +241,79 @@ describe("getAccount", () => {
 	});
 });
 
-describe("getUserHandle", () => {
-	it("returns the user's handle", async () => {
-		const userId = await seedUser(db, { handle: "Alice" });
+describe("markChangelogSeen", () => {
+	const earlier = new Date("2020-01-01T00:00:00.000Z");
+	const later = new Date("2020-02-01T00:00:00.000Z");
 
-		expect(await getUserHandle(db, userId)).toBe("Alice");
+	async function setWatermark(userId: number, date: Date) {
+		await db
+			.update(users)
+			.set({ lastSeenChangelogAt: date })
+			.where(eq(users.id, userId));
+	}
+
+	it("starts a new user's watermark at the given date", async () => {
+		const { id } = await createUser(db, {
+			username: "alice",
+			password: "a-real-password",
+			lastSeenChangelogAt: earlier,
+		});
+
+		const { lastSeenChangelogAt } = await getAccount(db, id);
+
+		expect(lastSeenChangelogAt).toEqual(earlier);
 	});
 
-	it("returns null when the user has no handle", async () => {
-		const userId = await seedUser(db, { handle: "" });
+	it("moves the watermark forward to the entry date", async () => {
+		const userId = await seedUser(db);
+		await setWatermark(userId, earlier);
 
-		expect(await getUserHandle(db, userId)).toBeNull();
+		await markChangelogSeen(db, userId, later);
+
+		const account = await getAccount(db, userId);
+		expect(account.lastSeenChangelogAt).toEqual(later);
+	});
+
+	it("leaves the watermark unchanged for an older entry date", async () => {
+		const userId = await seedUser(db);
+		await setWatermark(userId, later);
+
+		await markChangelogSeen(db, userId, earlier);
+
+		const account = await getAccount(db, userId);
+		expect(account.lastSeenChangelogAt).toEqual(later);
+	});
+
+	it("leaves other users unchanged", async () => {
+		const userId = await seedUser(db, { username: "alice" });
+		const otherId = await seedUser(db, { username: "bob" });
+		await Promise.all([
+			setWatermark(userId, earlier),
+			setWatermark(otherId, earlier),
+		]);
+
+		await markChangelogSeen(db, userId, later);
+
+		const other = await getAccount(db, otherId);
+		expect(other.lastSeenChangelogAt).toEqual(earlier);
+	});
+});
+
+describe("getUsername", () => {
+	it("returns the user's username", async () => {
+		const userId = await seedUser(db, { username: "alice" });
+
+		expect(await getUsername(db, userId)).toBe("alice");
+	});
+
+	it("returns null for a pending user", async () => {
+		const userId = await seedUser(db, { lifecycleState: "pending" });
+
+		expect(await getUsername(db, userId)).toBeNull();
 	});
 
 	it("returns null when the user does not exist", async () => {
-		expect(await getUserHandle(db, 999)).toBeNull();
+		expect(await getUsername(db, 999)).toBeNull();
 	});
 });
 
@@ -260,7 +326,7 @@ describe("getGravatarEmail", () => {
 		await seedUser(db, {
 			active,
 			email,
-			handle: "Alice",
+			username: "alice",
 			settings: { avatar_source: avatarSource },
 		});
 	}
@@ -269,6 +335,12 @@ describe("getGravatarEmail", () => {
 		await seedGravatarUser();
 
 		expect(await getGravatarEmail(db, "alice")).toBe("alice@example.com");
+	});
+
+	it("matches the username in any case", async () => {
+		await seedGravatarUser();
+
+		expect(await getGravatarEmail(db, " Alice ")).toBe("alice@example.com");
 	});
 
 	it.each([
@@ -281,7 +353,7 @@ describe("getGravatarEmail", () => {
 		expect(await getGravatarEmail(db, "alice")).toBeNull();
 	});
 
-	it("returns null when no user has the handle", async () => {
+	it("returns null when no user has the username", async () => {
 		expect(await getGravatarEmail(db, "nobody")).toBeNull();
 	});
 });
@@ -289,7 +361,7 @@ describe("getGravatarEmail", () => {
 describe("updateAccountSettings", () => {
 	it("writes the changed key in its stored spelling and keeps the others", async () => {
 		const userId = await seedUser(db, {
-			handle: "alice",
+			username: "alice",
 			settings: storedSettings,
 		});
 
@@ -307,6 +379,7 @@ describe("updateAccountSettings", () => {
 			showIds: false,
 			showVersions: true,
 			skipQuickAnalyzeDialog: false,
+			timeFormat: "relative",
 		});
 
 		const [row] = await db.select().from(users).where(eq(users.id, userId));
@@ -317,7 +390,7 @@ describe("updateAccountSettings", () => {
 	});
 
 	it("reads back the reference export defaults it writes", async () => {
-		const userId = await seedUser(db, { handle: "carol" });
+		const userId = await seedUser(db, { username: "carol" });
 
 		await updateAccountSettings(db, userId, {
 			referenceExportFastaHeader: "accession",
@@ -330,8 +403,28 @@ describe("updateAccountSettings", () => {
 		});
 	});
 
+	it("reads back the time format it writes", async () => {
+		const userId = await seedUser(db, { username: "dave" });
+
+		await updateAccountSettings(db, userId, { timeFormat: "absolute" });
+
+		expect((await getAccount(db, userId)).settings.timeFormat).toBe("absolute");
+
+		const [row] = await db.select().from(users).where(eq(users.id, userId));
+		expect(row?.settings).toMatchObject({ time_format: "absolute" });
+	});
+
+	it("falls back to relative times for an unknown stored time format", async () => {
+		const userId = await seedUser(db, {
+			username: "erin",
+			settings: { time_format: "sundial" },
+		});
+
+		expect((await getAccount(db, userId)).settings.timeFormat).toBe("relative");
+	});
+
 	it("reads back the Pathoscope columns it writes", async () => {
-		const userId = await seedUser(db, { handle: "bob" });
+		const userId = await seedUser(db, { username: "bob" });
 
 		const settings = await updateAccountSettings(db, userId, {
 			pathoscopeColumns: ["weight", "depth"],
@@ -368,7 +461,7 @@ describe("updateAccountSettings", () => {
 		});
 
 		it("publishes an account update for the user", async () => {
-			const userId = await seedUser(db, { handle: "dave" });
+			const userId = await seedUser(db, { username: "dave" });
 
 			await updateAccountSettings(db, userId, { showIds: true });
 
@@ -417,60 +510,23 @@ describe("updateUser", () => {
 		expect((await readUser(userId))?.active).toBe(false);
 	});
 
-	it("deletes the user's sessions when their password changes", async () => {
-		const userId = await seedUser(db);
-		await seedSession(db, userId);
-		const before = await readUser(userId);
-
-		await updateUser(db, userId, { password: "new-password-1234" });
-
-		expect(await countSessions(userId)).toBe(0);
-		const after = await readUser(userId);
-		expect(
-			await verifyPassword("new-password-1234", after?.password as Buffer),
-		).toBe(true);
-		expect(after?.lastPasswordChange.getTime()).toBeGreaterThan(
-			before?.lastPasswordChange.getTime() ?? 0,
-		);
-	});
-
-	it("deletes the user's sessions when forceReset is set", async () => {
+	it("leaves sessions alone when only the username changes", async () => {
 		const userId = await seedUser(db);
 		await seedSession(db, userId);
 
-		await updateUser(db, userId, { forceReset: true });
-
-		expect(await countSessions(userId)).toBe(0);
-		expect((await readUser(userId))?.forceReset).toBe(true);
-	});
-
-	it("leaves sessions alone when only the handle changes", async () => {
-		const userId = await seedUser(db);
-		await seedSession(db, userId);
-
-		await updateUser(db, userId, { handle: "renamed" });
+		await updateUser(db, userId, { username: "renamed" });
 
 		expect(await countSessions(userId)).toBe(1);
-		expect((await readUser(userId))?.handle).toBe("renamed");
+		expect((await readUser(userId))?.username).toBe("renamed");
 	});
 
-	it("synchronizes Better Auth usernames when a migrated handle changes", async () => {
-		const userId = await seedUser(db, { handle: "Alice" });
-		await db
-			.update(users)
-			.set({
-				username: "alice",
-				displayUsername: "Alice",
-				authMigratedAt: new Date(),
-			})
-			.where(eq(users.id, userId));
+	it("stores a changed username normalized", async () => {
+		const userId = await seedUser(db, { username: "alice" });
 
-		await updateUser(db, userId, { handle: "Renamed" });
+		const updated = await updateUser(db, userId, { username: " Renamed " });
 
-		const user = await readUser(userId);
-		expect(user?.handle).toBe("Renamed");
-		expect(user?.username).toBe("renamed");
-		expect(user?.displayUsername).toBe("Renamed");
+		expect(updated.username).toBe("renamed");
+		expect((await readUser(userId))?.username).toBe("renamed");
 	});
 
 	it("leaves sessions alone when only group membership changes", async () => {
@@ -483,8 +539,8 @@ describe("updateUser", () => {
 	});
 
 	it("revokes only the target user's sessions", async () => {
-		const alice = await seedUser(db, { handle: "alice" });
-		const bob = await seedUser(db, { handle: "bob" });
+		const alice = await seedUser(db, { username: "alice" });
+		const bob = await seedUser(db, { username: "bob" });
 		await seedSession(db, alice);
 		await seedSession(db, bob);
 
@@ -603,7 +659,7 @@ describe("updateUser", () => {
 
 	it("throws when the user does not exist", async () => {
 		await expect(
-			updateUser(db, 404, { handle: "ghost" }),
+			updateUser(db, 404, { username: "ghost" }),
 		).rejects.toBeInstanceOf(UserNotFoundError);
 	});
 });
@@ -613,14 +669,9 @@ describe("changePassword", () => {
 		return seedUser(db, { password: await hashPassword(password) });
 	}
 
-	it("replaces the password and clears forceReset", async () => {
+	it("replaces the password", async () => {
 		const userId = await seedUserWithPassword("old_password_123");
 		const before = await readUser(userId);
-
-		await db
-			.update(users)
-			.set({ forceReset: true })
-			.where(eq(users.id, userId));
 
 		const account = await changePassword(db, {
 			userId,
@@ -632,9 +683,8 @@ describe("changePassword", () => {
 		expect(
 			await verifyPassword("new_password_123", after?.password as Buffer),
 		).toBe(true);
-		expect(after?.forceReset).toBe(false);
-		expect(after?.lastPasswordChange.getTime()).toBeGreaterThanOrEqual(
-			before?.lastPasswordChange.getTime() ?? 0,
+		expect(after?.lastPasswordChange?.getTime()).toBeGreaterThanOrEqual(
+			before?.lastPasswordChange?.getTime() ?? 0,
 		);
 		expect(account.id).toBe(userId);
 	});
@@ -689,15 +739,10 @@ describe("changePassword", () => {
 		).rejects.toBeInstanceOf(UserNotFoundError);
 	});
 
-	// Nothing holds a lock across the read, the verify, and the bcrypt hash, and at
-	// cost 12 that gap is hundreds of milliseconds — long enough for an
-	// administrator responding to a compromise to reset the password in between.
-	// The admin's hash is computed up front so the interleaving write itself is a
-	// fast statement landing well inside that window.
-	it("refuses when the password changed after it was verified", async () => {
+	it("refuses when another password change wins the race", async () => {
 		const userId = await seedUserWithPassword("old_password_123");
 		await seedSession(db, userId);
-		const adminHash = await hashPassword("admin_reset_123");
+		const replacementHash = await hashPassword("replacement_password_123");
 
 		const pending = changePassword(db, {
 			userId,
@@ -707,78 +752,121 @@ describe("changePassword", () => {
 
 		await db
 			.update(users)
-			.set({ password: adminHash, forceReset: true })
+			.set({ password: replacementHash })
 			.where(eq(users.id, userId));
 
 		await expect(pending).rejects.toBeInstanceOf(InvalidPasswordError);
 
-		// The administrator's credential and flag survive, and the rolled-back
-		// transaction took its session revocation with it.
+		// The other credential and the rolled-back session revocation survive.
 		const after = await readUser(userId);
 		expect(
-			await verifyPassword("admin_reset_123", after?.password as Buffer),
+			await verifyPassword(
+				"replacement_password_123",
+				after?.password as Buffer,
+			),
 		).toBe(true);
-		expect(after?.forceReset).toBe(true);
 		expect(await countSessions(userId)).toBe(1);
 	});
 });
 
 describe("getUserCount", () => {
-	it("counts every user row", async () => {
+	it("counts human users and ignores principals", async () => {
+		await seedUser(db, { username: "unknown", kind: "unknown" });
+		await seedUser(db, { username: "virtool", kind: "system" });
 		expect(await getUserCount(db)).toBe(0);
-		await seedUser(db, { handle: "alice" });
-		await seedUser(db, { handle: "bob" });
+		await seedUser(db, { username: "alice" });
+		await seedUser(db, { username: "bob" });
 		expect(await getUserCount(db)).toBe(2);
 	});
 });
 
+describe("createFirstAdministrator", () => {
+	const input = {
+		username: "ada",
+		email: "ada@example.com",
+		password: "a long enough password",
+		deliveryAvailable: false,
+		getVerificationUrl: (token: string) => `https://virtool.test/${token}`,
+		keyring: createKeyring(randomBytes(32).toString("base64"), undefined),
+		lastSeenChangelogAt: new Date("2026-01-01T00:00:00Z"),
+	};
+
+	it("creates the administrator when only principals exist", async () => {
+		await seedUser(db, { username: "unknown", kind: "unknown" });
+		await seedUser(db, { username: "virtool", kind: "system" });
+
+		const { user } = await createFirstAdministrator(db, input);
+
+		expect(user.username).toBe("ada");
+		expect(user.administratorRole).toBe("full");
+	});
+
+	it("refuses once a human user exists", async () => {
+		await seedUser(db, { username: "alice" });
+
+		await expect(createFirstAdministrator(db, input)).rejects.toBeInstanceOf(
+			FirstAdministratorExistsError,
+		);
+	});
+});
+
 describe("listUsers", () => {
-	it("returns only active users, handle-ascending and case-insensitively", async () => {
-		await seedUser(db, { handle: "Charlie" });
-		await seedUser(db, { handle: "alice" });
-		await seedUser(db, { handle: "bob", active: false });
+	it("returns only active users, username-ascending", async () => {
+		await seedUser(db, { username: "charlie" });
+		await seedUser(db, { username: "alice" });
+		await seedUser(db, { username: "bob", active: false });
+		await seedUser(db, { kind: "service", username: "dave" });
 
 		const result = await listUsers(db);
 
-		expect(result.map((user) => user.handle)).toEqual(["alice", "Charlie"]);
+		expect(result).toEqual([
+			{ id: expect.any(Number), username: "alice", kind: "human" },
+			{ id: expect.any(Number), username: "charlie", kind: "human" },
+			{ id: expect.any(Number), username: "dave", kind: "service" },
+		]);
 	});
 
-	// This answers "who can something be assigned to", and an account that
-	// cannot sign in yet is not an answer to it.
 	it("leaves out a pending account", async () => {
-		await seedUser(db, { handle: "alice" });
-		await seedUser(db, { handle: "bob", lifecycleState: "pending" });
+		await seedUser(db, { username: "alice" });
+		await seedUser(db, { username: "bob", lifecycleState: "pending" });
 
-		expect((await listUsers(db)).map((user) => user.handle)).toEqual(["alice"]);
+		expect((await listUsers(db)).map((user) => user.username)).toEqual([
+			"alice",
+		]);
 	});
 });
 
 describe("findUsers", () => {
-	// Default-deny: a caller that has not thought about pending accounts does
-	// not publish them, and the administration views opt in explicitly.
-	it("hides pending accounts unless asked for them", async () => {
-		await seedUser(db, { handle: "alice" });
-		await seedUser(db, { handle: "bob", lifecycleState: "pending" });
+	it("never returns pending accounts", async () => {
+		const alice = await seedUser(db, { username: "alice" });
+		await seedUser(db, { lifecycleState: "pending" });
 
-		expect((await findUsers(db, {})).items.map((user) => user.handle)).toEqual([
-			"alice",
-		]);
-		expect(
-			(await findUsers(db, { lifecycleState: "any" })).items
-				.map((user) => user.handle)
-				.toSorted(),
-		).toEqual(["alice", "bob"]);
-		expect(
-			(await findUsers(db, { lifecycleState: "pending" })).items.map(
-				(user) => user.handle,
-			),
-		).toEqual(["bob"]);
+		const result = await findUsers(db, {});
+
+		expect(result.items.map((user) => user.id)).toEqual([alice]);
+		expect(result.foundCount).toBe(1);
+	});
+
+	// Pending rows are left out by the query, so they never count toward a page.
+	it("fills each page with set-up users", async () => {
+		await seedUser(db, { username: "a" });
+		await seedUser(db, { lifecycleState: "pending" });
+		await seedUser(db, { username: "b" });
+		await seedUser(db, { lifecycleState: "pending" });
+		await seedUser(db, { username: "c" });
+
+		const page1 = await findUsers(db, { page: 1, perPage: 2 });
+		const page2 = await findUsers(db, { page: 2, perPage: 2 });
+
+		expect(page1.items.map((user) => user.username)).toEqual(["a", "b"]);
+		expect(page2.items.map((user) => user.username)).toEqual(["c"]);
+		expect(page1.pageCount).toBe(2);
 	});
 
 	// Any signed-in user may search, so the results must not show who has no
 	// second factor.
 	it("leaves out two-factor state", async () => {
-		await seedUser(db, { handle: "alice" });
+		await seedUser(db, { username: "alice" });
 
 		const [user] = (await findUsers(db, {})).items;
 
@@ -786,14 +874,14 @@ describe("findUsers", () => {
 		expect(user).not.toHaveProperty("twoFactorEnabled");
 	});
 
-	it("filters by handle substring", async () => {
-		await seedUser(db, { handle: "alice" });
-		await seedUser(db, { handle: "malice" });
-		await seedUser(db, { handle: "bob" });
+	it("filters by username substring", async () => {
+		await seedUser(db, { username: "alice" });
+		await seedUser(db, { username: "malice" });
+		await seedUser(db, { username: "bob" });
 
 		const result = await findUsers(db, { term: "lice" });
 
-		expect(result.items.map((user) => user.handle)).toEqual([
+		expect(result.items.map((user) => user.username)).toEqual([
 			"alice",
 			"malice",
 		]);
@@ -802,50 +890,63 @@ describe("findUsers", () => {
 	});
 
 	it("matches % and _ in the term literally", async () => {
-		await seedUser(db, { handle: "a_b" });
-		await seedUser(db, { handle: "axb" });
-		await seedUser(db, { handle: "c%d" });
-		await seedUser(db, { handle: "cxd" });
+		await seedUser(db, { username: "a_b" });
+		await seedUser(db, { username: "axb" });
+		await seedUser(db, { username: "c%d" });
+		await seedUser(db, { username: "cxd" });
 
 		const underscore = await findUsers(db, { term: "a_b" });
 		const percent = await findUsers(db, { term: "c%d" });
 
-		expect(underscore.items.map((user) => user.handle)).toEqual(["a_b"]);
-		expect(percent.items.map((user) => user.handle)).toEqual(["c%d"]);
+		expect(underscore.items.map((user) => user.username)).toEqual(["a_b"]);
+		expect(percent.items.map((user) => user.username)).toEqual(["c%d"]);
 	});
 
 	it("filters to administrators and to non-administrators", async () => {
-		await seedUser(db, { handle: "admin", administratorRole: "full" });
-		await seedUser(db, { handle: "regular" });
+		await seedUser(db, { username: "admin", administratorRole: "full" });
+		await seedUser(db, { username: "regular" });
 
 		const admins = await findUsers(db, { administrator: true });
 		const regulars = await findUsers(db, { administrator: false });
 
-		expect(admins.items.map((user) => user.handle)).toEqual(["admin"]);
-		expect(regulars.items.map((user) => user.handle)).toEqual(["regular"]);
+		expect(admins.items.map((user) => user.username)).toEqual(["admin"]);
+		expect(regulars.items.map((user) => user.username)).toEqual(["regular"]);
 	});
 
 	it("excludes inactive users by default and includes them on request", async () => {
-		await seedUser(db, { handle: "alice" });
-		await seedUser(db, { handle: "bob", active: false });
+		await seedUser(db, { username: "alice" });
+		await seedUser(db, { username: "bob", active: false });
 
 		const active = await findUsers(db, {});
 		const inactive = await findUsers(db, { active: false });
 
-		expect(active.items.map((user) => user.handle)).toEqual(["alice"]);
-		expect(inactive.items.map((user) => user.handle)).toEqual(["bob"]);
+		expect(active.items.map((user) => user.username)).toEqual(["alice"]);
+		expect(inactive.items.map((user) => user.username)).toEqual(["bob"]);
+	});
+
+	it("fills each page and counts without excluded users", async () => {
+		const a = await seedUser(db, { username: "a" });
+		const b = await seedUser(db, { username: "b" });
+		await seedUser(db, { username: "c" });
+		await seedUser(db, { username: "d" });
+
+		const result = await findUsers(db, { perPage: 2, excludeIds: [a, b] });
+
+		expect(result.items.map((user) => user.username)).toEqual(["c", "d"]);
+		expect(result.foundCount).toBe(2);
+		expect(result.pageCount).toBe(1);
 	});
 
 	it("paginates and reports the page count", async () => {
-		for (const handle of ["a", "b", "c"]) {
-			await seedUser(db, { handle });
+		for (const username of ["a", "b", "c"]) {
+			await seedUser(db, { username });
 		}
 
 		const page1 = await findUsers(db, { page: 1, perPage: 2 });
 		const page2 = await findUsers(db, { page: 2, perPage: 2 });
 
-		expect(page1.items.map((user) => user.handle)).toEqual(["a", "b"]);
-		expect(page2.items.map((user) => user.handle)).toEqual(["c"]);
+		expect(page1.items.map((user) => user.username)).toEqual(["a", "b"]);
+		expect(page2.items.map((user) => user.username)).toEqual(["c"]);
 		expect(page1.pageCount).toBe(2);
 	});
 });
@@ -853,21 +954,20 @@ describe("findUsers", () => {
 describe("findAdministeredUsers", () => {
 	async function seedMixedUsers() {
 		await seedUser(db, {
-			handle: "carol",
+			username: "carol",
 			email: "carol@example.com",
 			administratorRole: "users",
 		});
 		await seedUser(db, {
-			handle: "",
 			email: "invited@example.com",
 			lifecycleState: "pending",
 		});
 		await seedUser(db, {
-			handle: "Alice",
+			username: "alice",
 			email: "zed@example.com",
 			administratorRole: "full",
 		});
-		await seedUser(db, { handle: "bob", active: false });
+		await seedUser(db, { username: "bob", active: false });
 	}
 
 	async function getEmails(
@@ -878,24 +978,25 @@ describe("findAdministeredUsers", () => {
 		);
 	}
 
-	it("returns every account with its email, pending handles last", async () => {
+	it("returns every account with its email, pending accounts last", async () => {
 		await seedMixedUsers();
 
 		const result = await findAdministeredUsers(db, {});
 
-		expect(result.items.map((user) => user.handle)).toEqual([
-			"Alice",
+		expect(result.items.map((user) => user.username)).toEqual([
+			"alice",
 			"bob",
 			"carol",
-			"",
+			null,
 		]);
+		expect(result.items[3]?.lifecycleState).toBe("pending");
 		expect(result.items[0]?.email).toBe("zed@example.com");
 		expect(result.foundCount).toBe(4);
 	});
 
 	it("matches search wildcards literally", async () => {
-		await seedUser(db, { handle: "a_b", email: "one@example.com" });
-		await seedUser(db, { handle: "acb", email: "two@example.com" });
+		await seedUser(db, { username: "a_b", email: "one@example.com" });
+		await seedUser(db, { username: "acb", email: "two@example.com" });
 
 		expect(await getEmails({ term: "a_b" })).toEqual(["one@example.com"]);
 		expect(await getEmails({ term: "%" })).toEqual([]);
@@ -928,7 +1029,7 @@ describe("findAdministeredUsers", () => {
 		]);
 	});
 
-	it("searches handles and emails", async () => {
+	it("searches usernames and emails", async () => {
 		await seedMixedUsers();
 
 		expect(await getEmails({ term: "zed" })).toEqual(["zed@example.com"]);
@@ -960,7 +1061,7 @@ describe("findAdministeredUsers", () => {
 
 describe("getUser", () => {
 	it("merges permissions across the user's groups and names the primary", async () => {
-		const userId = await seedUser(db, { handle: "alice" });
+		const userId = await seedUser(db, { username: "alice" });
 		const refs = await seedGroup(db, {
 			name: "refs",
 			permissions: { create_ref: true },
@@ -985,7 +1086,7 @@ describe("getUser", () => {
 	});
 
 	it("reports whether the user has confirmed a TOTP enrollment", async () => {
-		const userId = await seedUser(db, { handle: "alice" });
+		const userId = await seedUser(db, { username: "alice" });
 		expect((await getUser(db, userId)).twoFactorEnabled).toBe(false);
 
 		await db
@@ -1004,16 +1105,16 @@ describe("getUser", () => {
 describe("createUser", () => {
 	it("creates a user with the default settings and no administrator role", async () => {
 		const user = await createUser(db, {
-			handle: "alice",
+			username: "alice",
 			password: "a-real-password",
-			forceReset: true,
+			lastSeenChangelogAt: new Date(),
 		});
 
 		expect(user).toMatchObject({
-			handle: "alice",
+			lifecycleState: "normal",
+			username: "alice",
 			administratorRole: null,
 			active: true,
-			forceReset: true,
 			groups: [],
 			primaryGroup: null,
 		});
@@ -1032,6 +1133,7 @@ describe("createUser", () => {
 			quick_analyze_workflow: "pathoscope",
 			reference_export_fasta_header: "full",
 			reference_export_table_format: "csv",
+			time_format: "relative",
 		});
 		// The password is hashed, not stored verbatim.
 		expect(
@@ -1039,18 +1141,29 @@ describe("createUser", () => {
 		).toBe(true);
 	});
 
-	it("rejects a duplicate handle", async () => {
-		await createUser(db, {
-			handle: "alice",
+	it("stores the username normalized", async () => {
+		const user = await createUser(db, {
+			username: " Alice ",
+			lastSeenChangelogAt: new Date(),
 			password: "a-real-password",
-			forceReset: false,
+		});
+
+		expect(user.username).toBe("alice");
+		expect((await readUser(user.id))?.username).toBe("alice");
+	});
+
+	it("rejects a duplicate username in any case", async () => {
+		await createUser(db, {
+			username: "alice",
+			password: "a-real-password",
+			lastSeenChangelogAt: new Date(),
 		});
 
 		await expect(
 			createUser(db, {
-				handle: "alice",
+				username: "Alice",
 				password: "another-password",
-				forceReset: false,
+				lastSeenChangelogAt: new Date(),
 			}),
 		).rejects.toBeInstanceOf(UserConflictError);
 	});
@@ -1058,6 +1171,7 @@ describe("createUser", () => {
 
 describe("setAdministratorRole", () => {
 	it("assigns and clears the administrator role", async () => {
+		await seedUser(db, { administratorRole: "full", username: "bob" });
 		const userId = await seedUser(db);
 
 		const promoted = await setAdministratorRole(db, userId, "full");
@@ -1065,6 +1179,15 @@ describe("setAdministratorRole", () => {
 
 		const demoted = await setAdministratorRole(db, userId, null);
 		expect(demoted.administratorRole).toBeNull();
+	});
+
+	it("refuses to demote the last full administrator", async () => {
+		const userId = await seedUser(db, { administratorRole: "full" });
+
+		await expect(
+			setAdministratorRole(db, userId, "users"),
+		).rejects.toBeInstanceOf(LastFullAdministratorError);
+		expect(await getAdministratorRole(db, userId)).toBe("full");
 	});
 
 	it("throws when the user does not exist", async () => {
@@ -1077,10 +1200,10 @@ describe("setAdministratorRole", () => {
 describe("getAdministratorRole", () => {
 	it("returns the role, or null when there is none", async () => {
 		const admin = await seedUser(db, {
-			handle: "admin",
+			username: "admin",
 			administratorRole: "settings",
 		});
-		const regular = await seedUser(db, { handle: "regular" });
+		const regular = await seedUser(db, { username: "regular" });
 
 		expect(await getAdministratorRole(db, admin)).toBe("settings");
 		expect(await getAdministratorRole(db, regular)).toBeNull();
@@ -1100,17 +1223,27 @@ describe("listAdministratorRoles", () => {
 	});
 });
 
-describe("updateUser on a pending account", () => {
-	// Setting a password here would complete the setup without the token that
-	// authorizes the transition.
-	it("refuses to set a password", async () => {
-		const userId = await seedUser(db, {
-			handle: "",
-			lifecycleState: "pending",
-		});
+describe("updateUser deactivation", () => {
+	it("refuses to deactivate the last full administrator", async () => {
+		const userId = await seedUser(db, { administratorRole: "full" });
 
 		await expect(
-			updateUser(db, userId, { password: "a-real-password" }),
+			updateUser(db, userId, { active: false }),
+		).rejects.toBeInstanceOf(LastFullAdministratorError);
+		const [row] = await db
+			.select({ active: users.active })
+			.from(users)
+			.where(eq(users.id, userId));
+		expect(row?.active).toBe(true);
+	});
+});
+
+describe("updateUser on a pending account", () => {
+	it("refuses to change the username before setup", async () => {
+		const userId = await seedUser(db, { lifecycleState: "pending" });
+
+		await expect(
+			updateUser(db, userId, { username: "new_username" }),
 		).rejects.toBeInstanceOf(PendingAccountError);
 
 		const [row] = await db.select().from(users).where(eq(users.id, userId));
@@ -1118,19 +1251,16 @@ describe("updateUser on a pending account", () => {
 		expect(row?.lifecycleState).toBe("pending");
 	});
 
-	it("reserves the handle for the invitee while allowing group changes", async () => {
-		const userId = await seedUser(db, {
-			handle: "",
-			lifecycleState: "pending",
-		});
+	it("reserves the username for the invitee while allowing group changes", async () => {
+		const userId = await seedUser(db, { lifecycleState: "pending" });
 		const group = await seedGroup(db, { name: "researchers" });
 
 		await expect(
-			updateUser(db, userId, { handle: "ada" }),
+			updateUser(db, userId, { username: "ada" }),
 		).rejects.toBeInstanceOf(PendingAccountError);
 		const updated = await updateUser(db, userId, { groups: [group] });
 
-		expect(updated.handle).toBe("");
+		expect(updated.username).toBeNull();
 		expect(updated.groups.map((entry) => entry.name)).toEqual(["researchers"]);
 		expect(updated.lifecycleState).toBe("pending");
 	});
@@ -1138,10 +1268,7 @@ describe("updateUser on a pending account", () => {
 
 describe("changePassword on a pending account", () => {
 	it("reports a bad credential rather than a lifecycle state", async () => {
-		const userId = await seedUser(db, {
-			handle: "",
-			lifecycleState: "pending",
-		});
+		const userId = await seedUser(db, { lifecycleState: "pending" });
 
 		await expect(
 			changePassword(db, {
@@ -1151,4 +1278,69 @@ describe("changePassword on a pending account", () => {
 			}),
 		).rejects.toBeInstanceOf(InvalidPasswordError);
 	});
+});
+
+describe("principal kinds", () => {
+	async function seedPrincipals() {
+		const alice = await seedUser(db, { username: "alice" });
+		const service = await seedUser(db, {
+			kind: "service",
+			username: "uploader",
+		});
+		const system = await seedUser(db, { kind: "system", username: "virtool" });
+		const unknown = await seedUser(db, {
+			kind: "unknown",
+			username: "unknown",
+		});
+		return { alice, service, system, unknown };
+	}
+
+	it("lists humans and services as owners", async () => {
+		await seedPrincipals();
+
+		expect((await listUsers(db)).map((user) => user.username)).toEqual([
+			"alice",
+			"uploader",
+		]);
+	});
+
+	it("searches and counts only humans", async () => {
+		await seedPrincipals();
+
+		const result = await findUsers(db, {});
+
+		expect(result.items.map((user) => user.username)).toEqual(["alice"]);
+		expect(result.foundCount).toBe(1);
+		expect(result.totalCount).toBe(1);
+	});
+
+	it("lists and counts only humans for administration", async () => {
+		await seedPrincipals();
+
+		const result = await findAdministeredUsers(db, {});
+
+		expect(result.items.map((user) => user.username)).toEqual(["alice"]);
+		expect(result.foundCount).toBe(1);
+		expect(result.totalCount).toBe(1);
+	});
+
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses to read or edit a %s principal as a user",
+		async (kind) => {
+			const ids = await seedPrincipals();
+			const userId = ids[kind];
+
+			await expect(getUser(db, userId)).rejects.toBeInstanceOf(
+				UserNotFoundError,
+			);
+			await expect(
+				updateUser(db, userId, { active: false }),
+			).rejects.toBeInstanceOf(UserNotFoundError);
+			await expect(
+				setAdministratorRole(db, userId, "full"),
+			).rejects.toBeInstanceOf(UserNotFoundError);
+			expect((await readUser(userId))?.administratorRole).toBeNull();
+			expect((await readUser(userId))?.active).toBe(true);
+		},
+	);
 });

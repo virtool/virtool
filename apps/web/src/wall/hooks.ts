@@ -1,12 +1,9 @@
 import { type PasskeyAutofill, startPasskeyAutofill } from "@app/passkeys";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import type { AuthNextStep } from "@wall/authStep";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
-import {
-	type AuthNextStep,
-	getAuthNextStepRoute,
-	resolveAuthNextStep,
-} from "./nextStep";
+import { getAuthNextStepRoute, resolveAuthNextStep } from "./nextStep";
 
 /**
  * Read bearer parameters from the URL fragment or query, strip them from
@@ -14,7 +11,8 @@ import {
  *
  * The parameters are removed before any request can send the URL as a
  * referrer. The guard keeps a repeated effect, such as the StrictMode
- * remount, from reading the already stripped URL.
+ * remount, from reading the already stripped URL. Never put a captured token
+ * in a redirect, a query key, or router search state.
  */
 export function useCapturedUrlParams<K extends string>(
 	names: readonly K[],
@@ -47,9 +45,6 @@ export function useCapturedUrlParams<K extends string>(
 /**
  * Return a function that resolves the next step from the server and navigates
  * to it.
- *
- * A `password_reset` step is returned without navigation, because the login
- * wall shows the reset form in place.
  */
 export function useFollowAuthNextStep() {
 	const queryClient = useQueryClient();
@@ -57,12 +52,10 @@ export function useFollowAuthNextStep() {
 
 	return async function follow(redirect?: string): Promise<AuthNextStep> {
 		const step = await resolveAuthNextStep(queryClient);
-		if (step.type !== "password_reset") {
-			await navigate({
-				...getAuthNextStepRoute(step, redirect),
-				replace: true,
-			});
-		}
+		await navigate({
+			...getAuthNextStepRoute(step, redirect),
+			replace: true,
+		});
 		return step;
 	};
 }
@@ -83,8 +76,9 @@ type PasskeyAutofillOptions = {
  * Keep a passkey request in the autofill of the username field while
  * `enabled` is true.
  *
- * The request starts again before its challenge expires and after a refused
- * passkey. The returned function stops the request and resolves `true` if a
+ * The request starts again before its challenge expires, after a refused
+ * passkey, and after the two-factor step. A failure before the user picks a
+ * passkey shows nothing. The returned function stops the request and resolves `true` if a
  * passkey signed the user in first. Call it before an explicit passkey
  * sign-in, and set `enabled` to false while that sign-in runs, because two
  * ceremonies at a time make the browser and the server drop one.

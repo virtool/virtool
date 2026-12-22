@@ -1,7 +1,8 @@
 import { cn } from "@app/cn";
 import { BoxGroup } from "@base/Box";
-import RelativeTime from "@base/RelativeTime";
+import Time from "@base/Time";
 import UserLabel from "@base/UserLabel";
+import type { UserNested } from "@virtool/contracts";
 import { createContext, type ReactNode, use } from "react";
 import { useDashboardCardHeadingId } from "./DashboardCard";
 
@@ -109,7 +110,7 @@ export function DashboardTableCreatedCell({
 	return (
 		<DashboardTableCell align="end">
 			<span className="text-gray-600 text-sm">
-				<RelativeTime time={time} />
+				<Time time={time} />
 			</span>
 		</DashboardTableCell>
 	);
@@ -141,17 +142,15 @@ export function DashboardTableMore({ children }: DashboardTableMoreProps) {
 }
 
 type DashboardTableUserCellProps = {
-	/** The account's handle. */
-	handle: string;
+	/** The principal attached to the record. */
+	user: UserNested;
 };
 
 /** A column naming the account attached to the record. */
-export function DashboardTableUserCell({
-	handle,
-}: DashboardTableUserCellProps) {
+export function DashboardTableUserCell({ user }: DashboardTableUserCellProps) {
 	return (
 		<DashboardTableCell>
-			<UserLabel handle={handle} />
+			<UserLabel user={user} />
 		</DashboardTableCell>
 	);
 }

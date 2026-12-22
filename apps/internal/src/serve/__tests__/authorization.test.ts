@@ -411,7 +411,7 @@ describe("request metrics", () => {
 		const rendered = await metrics.render();
 
 		expect(rendered).toContain('route="/jobs/:jobId"');
-		expect(rendered).not.toContain("12345");
+		expect(rendered).not.toContain("/jobs/12345");
 	});
 
 	// `/jobs/counts` also matches `/jobs/:jobId`, which never runs because the
@@ -469,11 +469,7 @@ describe("request metrics", () => {
 		);
 	});
 
-	// Hono's `compose` rethrows a non-`Error` throw without setting `c.error` and
-	// without reaching `onError`, whose guard is `err instanceof Error`. Nothing
-	// finalizes a response, and `c.res`'s getter would mint an empty 200 — so
-	// without the `finalized` gate a crashed request is counted as a success.
-	it("counts a non-Error throw under the error sentinel", async () => {
+	it("counts a non-Error throw under the status onError answered with", async () => {
 		const metrics = createMetrics(10, "1.2.3");
 		const app = createApp(deps({ metrics }));
 
@@ -481,7 +477,28 @@ describe("request metrics", () => {
 			throw undefined;
 		});
 
-		await expect(app.request("/boom")).rejects.toBeUndefined();
+		await app.request("/boom");
+
+		expect(await metrics.render()).toContain(
+			'route="/boom",method="GET",status="500"',
+		);
+	});
+
+	// Without the `finalized` gate, `c.res`'s getter would mint an empty 200 and
+	// a request that got no response would be counted as a success.
+	it("counts a request with no response under the error sentinel", async () => {
+		const metrics = createMetrics(10, "1.2.3");
+		const logger = fakeLogger();
+		vi.mocked(logger.error).mockImplementation(() => {
+			throw new Error("logger failed");
+		});
+		const app = createApp(deps({ logger, metrics }));
+
+		app.get("/boom", () => {
+			throw new Error("boom");
+		});
+
+		await expect(app.request("/boom")).rejects.toThrow("logger failed");
 
 		expect(await metrics.render()).toContain(
 			'route="/boom",method="GET",status="error"',

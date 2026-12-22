@@ -4,6 +4,7 @@ import type { JsonObject } from "./json";
 import type { SearchResult } from "./search";
 import type { SubtractionNested } from "./subtractions";
 import type { UserNested } from "./users";
+import { rowIdSchema } from "./validation";
 
 /**
  * A workflow that produces an analysis.
@@ -15,6 +16,15 @@ import type { UserNested } from "./users";
 export const AnalysisWorkflow = z.enum(["pathoscope", "nuvs"]);
 
 export type AnalysisWorkflow = z.infer<typeof AnalysisWorkflow>;
+
+/** Fields accepted when starting an analysis of a sample. */
+export const AnalysisCreateRequest = z.object({
+	refId: rowIdSchema.describe("The ID of the reference."),
+	subtractionIds: z.array(rowIdSchema).default([]).describe("Subtraction IDs."),
+	workflow: AnalysisWorkflow.describe("The workflow to run."),
+});
+
+export type AnalysisCreateRequest = z.infer<typeof AnalysisCreateRequest>;
 
 /**
  * A format an analysis result file can be stored in.

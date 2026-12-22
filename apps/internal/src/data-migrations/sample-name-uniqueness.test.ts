@@ -1,3 +1,4 @@
+import { seedUser } from "@virtool/data/auth/test/fixtures";
 import { listDataMigrationFindings } from "@virtool/data/data-migrations/data";
 import type { Db } from "@virtool/data/db/pg";
 import { dataMigrations } from "@virtool/data/db/schema/dataMigrations";
@@ -13,10 +14,12 @@ import { executeDataMigration } from "./run";
 
 let database: TestDatabase;
 let db: Db;
+let userId: number;
 
 beforeAll(async () => {
 	database = await createTestDatabase();
 	db = database.db;
+	userId = await seedUser(db);
 	await database.client`
 		ALTER TABLE public.legacy_samples
 		DROP CONSTRAINT legacy_samples_name_key
@@ -49,6 +52,7 @@ function sample(name: string) {
 		name,
 		library_type: "normal",
 		created_at: new Date(),
+		user_id: userId,
 	};
 }
 

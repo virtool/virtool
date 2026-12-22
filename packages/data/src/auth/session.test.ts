@@ -9,11 +9,12 @@ import {
 	onTestFinished,
 } from "vitest";
 import type { Db } from "../db/pg";
-import { authSessions } from "../db/schema/auth";
+import { authPasskeys, authSessions } from "../db/schema/auth";
 import { settings } from "../db/schema/settings";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { seedSettings } from "../settings/test/fixtures";
+import { getBackendPid, waitForLockWait } from "../test/locks";
 import {
 	deleteActiveBrowserSession,
 	deleteExpiredSessions,
@@ -92,31 +93,31 @@ describe("resolveBrowserSession", () => {
 			.where(eq(users.id, userId));
 		expect(await isRestricted()).toBe(false);
 	});
-});
 
-async function getBackendPid(db: Db): Promise<number> {
-	const [row] = await db.execute<{ pid: number }>(
-		sql`select pg_backend_pid() as pid`,
-	);
-	return Number(row?.pid);
-}
+	it("treats a passkey as satisfying the required MFA policy", async () => {
+		const userId = await seedUser(db);
+		const session = await seedSession(db, userId);
+		await seedSettings(db, { mfaPolicy: "required" });
 
-/** Resolve once another backend waits on a lock, or stop polling on abort. */
-async function waitForLockWait(
-	pid: number,
-	signal: AbortSignal,
-): Promise<void> {
-	while (!signal.aborted) {
-		const [row] = await db.execute<{ waiting: boolean }>(
-			sql`select wait_event_type = 'Lock' as waiting
-				from pg_stat_activity where pid = ${pid}`,
-		);
-		if (row?.waiting) {
-			return;
+		async function isRestricted() {
+			return (await resolveBrowserSession(db, session.sessionId, userId))
+				?.mfaEnrollmentRequired;
 		}
-		await new Promise((resolve) => setTimeout(resolve, 10));
-	}
-}
+
+		await db.insert(authPasskeys).values({
+			userId,
+			publicKey: "public-key",
+			credentialID: "credential-1",
+			counter: 0,
+			deviceType: "singleDevice",
+			backedUp: false,
+		});
+		expect(await isRestricted()).toBe(false);
+
+		await db.delete(authPasskeys).where(eq(authPasskeys.userId, userId));
+		expect(await isRestricted()).toBe(true);
+	});
+});
 
 function createLatch(): { promise: Promise<void>; release: () => void } {
 	const latch = { release: () => {} };
@@ -152,12 +153,12 @@ describe("resolveBrowserSessionForUpdate", () => {
 		const credentialTx = credential.db.transaction(async (tx) => {
 			await tx
 				.update(users)
-				.set({ forceReset: true })
+				.set({ lastPasswordChange: new Date() })
 				.where(eq(users.id, userId));
 			userLocked.release();
 			const revocationWaited = await Promise.race([
 				revocationLocked.promise.then(() => false),
-				waitForLockWait(revocationPid, polling.signal).then(() => true),
+				waitForLockWait(db, revocationPid, polling.signal).then(() => true),
 			]);
 
 			const deleted = tx
@@ -167,7 +168,7 @@ describe("resolveBrowserSessionForUpdate", () => {
 				.execute();
 			await Promise.race([
 				deleted,
-				waitForLockWait(credentialPid, polling.signal),
+				waitForLockWait(db, credentialPid, polling.signal),
 			]);
 			sessionsDeleting.release();
 
@@ -198,7 +199,7 @@ describe("resolveBrowserSessionForUpdate", () => {
 describe("active browser sessions", () => {
 	it("lists only the user's live sessions with current first and stable ordering", async () => {
 		const userId = await seedUser(db);
-		const otherUserId = await seedUser(db, { handle: "bob" });
+		const otherUserId = await seedUser(db, { username: "bob" });
 		const current = await seedSession(db, userId, {
 			updatedAt: minutesFromNow(-20),
 		});
@@ -231,7 +232,7 @@ describe("active browser sessions", () => {
 
 	it("revokes only a live session owned by the user", async () => {
 		const userId = await seedUser(db);
-		const otherUserId = await seedUser(db, { handle: "bob" });
+		const otherUserId = await seedUser(db, { username: "bob" });
 		const owned = await seedSession(db, userId);
 		const expired = await seedSession(db, userId, {
 			expiresAt: minutesFromNow(-1),

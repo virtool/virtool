@@ -1,4 +1,4 @@
-import { resolveFileBacked } from "@virtool/contracts/env";
+import { resolveFileBacked } from "@virtool/env";
 import type { StorageConfig } from "@virtool/storage";
 import { z } from "zod";
 
@@ -96,10 +96,6 @@ const TasksEnv = z.object({
 		z.coerce.number().int().positive().optional(),
 	),
 	VT_METRICS_TOKEN: optional(),
-	// Listed here so it picks up the `<KEY>_FILE` resolution every other key
-	// gets. `@virtool/sentry`'s `readDsn` goes straight to `process.env` and
-	// would miss a `VT_SENTRY_DSN_FILE` mount, so the DSN is resolved here and
-	// passed to `Sentry.init` explicitly instead.
 	VT_SENTRY_DSN: optional(),
 	VT_ENCRYPTION_KEY: optional(),
 	VT_ENCRYPTION_KEY_PREVIOUS: optional(),
@@ -271,7 +267,7 @@ export const TASKS_ENV_KEYS: string[] = Object.keys(TasksEnv.shape);
  *
  * Every key also accepts a `<KEY>_FILE` variant naming a file to read the value
  * from, via the resolver shared with `apps/web` and the `serve` subcommand in
- * `@virtool/contracts/env`. It is imported rather than copied so the precedence
+ * `@virtool/env`. It is imported rather than copied so the precedence
  * rule — the file wins over a plain variable of the same name — cannot drift
  * between the three services.
  */

@@ -11,6 +11,7 @@ import type {
 	NuvsBlast,
 	SortDirection,
 	SubtractionNested,
+	UserKind,
 	UserNested,
 } from "@virtool/contracts";
 import { isJobStateTerminal } from "@virtool/contracts";
@@ -38,6 +39,8 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { createJob, getJobs } from "../jobs/data";
 import { type SampleActor, sampleReadableFilter } from "../samples/data";
+import { grantablePrincipalFilter } from "../users/principals";
+import { selectSetUpUsername } from "../users/username";
 import { formatAnalysis } from "./format";
 
 /** Which column an analysis list is ordered by, and in which direction. */
@@ -174,7 +177,8 @@ type MinimalRow = {
 	indexVersion: number | null;
 	referenceName: string | null;
 	sampleName: string | null;
-	userHandle: string | null;
+	username: string | null;
+	userKind: UserKind | null;
 };
 
 async function getSubtractionsByAnalysis(
@@ -279,7 +283,11 @@ function mapMinimal(
 		throw new AnalysisIntegrityError(`Sample not found for analysis ${row.id}`);
 	}
 
-	const user: UserNested = { id: row.user_id, handle: row.userHandle ?? "" };
+	const user: UserNested = {
+		id: row.user_id,
+		username: row.username ?? "",
+		kind: row.userKind ?? "unknown",
+	};
 
 	return {
 		createdAt: row.created_at,
@@ -318,7 +326,8 @@ function analysisReadableFilter(db: Db, actor: SampleActor): SQL | undefined {
 }
 
 /**
- * List active users who own at least one analysis in the readable filter scope.
+ * List active humans and services who own at least one analysis in the
+ * readable filter scope.
  */
 export async function listAnalysisUsers(
 	db: Db,
@@ -335,25 +344,30 @@ export async function listAnalysisUsers(
 		: undefined;
 
 	return db
-		.select({ id: users.id, handle: users.handle })
+		.select({
+			id: users.id,
+			username: selectSetUpUsername(users.username),
+			kind: users.kind,
+		})
 		.from(users)
 		.innerJoin(analyses, eq(analyses.user_id, users.id))
 		.where(
 			and(
 				eq(users.active, true),
 				eq(users.lifecycleState, "normal"),
+				grantablePrincipalFilter(),
 				readable,
 				sample,
 				workflow,
 			),
 		)
-		.groupBy(users.id, users.handle)
-		.orderBy(asc(sql`lower(${users.handle})`));
+		.groupBy(users.id, users.username)
+		.orderBy(asc(users.username));
 }
 
 const SORT_COLUMNS = {
 	createdAt: analyses.created_at,
-	user: users.handle,
+	user: selectSetUpUsername(users.username),
 	workflow: analyses.workflow,
 } as const;
 
@@ -414,7 +428,8 @@ export async function findAnalyses(
 				indexVersion: indexes.version,
 				referenceName: legacyReferences.name,
 				sampleName: legacySamples.name,
-				userHandle: users.handle,
+				username: users.username,
+				userKind: users.kind,
 			})
 			.from(analyses)
 			.leftJoin(indexes, eq(indexes.id, analyses.index_id))
@@ -518,7 +533,8 @@ export async function findRecentlyViewedAnalyses(
 				indexVersion: indexes.version,
 				referenceName: legacyReferences.name,
 				sampleName: legacySamples.name,
-				userHandle: users.handle,
+				username: users.username,
+				userKind: users.kind,
 			})
 			.from(analysisViews)
 			.innerJoin(analyses, eq(analyses.id, analysisViews.analysis_id))
@@ -579,7 +595,8 @@ export async function getAnalysis(
 			indexVersion: indexes.version,
 			referenceName: legacyReferences.name,
 			sampleName: legacySamples.name,
-			userHandle: users.handle,
+			username: users.username,
+			userKind: users.kind,
 		})
 		.from(analyses)
 		.leftJoin(indexes, eq(indexes.id, analyses.index_id))
@@ -720,7 +737,7 @@ export async function getAnalysisSampleRights(
 	group_read: boolean;
 	group_write: boolean;
 	group_id: number | null;
-	user_id: number | null;
+	user_id: number;
 } | null> {
 	const [row] = await db
 		.select({

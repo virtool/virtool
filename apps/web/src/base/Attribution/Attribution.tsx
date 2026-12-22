@@ -1,6 +1,7 @@
 import { cn } from "@app/cn";
-import { UserAvatar } from "@base/Icon";
-import RelativeTime from "@base/RelativeTime";
+import Time from "@base/Time";
+import UserLabel from "@base/UserLabel";
+import type { UserNested } from "@virtool/contracts";
 import { capitalize } from "es-toolkit";
 
 type AttributionProps = {
@@ -16,7 +17,7 @@ type AttributionProps = {
 	 */
 	time: Date | null;
 
-	user?: string;
+	user?: UserNested | null;
 	verb?: string;
 };
 
@@ -27,14 +28,16 @@ export default function Attribution({
 	verb = "created",
 }: AttributionProps) {
 	return (
-		<span className={cn(className, "inline-flex", "items-center gap-2")}>
-			{user ? <UserAvatar size="md" handle={user} /> : null}
+		<span
+			className={cn("inline-flex items-center gap-1 align-middle", className)}
+		>
+			{user ? <UserLabel user={user} /> : null}
 			<span>
-				{user} {user ? verb : capitalize(verb)}
+				{user ? verb : capitalize(verb)}
 				{time === null ? null : (
 					<>
 						{" "}
-						<RelativeTime time={time} />
+						<Time sentence time={time} />
 					</>
 				)}
 			</span>

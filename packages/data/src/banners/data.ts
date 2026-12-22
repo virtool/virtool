@@ -1,4 +1,4 @@
-import type { BannerColor } from "@virtool/contracts";
+import type { BannerColor, UserNested } from "@virtool/contracts";
 import { desc, eq } from "drizzle-orm";
 import type { Db } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
@@ -6,12 +6,7 @@ import { banners } from "../db/schema/banners";
 import { users } from "../db/schema/users";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
-
-/** The author reference attached to a banner. */
-type BannerUser = {
-	id: number;
-	handle: string;
-};
+import { selectSetUpUsername } from "../users/username";
 
 /** An administrative banner displayed to all logged-in users. */
 export type Banner = {
@@ -26,7 +21,7 @@ export type Banner = {
 	/** When the banner was last changed, or null if the row does not record it. */
 	updatedAt: Date | null;
 
-	user: BannerUser;
+	user: UserNested;
 };
 
 /** Thrown when a requested banner does not exist. */
@@ -39,7 +34,7 @@ type BannerJoinRow = {
 	message: string | null;
 	createdAt: Date | null;
 	updatedAt: Date | null;
-	user: BannerUser;
+	user: UserNested;
 };
 
 const bannerSelect = {
@@ -51,7 +46,8 @@ const bannerSelect = {
 	updatedAt: banners.updatedAt,
 	user: {
 		id: users.id,
-		handle: users.handle,
+		username: selectSetUpUsername(users.username),
+		kind: users.kind,
 	},
 } as const;
 

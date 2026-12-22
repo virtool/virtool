@@ -12,10 +12,10 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"pino": "^10.1.0"
+		"pino": "^10.4.0"
 	},
 	"devDependencies": {
 		"@virtool/tsconfig": "workspace:*",
-		"vitest": "^5.0.5"
+		"vitest": "^5.1.2"
 	}
 }

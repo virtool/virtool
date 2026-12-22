@@ -20,6 +20,7 @@ import {
 import { seedSettings } from "@virtool/data/settings/test/fixtures";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { silenceLogs } from "../test/silenceLogs";
 import { createAuth, createAuthRequestHandler } from "./betterAuth";
 import { SESSION_FRESH_AGE_SECONDS } from "./freshness";
 import { sessionCookie } from "./test/fixtures";
@@ -185,10 +186,10 @@ async function passkeyRows() {
 }
 
 describe("registration", () => {
-	it("asks for a verified, discoverable credential labelled with the handle", async () => {
+	it("asks for a verified, discoverable credential labelled with the username", async () => {
 		const userId = await seedUser(db, {
 			email: "alice@example.com",
-			handle: "Alice",
+			username: "alice",
 		});
 		const options = await registrationOptions(
 			await signedInBrowser(userId),
@@ -196,7 +197,7 @@ describe("registration", () => {
 		);
 
 		expect(options.rp).toEqual({ id: RP_ID, name: "Virtool" });
-		expect(options.user.name).toBe("Alice");
+		expect(options.user.name).toBe("alice");
 		expect(options.authenticatorSelection).toMatchObject({
 			residentKey: "required",
 			userVerification: "required",
@@ -265,7 +266,7 @@ describe("registration", () => {
 
 		expect(response.status).toBe(400);
 		expect(await response.json()).toMatchObject({
-			code: "USER_VERIFICATION_REQUIRED",
+			code: "FAILED_TO_VERIFY_REGISTRATION",
 		});
 		expect(await passkeyRows()).toEqual([]);
 	});
@@ -274,6 +275,7 @@ describe("registration", () => {
 		["another origin", { origin: "https://evil.test" }],
 		["another RP ID", { rpId: "evil.test" }],
 	])("refuses a response bound to %s", async (_, ceremony) => {
+		silenceLogs();
 		const userId = await seedUser(db);
 
 		const response = await register(userId, authenticator(), ceremony);
@@ -321,8 +323,8 @@ describe("registration", () => {
 	});
 
 	it("refuses a credential id another user already holds", async () => {
-		const alice = await seedUser(db, { handle: "alice" });
-		const bob = await seedUser(db, { handle: "bob" });
+		const alice = await seedUser(db, { username: "alice" });
+		const bob = await seedUser(db, { username: "bob" });
 		const credentialId = new Uint8Array(32).fill(7);
 
 		await register(alice, authenticator(credentialId));
@@ -351,34 +353,63 @@ describe("registration", () => {
 		expect(await response.json()).toMatchObject({ code: "SESSION_NOT_FRESH" });
 	});
 
-	it("refuses a session that must reset its password", async () => {
-		const userId = await seedUser(db, { forceReset: true });
-		const browser = await signedInBrowser(userId);
+	describe("for a session restricted to MFA enrollment", () => {
+		it("registers a passkey, which ends the restriction", async () => {
+			const userId = await seedUser(db);
+			await seedSettings(db, { mfaPolicy: "required" });
+			const browser = await signedInBrowser(userId);
+			expect(
+				(await browser.send("GET", "/passkey/generate-authenticate-options"))
+					.status,
+			).toBe(403);
 
-		const response = await browser.send(
-			"GET",
-			"/passkey/generate-register-options",
-		);
+			const options = await registrationOptions(browser);
+			const response = await browser.send(
+				"POST",
+				"/passkey/verify-registration",
+				{ response: authenticator().register(options) },
+			);
 
-		expect(response.status).toBe(403);
-		expect(await response.json()).toMatchObject({
-			code: "PASSWORD_RESET_REQUIRED",
+			expect(response.status).toBe(200);
+			expect(await passkeyRows()).toMatchObject([{ userId }]);
+			expect(
+				(await browser.send("GET", "/passkey/generate-authenticate-options"))
+					.status,
+			).toBe(200);
 		});
-	});
 
-	it("refuses a session that must enroll in TOTP", async () => {
-		const userId = await seedUser(db);
-		await seedSettings(db, { mfaPolicy: "required" });
-		const browser = await signedInBrowser(userId);
+		it("still needs a fresh session", async () => {
+			const userId = await seedUser(db);
+			await seedSettings(db, { mfaPolicy: "required" });
+			const browser = await signedInBrowser(
+				userId,
+				new Date(Date.now() - SESSION_FRESH_AGE_SECONDS * 1000 - 1000),
+			);
 
-		const response = await browser.send(
-			"GET",
-			"/passkey/generate-register-options",
-		);
+			const response = await browser.send(
+				"GET",
+				"/passkey/generate-register-options",
+			);
 
-		expect(response.status).toBe(403);
-		expect(await response.json()).toMatchObject({
-			code: "MFA_ENROLLMENT_REQUIRED",
+			expect(response.status).toBe(403);
+			expect(await response.json()).toMatchObject({
+				code: "SESSION_NOT_FRESH",
+			});
+		});
+
+		it("reaches the identity challenge", async () => {
+			const userId = await seedUser(db);
+			await seedSettings(db, { mfaPolicy: "required" });
+			const browser = await signedInBrowser(userId);
+
+			const response = await browser.send(
+				"POST",
+				"/virtool-session/challenge",
+				{ method: "totp", code: "012345" },
+			);
+
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({ code: "TOTP_NOT_ENABLED" });
 		});
 	});
 });
@@ -405,7 +436,7 @@ describe("sign-in", () => {
 
 		expect(await response.json()).toMatchObject({
 			rpId: RP_ID,
-			userVerification: "preferred",
+			userVerification: "required",
 		});
 	});
 
@@ -414,6 +445,7 @@ describe("sign-in", () => {
 		["from another origin", { origin: "https://evil.test" }],
 		["for another RP ID", { rpId: "evil.test" }],
 	])("refuses an assertion %s", async (_, ceremony) => {
+		silenceLogs();
 		const { key } = await enroll();
 
 		const { response } = await signIn(key, ceremony);
@@ -431,7 +463,10 @@ describe("sign-in", () => {
 
 	it.each([
 		["deactivated", { active: false }],
-		["pending", { lifecycleState: "pending" as const, password: null }],
+		[
+			"pending",
+			{ lifecycleState: "pending" as const, password: null, username: null },
+		],
 	])(
 		"refuses a %s user with the invalid-credentials response",
 		async (_, state) => {
@@ -442,7 +477,7 @@ describe("sign-in", () => {
 
 			expect(response.status).toBe(401);
 			expect(await response.json()).toMatchObject({
-				code: "INVALID_CREDENTIALS",
+				code: "INVALID_USERNAME_OR_PASSWORD",
 			});
 			expect(await db.select().from(authSessions)).toEqual([]);
 		},
@@ -493,42 +528,18 @@ describe("sign-in", () => {
 		expect(browser.has("__Secure-better-auth.two_factor")).toBe(false);
 	});
 
-	it("restricts a user who must reset their password, as a password sign-in would", async () => {
-		const { key, userId } = await enroll();
-		await db
-			.update(users)
-			.set({ forceReset: true })
-			.where(eq(users.id, userId));
-
-		const { browser, response } = await signIn(key);
-		expect(response.status).toBe(200);
-
-		const restricted = await browser.send(
-			"POST",
-			"/passkey/verify-registration",
-			{},
-		);
-		expect(restricted.status).toBe(403);
-		expect(await restricted.json()).toMatchObject({
-			code: "PASSWORD_RESET_REQUIRED",
-		});
-	});
-
-	it("restricts a user the MFA policy requires to enroll, as a password sign-in would", async () => {
+	it("does not restrict a passkey user without TOTP under the required MFA policy", async () => {
 		const { key } = await enroll();
 		await seedSettings(db, { mfaPolicy: "required" });
 
 		const { browser } = await signIn(key);
-		const restricted = await browser.send(
+		const response = await browser.send(
 			"POST",
 			"/passkey/verify-registration",
 			{},
 		);
 
-		expect(restricted.status).toBe(403);
-		expect(await restricted.json()).toMatchObject({
-			code: "MFA_ENROLLMENT_REQUIRED",
-		});
+		expect(response.status).not.toBe(403);
 	});
 
 	it.each([
@@ -596,8 +607,8 @@ describe("recent authentication", () => {
 	}
 
 	it("asks only for the session user's passkeys, with user verification", async () => {
-		const alice = await enroll({ handle: "alice" });
-		await enroll({ handle: "bob" });
+		const alice = await enroll({ username: "alice" });
+		await enroll({ username: "bob" });
 		const browser = await signedInBrowser(alice.userId);
 
 		const options = await stepUpOptions(browser);
@@ -643,6 +654,34 @@ describe("recent authentication", () => {
 		expect(await db.select().from(authVerifications)).toEqual([]);
 	});
 
+	it("accepts a passkey while password and TOTP attempts are locked", async () => {
+		const { key, userId } = await enroll();
+		const browser = await signedInBrowser(userId);
+		await db.insert(authRateLimits).values({
+			key: `virtool:step-up:user:${userId}`,
+			count: 10,
+			lastRequest: Date.now(),
+		});
+
+		const { response } = await stepUp(browser, key);
+		expect(response.status).toBe(200);
+	});
+
+	it("refuses a password from a user with a passkey", async () => {
+		const { userId } = await enroll();
+		const browser = await signedInBrowser(userId);
+
+		const response = await browser.send("POST", CHALLENGE_PATH, {
+			method: "password",
+			password: "any-password",
+		});
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({
+			code: "SECOND_FACTOR_REQUIRED",
+		});
+	});
+
 	it("does not create a session", async () => {
 		const { key, userId } = await enroll();
 		const browser = await signedInBrowser(userId);
@@ -653,8 +692,8 @@ describe("recent authentication", () => {
 	});
 
 	it("refuses a passkey that belongs to another user", async () => {
-		const alice = await enroll({ handle: "alice" });
-		const bob = await enroll({ handle: "bob" });
+		const alice = await enroll({ username: "alice" });
+		const bob = await enroll({ username: "bob" });
 		const browser = await signedInBrowser(alice.userId);
 
 		const { response } = await stepUp(browser, bob.key);
@@ -666,8 +705,8 @@ describe("recent authentication", () => {
 	});
 
 	it("refuses options issued to another user's session", async () => {
-		const alice = await enroll({ handle: "alice" });
-		const bob = await enroll({ handle: "bob" });
+		const alice = await enroll({ username: "alice" });
+		const bob = await enroll({ username: "bob" });
 		const aliceBrowser = await signedInBrowser(alice.userId);
 		const bobBrowser = await signedInBrowser(bob.userId);
 		const options = await stepUpOptions(bobBrowser);
@@ -723,22 +762,6 @@ describe("recent authentication", () => {
 		});
 
 		expect(response.status).toBe(400);
-	});
-
-	it("refuses options to a session that must reset its password", async () => {
-		const { userId } = await enroll();
-		await db
-			.update(users)
-			.set({ forceReset: true })
-			.where(eq(users.id, userId));
-		const browser = await signedInBrowser(userId);
-
-		const response = await browser.send("GET", OPTIONS_PATH);
-
-		expect(response.status).toBe(403);
-		expect(await response.json()).toMatchObject({
-			code: "PASSWORD_RESET_REQUIRED",
-		});
 	});
 
 	it("limits option requests from one address", async () => {

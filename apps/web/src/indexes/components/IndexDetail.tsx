@@ -1,12 +1,13 @@
 import { ContainerNarrow } from "@base/Container";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import NotFound from "@base/NotFound";
-import RelativeTime from "@base/RelativeTime";
 import {
 	SubviewHeader,
 	SubviewHeaderAttribution,
 	SubviewHeaderTitle,
 } from "@base/Subview";
+import Time from "@base/Time";
+import UserLabel from "@base/UserLabel";
 import { useFetchReference } from "@references/queries";
 import { getRouteApi } from "@tanstack/react-router";
 import { useFetchIndex } from "../queries";
@@ -47,7 +48,7 @@ export default function IndexDetail() {
 				<SubviewHeaderTitle>Index {version}</SubviewHeaderTitle>
 				<div className="flex items-center">
 					<SubviewHeaderAttribution>
-						{user.handle} built <RelativeTime time={createdAt} />
+						<UserLabel user={user} /> built <Time sentence time={createdAt} />
 					</SubviewHeaderAttribution>
 				</div>
 			</SubviewHeader>

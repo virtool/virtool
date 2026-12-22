@@ -1,4 +1,4 @@
-import MfaPolicy from "@administration/components/MfaPolicy";
+import Security from "@administration/components/Security";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { hasSufficientAdminRole } from "@virtool/contracts";
 
@@ -13,6 +13,6 @@ export const Route = createFileRoute("/_authenticated/administration/security")(
 			const { settingsQueryOptions } = await import("@administration/queries");
 			await queryClient.ensureQueryData(settingsQueryOptions());
 		},
-		component: MfaPolicy,
+		component: Security,
 	},
 );

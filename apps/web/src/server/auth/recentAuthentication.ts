@@ -3,22 +3,23 @@ import { getRequest } from "@tanstack/react-start/server";
 import { AUTH_BASE_PATH } from "@virtool/contracts";
 import { hasPasskey } from "@virtool/data/auth/passkeys";
 import { resolveBrowserSession } from "@virtool/data/auth/session";
-import { authAccounts, authTwoFactors } from "@virtool/data/db/schema/auth";
+import { hasVerifiedTotp } from "@virtool/data/auth/twoFactor";
+import { authAccounts } from "@virtool/data/db/schema/auth";
 import { APIError } from "better-auth/api";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "../composition";
 import { ClientError } from "../errors";
+import {
+	BrowserRestrictionError,
+	getBrowserRestrictionByCode,
+} from "./browserRestrictions";
 import { getSessionFreshRemainingMs } from "./freshness";
 import { attributePrincipal, UnauthorizedError } from "./middleware";
-import { authenticated } from "./policy";
+import { authenticatedOrEnrolling } from "./policy";
 import {
 	RECENT_AUTHENTICATION_PATH,
 	recentAuthenticationChallengeSchema,
 } from "./recentAuthenticationChallenge";
-import {
-	MfaEnrollmentRequiredError,
-	PasswordResetRequiredError,
-} from "./restricted";
 
 // Each message names only the method that the user chose, so it tells them
 // nothing that the choice did not.
@@ -27,6 +28,10 @@ const CHALLENGE_MESSAGES = new Map([
 	[
 		"INVALID_CODE",
 		"The code is not correct. Enter the code your app shows now.",
+	],
+	[
+		"SECOND_FACTOR_REQUIRED",
+		"Use your authenticator app or a passkey to continue.",
 	],
 ]);
 
@@ -44,11 +49,10 @@ async function checkChallengeResponse(response: Response): Promise<void> {
 	if (response.status === 401 && code === "UNAUTHORIZED") {
 		throw new UnauthorizedError();
 	}
-	if (response.status === 403 && code === "PASSWORD_RESET_REQUIRED") {
-		throw new PasswordResetRequiredError();
-	}
-	if (response.status === 403 && code === "MFA_ENROLLMENT_REQUIRED") {
-		throw new MfaEnrollmentRequiredError();
+	const restriction =
+		response.status === 403 ? getBrowserRestrictionByCode(code) : null;
+	if (restriction) {
+		throw new BrowserRestrictionError(restriction);
 	}
 	throw new ClientError(
 		(code && CHALLENGE_MESSAGES.get(code)) ??
@@ -81,9 +85,9 @@ function rethrowReplacementError(err: unknown): never {
 
 /** Return how many milliseconds the current browser session remains fresh. */
 export const getRecentAuthenticationRemainingFn = createServerFn({
-	method: "GET",
+	method: "POST",
 })
-	.middleware([authenticated()])
+	.middleware([authenticatedOrEnrolling()])
 	.handler(async ({ context }) => {
 		const session = await resolveBrowserSession(
 			db,
@@ -96,13 +100,17 @@ export const getRecentAuthenticationRemainingFn = createServerFn({
 		return getSessionFreshRemainingMs(session.createdAt);
 	});
 
-/** Return the non-secret step-up methods enrolled for the current account. */
+/**
+ * Return the step-up methods that the current account can use.
+ *
+ * The password is offered only to an account without TOTP or a passkey.
+ */
 export const getRecentAuthenticationMethodsFn = createServerFn({
-	method: "GET",
+	method: "POST",
 })
-	.middleware([authenticated()])
+	.middleware([authenticatedOrEnrolling()])
 	.handler(async ({ context }) => {
-		const [passwordAccount, twoFactor, passkey] = await Promise.all([
+		const [passwordAccount, totp, passkey] = await Promise.all([
 			db
 				.select({ id: authAccounts.id })
 				.from(authAccounts)
@@ -114,23 +122,14 @@ export const getRecentAuthenticationMethodsFn = createServerFn({
 					),
 				)
 				.limit(1),
-			db
-				.select({ id: authTwoFactors.id })
-				.from(authTwoFactors)
-				.where(
-					and(
-						eq(authTwoFactors.userId, context.principal.userId),
-						eq(authTwoFactors.verified, true),
-					),
-				)
-				.limit(1),
+			hasVerifiedTotp(db, context.principal.userId),
 			hasPasskey(db, context.principal.userId),
 		]);
 
 		return {
 			passkey,
-			password: passwordAccount.length === 1,
-			totp: twoFactor.length === 1,
+			password: passwordAccount.length === 1 && !totp && !passkey,
+			totp,
 		};
 	});
 
@@ -138,7 +137,7 @@ export const getRecentAuthenticationMethodsFn = createServerFn({
 export const challengeRecentAuthenticationFn = createServerFn({
 	method: "POST",
 })
-	.middleware([authenticated()])
+	.middleware([authenticatedOrEnrolling()])
 	.validator(recentAuthenticationChallengeSchema)
 	.handler(async ({ context, data }) => {
 		const [{ auth, handleAuthRequest }, request] = await Promise.all([
@@ -173,8 +172,7 @@ export const challengeRecentAuthenticationFn = createServerFn({
 			}
 
 			attributePrincipal({
-				kind: "browser",
-				userId: context.principal.userId,
+				...context.principal,
 				sessionId,
 				createdAt: replacement.createdAt,
 			});

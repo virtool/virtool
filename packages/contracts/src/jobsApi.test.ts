@@ -7,6 +7,7 @@ import {
 	FinalizeSubtractionRequest,
 	JobClaimed,
 	JobFileManifest,
+	WorkflowJob,
 } from "./jobsApi";
 
 const claim: JobClaim = {
@@ -29,12 +30,30 @@ describe("wire shapes", () => {
 			key: "abc123",
 			state: "running",
 			steps: [],
-			user: { id: 3, handle: "igboyes" },
+			user: { id: 3, username: "igboyes" },
 			workflow: "nuvs",
 		});
 
 		expect(claimed.key).toBe("abc123");
 		expect(claimed.claim.runnerId).toBe("runner-1");
+	});
+
+	it("parses a job whose user has no kind", () => {
+		const job = WorkflowJob.parse({
+			id: 12,
+			args: {},
+			claim: null,
+			claimedAt: null,
+			createdAt: "2026-07-31T16:30:00.000Z",
+			finishedAt: null,
+			progress: 0,
+			state: "running",
+			steps: null,
+			user: { id: 3, username: "igboyes" },
+			workflow: "nuvs",
+		});
+
+		expect(job.user).toEqual({ id: 3, username: "igboyes" });
 	});
 
 	it("adds steps to the claim request without re-spelling the claim", () => {

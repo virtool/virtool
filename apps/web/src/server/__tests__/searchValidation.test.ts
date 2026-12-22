@@ -112,6 +112,14 @@ describe("search input limits", () => {
 			).rejects.toThrow('"code": "too_big"');
 		},
 	);
+	it.each(["searchUsersFn", "findGroupsFn"])(
+		"%s rejects an oversized exclusion list",
+		async (name) => {
+			await expect(
+				call(name, { excludeIds: Array(1001).fill(1) }),
+			).rejects.toThrow('"code": "too_big"');
+		},
+	);
 	it("rejects an oversized sample workflow filter value", async () => {
 		await expect(
 			call("findSamplesFn", { workflows: ["x".repeat(101)] }),

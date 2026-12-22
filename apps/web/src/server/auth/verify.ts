@@ -1,7 +1,10 @@
 import {
 	type ApiKeyPrincipal,
 	type BrowserSessionPrincipal,
+	canAuthenticateWith,
 	emptyPermissions,
+	isJobUsername,
+	normalizeUsername,
 } from "@virtool/contracts";
 import { resolveBrowserSession } from "@virtool/data/auth/session";
 import { hashToken } from "@virtool/data/auth/tokens";
@@ -9,7 +12,8 @@ import { hashToken } from "@virtool/data/auth/tokens";
 import type { Db } from "@virtool/data/db/pg";
 import { apiKeys } from "@virtool/data/db/schema/apiKeys";
 import { users } from "@virtool/data/db/schema/users";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { getBrowserRestriction } from "./browserRestrictions";
 import { assertDatabaseReachable } from "./probe";
 
 async function getBetterAuthSession(headers: Headers) {
@@ -60,18 +64,13 @@ export async function verifyBrowserPrincipal(
 		return null;
 	}
 
-	const identity = {
+	return {
+		kind: getBrowserRestriction(row) ?? "browser",
 		userId,
+		username: row.username,
 		sessionId,
 		createdAt: row.createdAt,
 	};
-	if (row.forceReset) {
-		return { kind: "password_reset", ...identity };
-	}
-	if (row.mfaEnrollmentRequired) {
-		return { kind: "mfa_enrollment", ...identity };
-	}
-	return { kind: "browser", ...identity };
 }
 
 /**
@@ -96,22 +95,31 @@ export function parseCookieHeader(
 			continue;
 		}
 		const value = part.slice(idx + 1).trim();
-		out[key] = decodeURIComponent(value);
+		out[key] = decodeCookieValue(value);
 	}
 	return out;
 }
 
+// A browser sends every cookie on the host, including ones Virtool never set, so
+// one malformed value must not fail the request.
+function decodeCookieValue(value: string): string {
+	try {
+		return decodeURIComponent(value);
+	} catch {
+		return value;
+	}
+}
+
 /** The login and password carried by an HTTP Basic `Authorization` header. */
 export type BasicCredentials = {
-	handle: string;
+	username: string;
 	key: string;
 };
 
 /**
  * Parse an HTTP Basic `Authorization` header into its login and password.
  * Returns `null` for anything malformed — a non-Basic scheme, undecodable
- * base64, a missing separator, or an empty login — which callers treat as a
- * failed authentication rather than falling back to cookies.
+ * base64, a missing separator, or an empty login.
  */
 export function parseBasicAuthHeader(header: string): BasicCredentials | null {
 	// RFC 7235 allows one *or more* spaces between the scheme and the
@@ -137,34 +145,35 @@ export function parseBasicAuthHeader(header: string): BasicCredentials | null {
 		return null;
 	}
 
-	return { handle: decoded.slice(0, idx), key: decoded.slice(idx + 1) };
+	return { username: decoded.slice(0, idx), key: decoded.slice(idx + 1) };
 }
 
 /**
- * Resolve an identity from a user handle and a raw API key. Returns `null` for
- * any failure — unknown handle, deactivated user, an account that has not
- * completed setup, or a key that is not that user's — so callers answer a
+ * Resolve an identity from a username and a raw API key. Returns `null` for
+ * any failure — unknown username, deactivated user, an account that has not
+ * completed setup, a principal kind that can't use API keys, or a key that is
+ * not that user's — so callers answer a
  * single 401 without saying which check failed.
  *
- * Handles are matched case-insensitively, as they are at login. Only the key's
+ * Usernames are matched in any case, as they are at login. Only the key's
  * SHA-256 is stored, so the lookup hashes the supplied secret and matches on
  * that; the digest is indexed and unique, and scoping it to the user keeps one
- * account's key from authenticating another's handle.
+ * account's key from authenticating another's username.
  */
 export async function verifyApiKey(
 	db: Db,
-	handle: string,
+	username: string,
 	key: string,
 ): Promise<ApiKeyPrincipal | null> {
-	// The lookup below matches the handle case-insensitively, so the prefix check
-	// has to as well — otherwise `JOB-1` would slip past a guard that `job-1`
-	// trips and then resolve to the very same row.
-	const normalized = handle.toLowerCase();
+	// The lookup below matches the normalized username, so the prefix check has
+	// to as well — otherwise `JOB-1` would slip past a guard that `job-1` trips
+	// and then resolve to the very same row.
+	const normalized = normalizeUsername(username);
 
 	// Job keys use this same header format against the separate jobs API. They
-	// are refused here rather than resolved as a `job-{id}` user handle, so a job
+	// are refused here rather than resolved as a `job-{id}` username, so a job
 	// key can never authenticate against this API.
-	if (!normalized || normalized.startsWith("job")) {
+	if (!normalized || isJobUsername(normalized)) {
 		return null;
 	}
 
@@ -172,24 +181,28 @@ export async function verifyApiKey(
 		.select({
 			keyId: apiKeys.id,
 			userId: users.id,
+			username: users.username,
 			active: users.active,
+			kind: users.kind,
 			lifecycleState: users.lifecycleState,
 			permissions: apiKeys.permissions,
 		})
 		.from(users)
 		.innerJoin(apiKeys, eq(apiKeys.userId, users.id))
 		.where(
-			and(
-				sql`lower(${users.handle}) = ${normalized}`,
-				eq(apiKeys.hashed, hashToken(key)),
-			),
+			and(eq(users.username, normalized), eq(apiKeys.hashed, hashToken(key))),
 		)
 		.limit(1);
 
 	// A pending account has no keys to find, so this is a floor rather than a
 	// live case: a restricted setup credential must never turn into a machine
 	// one, and the rule belongs where it can be read off the code.
-	if (!row?.active || row.lifecycleState !== "normal") {
+	if (
+		!row?.active ||
+		row.lifecycleState !== "normal" ||
+		row.username === null ||
+		!canAuthenticateWith(row.kind, "api_key")
+	) {
 		return null;
 	}
 
@@ -199,6 +212,7 @@ export async function verifyApiKey(
 		kind: "api_key",
 		keyId: row.keyId,
 		userId: row.userId,
+		username: row.username,
 		permissions: { ...emptyPermissions(), ...row.permissions },
 	};
 }

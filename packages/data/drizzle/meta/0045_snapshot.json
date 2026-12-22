@@ -1,5 +1,5 @@
 {
-  "id": "7d7bb9c1-0206-48f2-b813-eda6b6aeefe8",
+  "id": "438672f0-2bd0-481e-a59f-8554b46d3e65",
   "prevId": "6fae1d3a-44fb-442f-8e56-c3f182cf4cb2",
   "version": "7",
   "dialect": "postgresql",
@@ -2844,128 +2844,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.instrument_groups": {
-      "name": "instrument_groups",
-      "schema": "",
-      "columns": {
-        "instrument_id": {
-          "name": "instrument_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "instrument_groups_instrument_id_fkey": {
-          "name": "instrument_groups_instrument_id_fkey",
-          "tableFrom": "instrument_groups",
-          "tableTo": "instruments",
-          "columnsFrom": [
-            "instrument_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "instrument_groups_group_id_fkey": {
-          "name": "instrument_groups_group_id_fkey",
-          "tableFrom": "instrument_groups",
-          "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "instrument_groups_pkey": {
-          "name": "instrument_groups_pkey",
-          "columns": [
-            "instrument_id",
-            "group_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.instruments": {
-      "name": "instruments",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "instruments_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "serial": {
-          "name": "serial",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "instruments_serial_key": {
-          "name": "instruments_serial_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "serial"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.jobs": {
       "name": "jobs",
       "schema": "",
@@ -3775,354 +3653,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.run_entries": {
-      "name": "run_entries",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "run_entries_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "claimed_at": {
-          "name": "claimed_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "index": {
-          "name": "index",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "index2": {
-          "name": "index2",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sample_id": {
-          "name": "sample_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sample_name": {
-          "name": "sample_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sample_project": {
-          "name": "sample_project",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sheet_sample_id": {
-          "name": "sheet_sample_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "run_entries_run_id_fkey": {
-          "name": "run_entries_run_id_fkey",
-          "tableFrom": "run_entries",
-          "tableTo": "runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "run_entries_sample_id_fkey": {
-          "name": "run_entries_sample_id_fkey",
-          "tableFrom": "run_entries",
-          "tableTo": "legacy_samples",
-          "columnsFrom": [
-            "sample_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "run_entries_run_id_sheet_sample_id_key": {
-          "name": "run_entries_run_id_sheet_sample_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "run_id",
-            "sheet_sample_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.runs": {
-      "name": "runs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "runs_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "auto_create": {
-          "name": "auto_create",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "flowcell": {
-          "name": "flowcell",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "instrument_id": {
-          "name": "instrument_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "library_type": {
-          "name": "library_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "origin": {
-          "name": "origin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "run_number": {
-          "name": "run_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "technician_id": {
-          "name": "technician_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "ix_runs_group_id": {
-          "name": "ix_runs_group_id",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_runs_technician_id": {
-          "name": "ix_runs_technician_id",
-          "columns": [
-            {
-              "expression": "technician_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_runs_user_id": {
-          "name": "ix_runs_user_id",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "runs_group_id_fkey": {
-          "name": "runs_group_id_fkey",
-          "tableFrom": "runs",
-          "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "runs_instrument_id_fkey": {
-          "name": "runs_instrument_id_fkey",
-          "tableFrom": "runs",
-          "tableTo": "instruments",
-          "columnsFrom": [
-            "instrument_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "runs_technician_id_fkey": {
-          "name": "runs_technician_id_fkey",
-          "tableFrom": "runs",
-          "tableTo": "users",
-          "columnsFrom": [
-            "technician_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "runs_user_id_fkey": {
-          "name": "runs_user_id_fkey",
-          "tableFrom": "runs",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "runs_identity_key": {
-          "name": "runs_identity_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "instrument_id",
-            "run_number",
-            "flowcell"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "ck_runs_identity_complete": {
-          "name": "ck_runs_identity_complete",
-          "value": "(\"runs\".\"instrument_id\" is null) = (\"runs\".\"run_number\" is null) and (\"runs\".\"run_number\" is null) = (\"runs\".\"flowcell\" is null)"
-        },
-        "ck_runs_detected_identity": {
-          "name": "ck_runs_detected_identity",
-          "value": "\"runs\".\"origin\" <> 'detected' or \"runs\".\"instrument_id\" is not null"
-        },
-        "ck_runs_origin": {
-          "name": "ck_runs_origin",
-          "value": "\"runs\".\"origin\" in ('declared', 'detected')"
-        },
-        "ck_runs_library_type": {
-          "name": "ck_runs_library_type",
-          "value": "\"runs\".\"library_type\" in ('amplicon', 'normal', 'other', 'srna')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.legacy_sample_labels": {
       "name": "legacy_sample_labels",
       "schema": "",
@@ -4389,12 +3919,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -4419,21 +3943,6 @@
           "columns": [
             {
               "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_legacy_samples_run_id": {
-          "name": "ix_legacy_samples_run_id",
-          "columns": [
-            {
-              "expression": "run_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4520,19 +4029,6 @@
             "id"
           ],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "legacy_samples_run_id_fkey": {
-          "name": "legacy_samples_run_id_fkey",
-          "tableFrom": "legacy_samples",
-          "tableTo": "runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -5697,36 +5193,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "header_flowcell": {
-          "name": "header_flowcell",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "header_instrument": {
-          "name": "header_instrument",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "header_lane": {
-          "name": "header_lane",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "header_read_side": {
-          "name": "header_read_side",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "header_run_number": {
-          "name": "header_run_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "storage_key": {
           "name": "storage_key",
           "type": "text",
@@ -5790,14 +5256,6 @@
         "ck_uploads_type": {
           "name": "ck_uploads_type",
           "value": "\"uploads\".\"type\" in ('reference', 'reads', 'subtraction')"
-        },
-        "ck_uploads_header_complete": {
-          "name": "ck_uploads_header_complete",
-          "value": "(\"uploads\".\"header_instrument\" is null) = (\"uploads\".\"header_run_number\" is null) and (\"uploads\".\"header_run_number\" is null) = (\"uploads\".\"header_flowcell\" is null) and (\"uploads\".\"header_flowcell\" is null) = (\"uploads\".\"header_lane\" is null)"
-        },
-        "ck_uploads_header_read_side": {
-          "name": "ck_uploads_header_read_side",
-          "value": "(\"uploads\".\"header_read_side\" is null) or (\"uploads\".\"header_read_side\" in (1, 2) and \"uploads\".\"header_instrument\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -5871,7 +5329,8 @@
           "name": "force_reset",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": false
         },
         "handle": {
           "name": "handle",
@@ -6008,6 +5467,10 @@
         "pending_has_no_password": {
           "name": "pending_has_no_password",
           "value": "\"users\".\"lifecycle_state\" <> 'pending' or \"users\".\"password\" is null"
+        },
+        "force_reset_unset": {
+          "name": "force_reset_unset",
+          "value": "\"users\".\"force_reset\" = false"
         }
       },
       "isRLSEnabled": false

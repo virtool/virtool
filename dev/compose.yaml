@@ -28,6 +28,7 @@ x-volumes: &volumes
   - ${VT_DEV_WORKTREE}/packages/bio/src:/repo/packages/bio/src:ro
   - ${VT_DEV_WORKTREE}/packages/contracts/src:/repo/packages/contracts/src:ro
   - ${VT_DEV_WORKTREE}/packages/data/src:/repo/packages/data/src:ro
+  - ${VT_DEV_WORKTREE}/packages/env/src:/repo/packages/env/src:ro
   - ${VT_DEV_WORKTREE}/packages/logger/src:/repo/packages/logger/src:ro
   - ${VT_DEV_WORKTREE}/packages/ncbi/src:/repo/packages/ncbi/src:ro
   - ${VT_DEV_WORKTREE}/packages/sentry/src:/repo/packages/sentry/src:ro
@@ -36,8 +37,8 @@ x-volumes: &volumes
   - ${VT_DEV_WORKTREE}/packages/storage/src:/repo/packages/storage/src:ro
   - ${VT_DEV_WORKTREE}/packages/data/drizzle:/repo/packages/data/drizzle:ro
 
-# The daemon builds workflow images with Bake before it runs them, because each
-# one needs a pruned `pnpm deploy` context. See `apps/dev/src/server/workflows.ts`.
+# The daemon builds workflow images with Bake before it runs them, so each run
+# uses the worktree's code. See `apps/dev/src/server/workflows.ts`.
 x-workflow-environment: &workflow-environment
   # The workflow targets are the shipped images, which set production.
   NODE_ENV: development
@@ -165,6 +166,7 @@ services:
       - ${VT_DEV_WORKTREE}/packages/archive/src:/repo/packages/archive/src:ro
       - ${VT_DEV_WORKTREE}/packages/contracts/src:/repo/packages/contracts/src:ro
       - ${VT_DEV_WORKTREE}/packages/data/src:/repo/packages/data/src:ro
+      - ${VT_DEV_WORKTREE}/packages/env/src:/repo/packages/env/src:ro
       - ${VT_DEV_WORKTREE}/packages/logger/src:/repo/packages/logger/src:ro
       - ${VT_DEV_WORKTREE}/packages/sqlite/src:/repo/packages/sqlite/src:ro
       - ${VT_DEV_WORKTREE}/packages/storage/src:/repo/packages/storage/src:ro

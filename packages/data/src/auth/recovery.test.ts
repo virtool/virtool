@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { keyring } from "../crypto/test/fixtures";
 
 import type { Db } from "../db/pg";
 import { apiKeys } from "../db/schema/apiKeys";
@@ -18,6 +19,7 @@ import {
 import {
 	beginEmailVerification,
 	completeEmailVerification,
+	EmailChangeAccountMismatchError,
 	EmailVerificationRateLimitedError,
 	inspectEmailVerificationLink,
 } from "./emailVerification";
@@ -29,6 +31,7 @@ import {
 	issueRecoveryLink,
 	RecoveryNotEligibleError,
 	RecoveryPasswordReuseError,
+	RecoveryRecentlyIssuedError,
 } from "./recovery";
 import { SetupCredentialError } from "./setup";
 import { seedApiKey, seedSession, seedUser } from "./test/fixtures";
@@ -49,11 +52,11 @@ afterAll(async () => {
 });
 
 async function seedMigratedUser(
-	options: { handle?: string; email?: string; emailVerified?: boolean } = {},
+	options: { username?: string; email?: string; emailVerified?: boolean } = {},
 ) {
 	const password = await hashPassword("current-password-123");
 	const userId = await seedUser(db, {
-		handle: options.handle ?? "ada",
+		username: options.username ?? "ada",
 		email: options.email ?? "ada@example.com",
 		password,
 	});
@@ -87,6 +90,7 @@ describe("email verification", () => {
 			userId,
 			email: "ada@example.com",
 			deliveryAvailable: true,
+			keyring,
 			getVerificationUrl(value) {
 				token = value;
 				return `https://virtool.test/verify-email#token=${value}`;
@@ -106,6 +110,7 @@ describe("email verification", () => {
 			userId,
 			email: " New@Example.com ",
 			deliveryAvailable: true,
+			keyring,
 			getVerificationUrl(token) {
 				link = token;
 				return `https://virtool.test/verify-email#token=${token}`;
@@ -129,6 +134,34 @@ describe("email verification", () => {
 		).rejects.toBeInstanceOf(SetupCredentialError);
 	});
 
+	it("keeps a change link usable when another account opens it", async () => {
+		const userId = await seedMigratedUser();
+		const otherUserId = await seedMigratedUser({
+			username: "grace",
+			email: "grace@example.com",
+		});
+		let link = "";
+		await beginEmailVerification(db, {
+			userId,
+			email: "new@example.com",
+			deliveryAvailable: true,
+			keyring,
+			getVerificationUrl(token) {
+				link = token;
+				return `https://virtool.test/verify-email#token=${token}`;
+			},
+		});
+
+		await expect(
+			completeEmailVerification(db, link, "change", otherUserId),
+		).rejects.toBeInstanceOf(EmailChangeAccountMismatchError);
+		expect(await inspectEmailVerificationLink(db, link)).toBe("change");
+
+		await completeEmailVerification(db, link, "change", userId);
+		const [after] = await db.select().from(users).where(eq(users.id, userId));
+		expect(after?.email).toBe("new@example.com");
+	});
+
 	it("rolls back a challenge when delivery is unavailable", async () => {
 		const userId = await seedMigratedUser();
 		await expect(
@@ -136,6 +169,7 @@ describe("email verification", () => {
 				userId,
 				email: "new@example.com",
 				deliveryAvailable: false,
+				keyring,
 				getVerificationUrl: () => "unused",
 			}),
 		).rejects.toThrow();
@@ -148,6 +182,7 @@ describe("email verification", () => {
 			userId,
 			email: "new@example.com",
 			deliveryAvailable: true,
+			keyring,
 			getVerificationUrl: (token: string) =>
 				`https://virtool.test/verify-email#token=${token}`,
 		};
@@ -167,11 +202,84 @@ describe("password recovery", () => {
 			userId,
 			purpose: "password_recovery",
 			deliveryAvailable: true,
+			keyring,
 			getRecoveryUrl: () => "https://virtool.test/recover",
 		});
 		expect(issued.expiresAt.getTime() - Date.now()).toBeGreaterThan(
 			EMAIL_DELIVERY_DEADLINE_SECONDS * 1000,
 		);
+	});
+
+	describe("when a self-service link is already live", () => {
+		function issueSelfService(userId: number) {
+			return issueRecoveryLink(db, {
+				userId,
+				purpose: "password_recovery",
+				deliveryAvailable: true,
+				keyring,
+				getRecoveryUrl: () => "https://virtool.test/recover",
+			});
+		}
+
+		it("keeps a recent link usable and sends nothing", async () => {
+			const userId = await seedMigratedUser();
+			const issued = await issueSelfService(userId);
+
+			await expect(issueSelfService(userId)).rejects.toBeInstanceOf(
+				RecoveryRecentlyIssuedError,
+			);
+
+			expect(
+				await inspectRecoveryLink(db, issued.token, "password_recovery"),
+			).toBe("usable");
+			expect(await db.select().from(emailOutbox)).toHaveLength(1);
+		});
+
+		it("replaces a link older than the reissue delay", async () => {
+			const userId = await seedMigratedUser();
+			const first = await issueSelfService(userId);
+			await db
+				.update(setupTokens)
+				.set({ createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) });
+
+			const second = await issueSelfService(userId);
+
+			expect(
+				await inspectRecoveryLink(db, first.token, "password_recovery"),
+			).toBe("unusable");
+			expect(
+				await inspectRecoveryLink(db, second.token, "password_recovery"),
+			).toBe("usable");
+		});
+
+		it("replaces a recent link whose email failed", async () => {
+			const userId = await seedMigratedUser();
+			await issueSelfService(userId);
+			await db.update(emailOutbox).set({ status: "failed" });
+
+			const second = await issueSelfService(userId);
+
+			expect(
+				await inspectRecoveryLink(db, second.token, "password_recovery"),
+			).toBe("usable");
+		});
+
+		it("still lets an administrator issue a link", async () => {
+			const userId = await seedMigratedUser();
+			const selfService = await issueSelfService(userId);
+
+			await issueRecoveryLink(db, {
+				userId,
+				purpose: "administrator_recovery",
+				deliveryAvailable: false,
+				keyring,
+				getRecoveryUrl: () => "unused",
+			});
+
+			expect(
+				await inspectRecoveryLink(db, selfService.token, "password_recovery"),
+			).toBe("usable");
+		});
 	});
 
 	it("invalidates links when another password change wins", async () => {
@@ -180,6 +288,7 @@ describe("password recovery", () => {
 			userId,
 			purpose: "password_recovery",
 			deliveryAvailable: true,
+			keyring,
 			getRecoveryUrl: () => "https://virtool.test/recover",
 		});
 		await changePassword(db, {
@@ -192,40 +301,13 @@ describe("password recovery", () => {
 		).toBe("unusable");
 	});
 
-	it("invalidates links when an administrator resets a password", async () => {
-		const userId = await seedMigratedUser();
-		const issued = await issueRecoveryLink(db, {
-			userId,
-			purpose: "administrator_recovery",
-			deliveryAvailable: false,
-			getRecoveryUrl: () => "https://virtool.test/recover",
-		});
-		await updateUser(db, userId, { password: "replacement-password-123" });
-		expect(
-			await inspectRecoveryLink(db, issued.token, "administrator_recovery"),
-		).toBe("unusable");
-	});
-
-	it("invalidates links when an administrator forces a reset", async () => {
-		const userId = await seedMigratedUser();
-		const issued = await issueRecoveryLink(db, {
-			userId,
-			purpose: "administrator_recovery",
-			deliveryAvailable: false,
-			getRecoveryUrl: () => "https://virtool.test/recover",
-		});
-		await updateUser(db, userId, { forceReset: true });
-		expect(
-			await inspectRecoveryLink(db, issued.token, "administrator_recovery"),
-		).toBe("unusable");
-	});
-
 	it("invalidates administrator links on role changes", async () => {
 		const userId = await seedMigratedUser();
 		const issued = await issueRecoveryLink(db, {
 			userId,
 			purpose: "administrator_recovery",
 			deliveryAvailable: false,
+			keyring,
 			getRecoveryUrl: () => "https://virtool.test/recover",
 		});
 		await setAdministratorRole(db, userId, "full");
@@ -237,7 +319,7 @@ describe("password recovery", () => {
 	it("rechecks issuer authority after target role changes", async () => {
 		const userId = await seedMigratedUser();
 		const issuerUserId = await seedUser(db, {
-			handle: "issuer",
+			username: "issuer",
 			administratorRole: "users",
 		});
 		await setAdministratorRole(db, userId, "full");
@@ -247,10 +329,27 @@ describe("password recovery", () => {
 				issuerUserId,
 				purpose: "administrator_recovery",
 				deliveryAvailable: false,
+				keyring,
 				getRecoveryUrl: () => "https://virtool.test/recover",
 			}),
 		).rejects.toBeInstanceOf(RecoveryNotEligibleError);
 	});
+
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses an administrator link for a %s principal",
+		async (kind) => {
+			const userId = await seedUser(db, { kind });
+			await expect(
+				issueRecoveryLink(db, {
+					userId,
+					purpose: "administrator_recovery",
+					deliveryAvailable: false,
+					keyring,
+					getRecoveryUrl: () => "https://virtool.test/recover",
+				}),
+			).rejects.toBeInstanceOf(RecoveryNotEligibleError);
+		},
+	);
 
 	it("queues a verified user's recovery link and revokes browser authority after use", async () => {
 		const userId = await seedMigratedUser();
@@ -260,6 +359,7 @@ describe("password recovery", () => {
 			userId,
 			purpose: "password_recovery",
 			deliveryAvailable: true,
+			keyring,
 			getRecoveryUrl: (token) => `https://virtool.test/recover#token=${token}`,
 		});
 		expect(issued.delivery).toBe("queued");
@@ -270,14 +370,18 @@ describe("password recovery", () => {
 		const [storedToken] = await db.select().from(setupTokens);
 		expect(storedToken?.tokenHash).not.toBe(issued.token);
 		const [mail] = await db.select().from(emailOutbox);
-		expect(mail?.template.type).toBe("password_recovery");
+		expect(mail?.template).toMatchObject({
+			type: "password_recovery",
+			expiresInHours: 7,
+		});
 
-		await completePasswordRecovery(
+		const completed = await completePasswordRecovery(
 			db,
 			issued.token,
 			"password_recovery",
 			"replacement-password-123",
 		);
+		expect(completed).toEqual({ userId, emailVerificationCancelled: false });
 		const [user] = await db.select().from(users).where(eq(users.id, userId));
 		expect(
 			await verifyPassword(
@@ -302,12 +406,42 @@ describe("password recovery", () => {
 		).rejects.toBeInstanceOf(SetupCredentialError);
 	});
 
+	it("reports a pending email verification that recovery cancels", async () => {
+		const userId = await seedMigratedUser();
+		await beginEmailVerification(db, {
+			userId,
+			email: "new@example.com",
+			deliveryAvailable: true,
+			keyring,
+			getVerificationUrl: (token) =>
+				`https://virtool.test/verify-email#token=${token}`,
+		});
+		const issued = await issueRecoveryLink(db, {
+			userId,
+			purpose: "password_recovery",
+			deliveryAvailable: true,
+			keyring,
+			getRecoveryUrl: (token) => `https://virtool.test/recover#token=${token}`,
+		});
+
+		const completed = await completePasswordRecovery(
+			db,
+			issued.token,
+			"password_recovery",
+			"replacement-password-123",
+		);
+
+		expect(completed.emailVerificationCancelled).toBe(true);
+		expect(await db.select().from(setupTokens)).toHaveLength(0);
+	});
+
 	it("issues copy-only administrator recovery while mail is disabled", async () => {
 		const userId = await seedMigratedUser({ emailVerified: false });
 		const issued = await issueRecoveryLink(db, {
 			userId,
 			purpose: "administrator_recovery",
 			deliveryAvailable: false,
+			keyring,
 			getRecoveryUrl: (token) => `https://virtool.test/recover#token=${token}`,
 		});
 		expect(issued.delivery).toBe("copy_only");
@@ -317,6 +451,7 @@ describe("password recovery", () => {
 				userId,
 				purpose: "password_recovery",
 				deliveryAvailable: false,
+				keyring,
 				getRecoveryUrl: () => "unused",
 			}),
 		).rejects.toBeInstanceOf(RecoveryNotEligibleError);
@@ -333,6 +468,7 @@ describe("password recovery", () => {
 				userId,
 				purpose: "password_recovery",
 				deliveryAvailable: true,
+				keyring,
 				getRecoveryUrl: () => "unused",
 			}),
 		).rejects.toBeInstanceOf(RecoveryNotEligibleError);
@@ -340,6 +476,7 @@ describe("password recovery", () => {
 			userId,
 			purpose: "administrator_recovery",
 			deliveryAvailable: true,
+			keyring,
 			getRecoveryUrl: () => "unused",
 		});
 		expect(issued.delivery).toBe("copy_only");
@@ -388,12 +525,38 @@ describe("password recovery", () => {
 		).toBe("unusable");
 	});
 
+	it("clears a revocation when an administrator link is used", async () => {
+		const userId = await seedMigratedUser({ emailVerified: false });
+		await db
+			.update(users)
+			.set({ accessRevokedAt: new Date() })
+			.where(eq(users.id, userId));
+		const issued = await issueRecoveryLink(db, {
+			userId,
+			purpose: "administrator_recovery",
+			deliveryAvailable: false,
+			keyring,
+			getRecoveryUrl: () => "unused",
+		});
+
+		await completePasswordRecovery(
+			db,
+			issued.token,
+			"administrator_recovery",
+			"replacement-password-123",
+		);
+
+		const [user] = await db.select().from(users).where(eq(users.id, userId));
+		expect(user?.accessRevokedAt).toBeNull();
+	});
+
 	it("refuses password reuse without consuming the link", async () => {
 		const userId = await seedMigratedUser();
 		const issued = await issueRecoveryLink(db, {
 			userId,
 			purpose: "administrator_recovery",
 			deliveryAvailable: false,
+			keyring,
 			getRecoveryUrl: () => "unused",
 		});
 		await expect(
@@ -415,6 +578,7 @@ describe("password recovery", () => {
 			userId,
 			purpose: "administrator_recovery",
 			deliveryAvailable: false,
+			keyring,
 			getRecoveryUrl: () => "unused",
 		});
 		const results = await Promise.allSettled([
@@ -463,6 +627,7 @@ describe("security emails", () => {
 			userId,
 			email,
 			deliveryAvailable: true,
+			keyring,
 			getVerificationUrl(value) {
 				token = value;
 				return `https://virtool.test/verify-email#token=${value}`;
@@ -489,22 +654,9 @@ describe("security emails", () => {
 		]);
 	});
 
-	it("notifies the account after an administrator sets its password", async () => {
-		const userId = await seedMigratedUser();
-		await updateUser(db, userId, { password: "replacement-password-123" });
-
-		expect(await readNotices()).toEqual([
-			{
-				recipient: "ada@example.com",
-				setupTokenId: null,
-				template: { type: "password_changed", username: "ada" },
-			},
-		]);
-	});
-
 	it("does not notify for an update that leaves the password alone", async () => {
 		const userId = await seedMigratedUser();
-		await updateUser(db, userId, { forceReset: true });
+		await updateUser(db, userId, { active: false });
 
 		expect(await readNotices()).toEqual([]);
 	});
@@ -517,6 +669,7 @@ describe("security emails", () => {
 				userId,
 				purpose,
 				deliveryAvailable: true,
+				keyring,
 				getRecoveryUrl: (token) =>
 					`https://virtool.test/recover#token=${token}`,
 			});

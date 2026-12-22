@@ -7,11 +7,16 @@ import {
 	INVALID_EMAIL_MESSAGE,
 	isValidEmail,
 	normalizeEmail,
-	PasswordTooShortError,
+	PasswordPolicyError,
 } from "@virtool/contracts";
-import { upgradePasswordHash } from "@virtool/data/auth/credential";
 import {
-	AccountSetupHandleInUseError,
+	getStoredPassword,
+	type StoredPassword,
+	setPasswordChangeRequired,
+	upgradePasswordHash,
+} from "@virtool/data/auth/credential";
+import {
+	AccountSetupUsernameInUseError,
 	cancelEmailRemediation,
 	changeEmailRemediation,
 	checkEmailRemediationComplete,
@@ -28,12 +33,10 @@ import {
 	verifyEmailRemediationToken,
 } from "@virtool/data/auth/lifecycle";
 import { SetupCredentialError } from "@virtool/data/auth/setup";
-import { users } from "@virtool/data/db/schema/users";
 import { APIError } from "better-auth/api";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { recordAccountLifecycle } from "../accountLifecycleTelemetry";
-import { db } from "../composition";
+import { db, keyring } from "../composition";
 import { config } from "../config";
 import {
 	getPublicLink,
@@ -49,10 +52,7 @@ import {
 	InvalidCredentialsError,
 	loginLegacyIdentity,
 	logout,
-	PasswordReuseError,
-	resetPassword,
 } from "./core";
-import { checkHandle, checkReservedHandle } from "./handle";
 import { getClientIp } from "./ip";
 import {
 	checkLoginBudget,
@@ -64,29 +64,22 @@ import {
 	rememberLoginDevice,
 } from "./loginRateLimit";
 import { UnauthorizedError } from "./middleware";
-import { authenticated, open, passwordResetOnly, setupOnly } from "./policy";
+import { authenticated, open, setupOnly } from "./policy";
+import { safeRedirect } from "./redirect";
 import { resolveRestrictedSetup } from "./restricted";
-import { checkConfiguredPasswordLength } from "./service";
+import { checkConfiguredPassword, isPasswordAllowed } from "./service";
 import {
 	createReplacementSession,
 	signInUsername,
 	signOut,
 	verifyTwoFactor,
 } from "./sessionActions";
+import { checkReservedUsername, checkUsername } from "./username";
 import { verifyBrowserPrincipal } from "./verify";
 
-// `password` is deliberately not length-checked here. Login authenticates an
-// existing credential rather than setting a new one, and rejecting a short
-// stored password would lock the user out of the reset flow that fixes it.
 const loginSchema = z.object({
-	handle: z.string().min(1),
+	username: z.string().min(1),
 	password: z.string().min(1),
-});
-
-// Length is enforced by checkConfiguredPasswordLength in the handlers below, not
-// here — see that function for why the validator is the wrong place for it.
-const resetPasswordSchema = z.object({
-	password: z.string(),
 });
 
 function extendEmailRemediationCookies(sessionId: string) {
@@ -102,20 +95,27 @@ function extendEmailRemediationCookies(sessionId: string) {
 }
 
 const createFirstUserSchema = z.object({
-	handle: z.string().trim().min(1),
+	username: z.string().trim().min(1),
 	email: z.string().trim().min(1).max(254),
 	password: z.string(),
 });
 
 const accountSetupSchema = z.object({
 	token: z.string().regex(/^[0-9a-f]{64}$/),
-	handle: z.string().trim().min(1),
+	username: z.string().trim().min(1),
 	password: z.string(),
 });
 
+// The verification link carries the redirect, so drop one the wall would not follow.
+const remediationRedirectSchema = z
+	.string()
+	.max(2048)
+	.optional()
+	.transform(safeRedirect);
+
 const emailRemediationSchema = z.object({
 	email: z.string().trim().min(1).max(254),
-	redirect: z.string().max(2048).optional(),
+	redirect: remediationRedirectSchema,
 });
 
 const emailRemediationTokenSchema = z.object({
@@ -133,7 +133,7 @@ function rethrowAsHttp(err: unknown): never {
 		err instanceof InvalidCredentialsError ||
 		(err instanceof APIError && err.statusCode < 500)
 	) {
-		throw new ClientError("Invalid handle or password.", 400);
+		throw new ClientError("Incorrect username or password.", 400);
 	}
 	if (err instanceof EmailRemediationRateLimitedError) {
 		throw new ClientError(
@@ -141,14 +141,11 @@ function rethrowAsHttp(err: unknown): never {
 			429,
 		);
 	}
-	if (err instanceof PasswordTooShortError) {
+	if (err instanceof PasswordPolicyError) {
 		throw new ClientError(err.message, 400);
 	}
 	if (err instanceof FirstUserExistsError) {
 		throw new ClientError("Virtool already has a user.", 409);
-	}
-	if (err instanceof PasswordReuseError) {
-		throw new ClientError("Cannot reuse current password", 400);
 	}
 	if (err instanceof EmailInUseError) {
 		throw new ClientError("Another account uses this email address.", 409);
@@ -171,46 +168,65 @@ export const loginFn = createServerFn({ method: "POST" })
 			const ip = getClientIp();
 			const attempt = {
 				ip,
-				handle: data.handle,
+				username: data.username,
 				devices: getLoginDevices(),
 				secret: config.authSecret,
 			};
 			const budget = await checkLoginBudget(db, attempt);
+			const stored = await getStoredPassword(db, data.username);
 
 			const legacy = await loginLegacyIdentity(db, realCookies, {
-				handle: data.handle,
+				username: data.username,
 				password: data.password,
 				ip,
 			});
 			if (legacy) {
 				await Promise.all([
 					settleLoginBudget(attempt, budget),
-					upgradeLoginPasswordHash(data.handle, data.password),
+					settleLoginPassword(stored, data.username, data.password),
 				]);
 				return legacy;
 			}
 
-			const result = await signInUsername(data.handle, data.password);
+			const result = await signInUsername(data.username, data.password);
 			await Promise.all([
 				settleLoginBudget(attempt, budget),
-				upgradeLoginPasswordHash(data.handle, data.password),
+				settleLoginPassword(stored, data.username, data.password),
 			]);
 
 			if ("twoFactorRedirect" in result) {
 				return { twoFactorRedirect: true as const };
 			}
 
-			return await completeLogin(Number(result.user.id));
+			return { login: true as const };
 		} catch (err) {
 			rethrowAsHttp(err);
 		}
 	});
 
+// Sign-in is the only time the server has the plaintext of a stored password,
+// so this is where a password that breaks the current policy is found. Unlike
+// the hash upgrade, a failure here fails the sign-in.
+async function settleLoginPassword(
+	stored: StoredPassword | null,
+	username: string,
+	password: string,
+) {
+	if (stored) {
+		await setPasswordChangeRequired(
+			db,
+			stored,
+			!(await isPasswordAllowed(db, password)),
+		);
+	}
+	await upgradeLoginPasswordHash(username, password);
+}
+
 // A hash that stays outdated still verifies, so a failed upgrade must not fail
 // the sign-in that the password has already passed.
-async function upgradeLoginPasswordHash(handle: string, password: string) {
+async function upgradeLoginPasswordHash(username: string, password: string) {
 	try {
-		await upgradePasswordHash(db, { handle, password });
+		await upgradePasswordHash(db, { username, password });
 	} catch (err) {
 		logger.warn({ err }, "password hash upgrade failed");
 	}
@@ -226,20 +242,6 @@ async function settleLoginBudget(attempt: LoginAttempt, budget: LoginBudget) {
 	}
 }
 
-async function completeLogin(userId: number) {
-	const [user] = await db
-		.select({ forceReset: users.forceReset })
-		.from(users)
-		.where(eq(users.id, userId))
-		.limit(1);
-
-	if (!user) {
-		throw new APIError("UNAUTHORIZED");
-	}
-
-	return { reset: user.forceReset };
-}
-
 /** Complete a login using Better Auth's pending two-factor challenge cookie. */
 export const verifyTwoFactorFn = createServerFn({ method: "POST" })
 	.middleware([open()])
@@ -248,8 +250,8 @@ export const verifyTwoFactorFn = createServerFn({ method: "POST" })
 	)
 	.handler(async ({ data }) => {
 		try {
-			const result = await verifyTwoFactor(data.code, data.recovery);
-			return await completeLogin(Number(result.user.id));
+			await verifyTwoFactor(data.code, data.recovery);
+			return null;
 		} catch (err) {
 			rethrowTwoFactorError(err);
 		}
@@ -290,23 +292,24 @@ export const createFirstUserFn = createServerFn({ method: "POST" })
 	.middleware([open()])
 	.validator(createFirstUserSchema)
 	.handler(async ({ data }) => {
-		checkHandle(data.handle);
-		checkReservedHandle(data.handle);
+		checkUsername(data.username);
+		checkReservedUsername(data.username);
 		const email = normalizeEmail(data.email);
 		if (!isValidEmail(email)) {
 			throw new ClientError(INVALID_EMAIL_MESSAGE, 400);
 		}
-		await checkConfiguredPasswordLength(db, data.password).catch(rethrowAsHttp);
+		await checkConfiguredPassword(db, data.password).catch(rethrowAsHttp);
 
 		try {
 			const result = await createFirstUser(db, {
-				handle: data.handle,
+				username: data.username,
 				email,
 				password: data.password,
 				deliveryAvailable: await isEmailDeliveryAvailable(),
+				keyring,
 				getVerificationUrl,
 			});
-			await signInUsername(data.handle, data.password);
+			await signInUsername(data.username, data.password);
 			recordAccountLifecycle({
 				operation: "bootstrap",
 				outcome: "success",
@@ -335,19 +338,20 @@ export const acceptAccountSetupFn = createServerFn({ method: "POST" })
 	.middleware([open()])
 	.validator(accountSetupSchema)
 	.handler(async ({ data }) => {
-		checkHandle(data.handle);
-		checkReservedHandle(data.handle);
-		await checkConfiguredPasswordLength(db, data.password).catch(rethrowAsHttp);
+		checkUsername(data.username);
+		checkReservedUsername(data.username);
+		await checkConfiguredPassword(db, data.password).catch(rethrowAsHttp);
 
 		try {
 			const completed = await completeAccountSetup(db, {
 				token: data.token,
-				handle: data.handle,
+				username: data.username,
 				password: data.password,
 				deliveryAvailable: await isEmailDeliveryAvailable(),
+				keyring,
 				getVerificationUrl,
 			});
-			await signInUsername(completed.user.handle, data.password);
+			await signInUsername(data.username, data.password);
 			recordAccountLifecycle({
 				operation: "invitation_accept",
 				outcome: "success",
@@ -365,7 +369,7 @@ export const acceptAccountSetupFn = createServerFn({ method: "POST" })
 				outcome: "failure",
 				message: "account invitation acceptance failed",
 			});
-			if (err instanceof AccountSetupHandleInUseError) {
+			if (err instanceof AccountSetupUsernameInUseError) {
 				throw new ClientError("This username is already taken.", 409);
 			}
 			if (
@@ -383,7 +387,8 @@ export const acceptAccountSetupFn = createServerFn({ method: "POST" })
  * caller whose session has already expired still needs its stale cookies
  * cleared, and refusing them with a 401 would strand the browser holding
  * credentials it cannot use. `logout` invalidates the session only if the
- * cookie names one, then clears the cookies either way.
+ * cookie names one, then clears the cookies either way. It also ends a
+ * restricted setup session, so one call ends all of a browser's authority.
  */
 export const logoutFn = createServerFn({ method: "POST" })
 	.middleware([open()])
@@ -407,28 +412,6 @@ export const refreshBrowserSessionFn = createServerFn({ method: "POST" })
 			throw new UnauthorizedError();
 		}
 		return null;
-	});
-
-/**
- * Reset-password server function. The caller has a Better Auth session
- * restricted until the password change is complete.
- */
-export const resetPasswordFn = createServerFn({ method: "POST" })
-	.middleware([passwordResetOnly()])
-	.validator(resetPasswordSchema)
-	.handler(async ({ context, data }) => {
-		try {
-			await checkConfiguredPasswordLength(db, data.password);
-
-			await resetPassword(db, {
-				userId: context.principal.userId,
-				password: data.password,
-			});
-			await createReplacementSession(context.principal.userId);
-			return { login: false as const, reset: false as const };
-		} catch (err) {
-			rethrowAsHttp(err);
-		}
 	});
 
 async function finishEmailRemediation(
@@ -458,7 +441,7 @@ async function finishEmailRemediation(
 }
 
 /** Read resumable state for the restricted email-remediation wall. */
-export const getEmailRemediationFn = createServerFn({ method: "GET" })
+export const getEmailRemediationFn = createServerFn({ method: "POST" })
 	.middleware([setupOnly("email_remediation")])
 	.handler(async ({ context }) => {
 		try {
@@ -480,6 +463,7 @@ export const submitEmailRemediationFn = createServerFn({ method: "POST" })
 			const result = await startEmailRemediation(db, {
 				deliveryAvailable: await isEmailDeliveryAvailable(),
 				email: data.email,
+				keyring,
 				getVerificationUrl: (token) =>
 					getRemediationVerificationUrl(token, data.redirect),
 				setupSessionId: context.principal.sessionId,
@@ -559,11 +543,12 @@ function getRemediationVerificationUrl(token: string, redirect?: string) {
 /** Send a replacement mailbox challenge for the staged address. */
 export const resendEmailRemediationFn = createServerFn({ method: "POST" })
 	.middleware([setupOnly("email_remediation")])
-	.validator(z.object({ redirect: z.string().max(2048).optional() }))
+	.validator(z.object({ redirect: remediationRedirectSchema }))
 	.handler(async ({ context, data }) => {
 		try {
 			const result = await resendEmailRemediation(db, {
 				deliveryAvailable: await isEmailDeliveryAvailable(),
+				keyring,
 				getVerificationUrl: (token) =>
 					getRemediationVerificationUrl(token, data.redirect),
 				setupSessionId: context.principal.sessionId,

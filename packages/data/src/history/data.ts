@@ -8,6 +8,7 @@ import type {
 	HistoryNested,
 	OtuHistory,
 	UnbuiltChangesSearchResult,
+	UserKind,
 } from "@virtool/contracts";
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { getPageCount, getPageOffset } from "../db/pagination";
@@ -28,6 +29,7 @@ import {
 	type OtuDocument,
 	OtuNotFoundError,
 } from "../otus/data";
+import { selectSetUpUsername } from "../users/username";
 import { type DiffEntry, patch, swap } from "./dictdiffer";
 
 // Re-exported so a caller of `patchOtusToVersions` can name what it gets back
@@ -100,7 +102,8 @@ type JoinedHistoryRow = {
 	referenceId: number;
 	referenceName: string;
 	userId: number;
-	userHandle: string;
+	username: string;
+	userKind: UserKind;
 };
 
 function mapOtuHistory(row: JoinedHistoryRow): OtuHistory {
@@ -121,7 +124,7 @@ function mapOtuHistory(row: JoinedHistoryRow): OtuHistory {
 			version: coerceOtuVersion(row.otuVersion),
 		},
 		reference: { id: row.referenceId, name: row.referenceName },
-		user: { id: row.userId, handle: row.userHandle },
+		user: { id: row.userId, username: row.username, kind: row.userKind },
 	};
 }
 
@@ -164,7 +167,8 @@ export async function listByOtu(
 			referenceId: legacyHistory.reference_id,
 			referenceName: legacyReferences.name,
 			userId: users.id,
-			userHandle: users.handle,
+			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 		})
 		.from(legacyHistory)
 		.innerJoin(users, eq(legacyHistory.user_id, users.id))
@@ -220,7 +224,8 @@ export async function findUnbuiltByReference(
 				referenceId: legacyHistory.reference_id,
 				referenceName: legacyReferences.name,
 				userId: users.id,
-				userHandle: users.handle,
+				username: selectSetUpUsername(users.username),
+				userKind: users.kind,
 			})
 			.from(legacyHistory)
 			.innerJoin(users, eq(legacyHistory.user_id, users.id))
@@ -270,7 +275,8 @@ export async function getMostRecentChange(
 			description: legacyHistory.description,
 			methodName: legacyHistory.method_name,
 			userId: users.id,
-			userHandle: users.handle,
+			username: selectSetUpUsername(users.username),
+			userKind: users.kind,
 		})
 		.from(legacyHistory)
 		.innerJoin(users, eq(legacyHistory.user_id, users.id))
@@ -290,7 +296,7 @@ export async function getMostRecentChange(
 		createdAt: row.createdAt,
 		description: row.description,
 		methodName: row.methodName as HistoryNested["methodName"],
-		user: { id: row.userId, handle: row.userHandle },
+		user: { id: row.userId, username: row.username, kind: row.userKind },
 	};
 }
 

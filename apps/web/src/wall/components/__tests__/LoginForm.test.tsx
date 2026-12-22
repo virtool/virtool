@@ -2,16 +2,13 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createFakeAccount } from "@tests/fake/account";
 import { createClientError } from "@tests/server-fn/auth";
+import { mockGetAccount, userServerFnMocks } from "@tests/server-fn/users";
 import {
-	mockGetAccount,
-	mockGetAccountMfaEnrollmentRequired,
-	userServerFnMocks,
-} from "@tests/server-fn/users";
-import { MemoryRouter, renderWithProviders } from "@tests/setup";
-import {
-	PASSWORD_RESET_REQUIRED_ERROR_NAME,
-	SETUP_REQUIRED_ERROR_NAME,
-} from "@virtool/contracts";
+	MemoryRouter,
+	renderWithProviders,
+	renderWithRouter,
+} from "@tests/setup";
+import { SETUP_REQUIRED_ERROR_NAME } from "@virtool/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -123,14 +120,49 @@ describe("<LoginForm />", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("carries the redirect into email remediation", async () => {
-		loginMock.mockResolvedValue({ remediation: true, reset: false });
-		rejectAccount(SETUP_REQUIRED_ERROR_NAME, "email_remediation");
-		const setResetRequired = vi.fn();
+	it("carries the typed username to account recovery", async () => {
+		const { router } = await renderWithRouter(<LoginForm />, "/login");
+
+		await userEvent.type(await screen.findByLabelText("Username"), " ada ");
+		await userEvent.click(
+			screen.getByRole("link", { name: "Forgot your password?" }),
+		);
+
+		await waitFor(() =>
+			expect(router.state.location.pathname).toBe("/recover"),
+		);
+		expect(router.state.location.search).toEqual({});
+		expect(router.state.location.state.recoveryUsername).toBe("ada");
+	});
+
+	it("makes the username lowercase as the user types", async () => {
+		const user = userEvent.setup();
 
 		renderWithProviders(
 			<MemoryRouter>
-				<LoginForm redirect="/samples" setResetRequired={setResetRequired} />
+				<LoginForm />
+			</MemoryRouter>,
+		);
+
+		const input = await screen.findByLabelText<HTMLInputElement>("Username");
+		await user.type(input, "Ada");
+		expect(input).toHaveValue("ada");
+
+		await user.type(input, "L", {
+			initialSelectionStart: 1,
+			initialSelectionEnd: 1,
+		});
+		expect(input).toHaveValue("alda");
+		expect(input.selectionStart).toBe(2);
+	});
+
+	it("signs in with the form values and carries the redirect into email remediation", async () => {
+		loginMock.mockResolvedValue({ remediation: true });
+		rejectAccount(SETUP_REQUIRED_ERROR_NAME, "email_remediation");
+
+		renderWithProviders(
+			<MemoryRouter>
+				<LoginForm redirect="/samples" />
 			</MemoryRouter>,
 		);
 
@@ -145,100 +177,32 @@ describe("<LoginForm />", () => {
 				replace: true,
 			}),
 		);
-	});
-
-	it("calls the login mutation with the form values", async () => {
-		const user = userEvent.setup();
-		const handle = "test_Username";
-		const password = "Password";
-		const setResetRequired = vi.fn();
-
-		loginMock.mockResolvedValue({ reset: false });
-
-		renderWithProviders(
-			<MemoryRouter>
-				<LoginForm setResetRequired={setResetRequired} />
-			</MemoryRouter>,
-		);
-
-		await user.type(await screen.findByLabelText("Username"), handle);
-		await user.type(screen.getByLabelText("Password"), password);
-		await user.click(screen.getByRole("button", { name: "Sign in" }));
-
-		await waitFor(() => expect(loginMock).toHaveBeenCalledTimes(1));
+		expect(loginMock).toHaveBeenCalledTimes(1);
 		expect(loginMock).toHaveBeenCalledWith(
-			{
-				handle,
-				password,
-			},
+			{ username: "alice", password: "password" },
 			expect.anything(),
 		);
 	});
 
 	it("displays the thrown error message on login failure", async () => {
 		const user = userEvent.setup();
-		const handle = "test_Username";
+		const username = "test_username";
 		const password = "Password";
-		const errorMessage = "Invalid handle or password.";
-		const setResetRequired = vi.fn();
+		const errorMessage = "Incorrect username or password.";
 
 		loginMock.mockRejectedValue(createClientError(errorMessage));
 
 		renderWithProviders(
 			<MemoryRouter>
-				<LoginForm setResetRequired={setResetRequired} />
+				<LoginForm />
 			</MemoryRouter>,
 		);
 
-		await user.type(await screen.findByLabelText("Username"), handle);
+		await user.type(await screen.findByLabelText("Username"), username);
 		await user.type(screen.getByLabelText("Password"), password);
 		await user.click(screen.getByRole("button", { name: "Sign in" }));
 
 		expect(await screen.findByText(errorMessage)).toBeInTheDocument();
-	});
-
-	it("continues a two-factor challenge and handles forced reset only after verification", async () => {
-		const user = userEvent.setup();
-		loginMock.mockResolvedValue({ twoFactorRedirect: true });
-		verifyMock.mockRejectedValueOnce(
-			createClientError("The code is not correct."),
-		);
-		verifyMock.mockResolvedValueOnce({ reset: true });
-		rejectAccount(PASSWORD_RESET_REQUIRED_ERROR_NAME);
-		const setResetRequired = vi.fn();
-		renderWithProviders(
-			<MemoryRouter>
-				<LoginForm redirect="/samples" setResetRequired={setResetRequired} />
-			</MemoryRouter>,
-		);
-		await user.type(await screen.findByLabelText("Username"), "Alice");
-		await user.type(screen.getByLabelText("Password"), "password");
-		await user.click(screen.getByRole("button", { name: "Sign in" }));
-		await user.type(
-			await screen.findByLabelText("Authentication code"),
-			"123456",
-		);
-		expect(setResetRequired).not.toHaveBeenCalled();
-		await user.click(screen.getByRole("button", { name: "Verify" }));
-		expect(await screen.findByRole("alert")).toHaveTextContent(
-			"The code is not correct.",
-		);
-		expect(screen.getByLabelText("Authentication code")).toHaveValue("");
-		expect(verifyMock).toHaveBeenCalledWith(
-			{ code: "123456", recovery: false },
-			expect.anything(),
-		);
-		await user.click(screen.getByRole("button", { name: "Use recovery code" }));
-		await user.type(
-			await screen.findByLabelText("Recovery code"),
-			"backup-code",
-		);
-		await user.click(screen.getByRole("button", { name: "Verify" }));
-		await waitFor(() => expect(setResetRequired).toHaveBeenCalledWith(true));
-		expect(verifyMock).toHaveBeenLastCalledWith(
-			{ code: "backup-code", recovery: true },
-			expect.anything(),
-		);
 	});
 
 	it.each([
@@ -252,7 +216,7 @@ describe("<LoginForm />", () => {
 			verifyMock.mockRejectedValueOnce(createClientError(message, status));
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 			await user.type(await screen.findByLabelText("Username"), "Alice");
@@ -277,53 +241,12 @@ describe("<LoginForm />", () => {
 		},
 	);
 
-	it("hides an unexpected error behind a generic message", async () => {
-		loginMock.mockRejectedValue(new Error("BETTER_AUTH internal detail"));
-
-		renderWithProviders(
-			<MemoryRouter>
-				<LoginForm setResetRequired={vi.fn()} />
-			</MemoryRouter>,
-		);
-
-		await userEvent.type(await screen.findByLabelText("Username"), "Alice");
-		await userEvent.type(screen.getByLabelText("Password"), "password");
-		await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-
-		const alert = await screen.findByRole("alert");
-		expect(alert).toHaveTextContent("Sign-in failed. Try again.");
-		expect(alert).not.toHaveTextContent("BETTER_AUTH");
-	});
-
-	it("sends a user who must turn on two-factor authentication to enrollment", async () => {
-		loginMock.mockResolvedValue({ reset: false });
-		mockGetAccountMfaEnrollmentRequired();
-
-		renderWithProviders(
-			<MemoryRouter>
-				<LoginForm redirect="/samples" setResetRequired={vi.fn()} />
-			</MemoryRouter>,
-		);
-
-		await userEvent.type(await screen.findByLabelText("Username"), "Alice");
-		await userEvent.type(screen.getByLabelText("Password"), "password");
-		await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-
-		await waitFor(() =>
-			expect(navigateMock).toHaveBeenCalledWith({
-				to: "/mfa-enrollment",
-				search: { redirect: "/samples" },
-				replace: true,
-			}),
-		);
-	});
-
 	it("uses a numeric field for the authenticator code", async () => {
 		loginMock.mockResolvedValue({ twoFactorRedirect: true });
 
 		renderWithProviders(
 			<MemoryRouter>
-				<LoginForm setResetRequired={vi.fn()} />
+				<LoginForm />
 			</MemoryRouter>,
 		);
 
@@ -343,27 +266,6 @@ describe("<LoginForm />", () => {
 		expect(verifyMock).not.toHaveBeenCalled();
 	});
 
-	it("returns from the challenge to the sign-in form", async () => {
-		loginMock.mockResolvedValue({ twoFactorRedirect: true });
-
-		renderWithProviders(
-			<MemoryRouter>
-				<LoginForm setResetRequired={vi.fn()} />
-			</MemoryRouter>,
-		);
-
-		await userEvent.type(await screen.findByLabelText("Username"), "Alice");
-		await userEvent.type(screen.getByLabelText("Password"), "password");
-		await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-		await userEvent.click(
-			await screen.findByRole("button", { name: "Back to sign in" }),
-		);
-
-		expect(
-			await screen.findByRole("button", { name: "Sign in" }),
-		).toBeInTheDocument();
-	});
-
 	describe("passkey sign-in", () => {
 		it("offers passkeys in the username autofill", async () => {
 			stubPasskeySupport(true);
@@ -372,7 +274,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm redirect="/samples" setResetRequired={vi.fn()} />
+					<LoginForm redirect="/samples" />
 				</MemoryRouter>,
 			);
 
@@ -387,24 +289,10 @@ describe("<LoginForm />", () => {
 			);
 			await waitFor(() =>
 				expect(navigateMock).toHaveBeenCalledWith({
-					to: "/samples",
+					href: "/samples",
 					replace: true,
 				}),
 			);
-		});
-
-		it("does not start autofill where the browser has none", async () => {
-			stubPasskeySupport(true);
-
-			renderWithProviders(
-				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
-				</MemoryRouter>,
-			);
-
-			await waitFor(() => expect(autofillSupportMock).toHaveBeenCalled());
-			expect(fetchMock).not.toHaveBeenCalled();
-			expect(screen.queryByRole("alert")).toBeNull();
 		});
 
 		it("says nothing when the autofill challenge is refused", async () => {
@@ -414,7 +302,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
@@ -437,14 +325,14 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
-			expect(await screen.findByRole("alert")).toHaveTextContent(
+			expect(await screen.findByRole("alert")).toMatchTextContent(
 				"Passkey sign-in failed. Try again or sign in with your password.",
 			);
-			expect(screen.queryByText("Invalid handle or password.")).toBeNull();
+			expect(screen.queryByText("Incorrect username or password.")).toBeNull();
 			expect(screen.getByLabelText("Username")).not.toHaveAttribute(
 				"aria-invalid",
 			);
@@ -460,7 +348,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
@@ -488,7 +376,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
@@ -526,7 +414,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
@@ -545,7 +433,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm redirect="/samples" setResetRequired={vi.fn()} />
+					<LoginForm redirect="/samples" />
 				</MemoryRouter>,
 			);
 
@@ -555,7 +443,7 @@ describe("<LoginForm />", () => {
 
 			await waitFor(() =>
 				expect(navigateMock).toHaveBeenCalledWith({
-					to: "/samples",
+					href: "/samples",
 					replace: true,
 				}),
 			);
@@ -567,7 +455,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
@@ -590,7 +478,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
@@ -611,11 +499,11 @@ describe("<LoginForm />", () => {
 			passkeyMock.mockResolvedValue(
 				passkeyFailure(400, "ERROR_CEREMONY_ABORTED"),
 			);
-			loginMock.mockResolvedValue({ reset: false });
+			loginMock.mockResolvedValue({ login: true });
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
@@ -630,7 +518,7 @@ describe("<LoginForm />", () => {
 			await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
 			await waitFor(() =>
-				expect(navigateMock).toHaveBeenCalledWith({ to: "/", replace: true }),
+				expect(navigateMock).toHaveBeenCalledWith({ href: "/", replace: true }),
 			);
 		});
 
@@ -642,7 +530,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
@@ -651,8 +539,7 @@ describe("<LoginForm />", () => {
 			);
 
 			const notice = await screen.findByRole("status");
-			expect(notice).toHaveTextContent("Passkey sign-in did not finish");
-			expect(notice).toHaveClass("text-gray-600");
+			expect(notice).toMatchTextContent("Passkey sign-in did not finish");
 			expect(screen.queryByRole("alert")).toBeNull();
 		});
 
@@ -662,7 +549,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 
@@ -671,30 +558,10 @@ describe("<LoginForm />", () => {
 			);
 
 			const alert = await screen.findByRole("alert");
-			expect(alert).toHaveTextContent(
+			expect(alert).toMatchTextContent(
 				"Passkey sign-in failed. Try again or sign in with your password.",
 			);
-			expect(alert).not.toHaveTextContent("virtool.test");
-			expect(alert).toHaveClass("text-red-600");
-		});
-
-		it("asks the user to wait after too many attempts", async () => {
-			stubPasskeySupport(true);
-			passkeyMock.mockResolvedValue(passkeyFailure(429));
-
-			renderWithProviders(
-				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
-				</MemoryRouter>,
-			);
-
-			await userEvent.click(
-				await screen.findByRole("button", { name: "Sign in with a passkey" }),
-			);
-
-			expect(await screen.findByRole("alert")).toHaveTextContent(
-				"Too many sign-in attempts. Wait and try again.",
-			);
+			expect(alert).not.toMatchTextContent("virtool.test");
 		});
 
 		it("explains when the browser cannot use passkeys", async () => {
@@ -702,7 +569,7 @@ describe("<LoginForm />", () => {
 
 			renderWithProviders(
 				<MemoryRouter>
-					<LoginForm setResetRequired={vi.fn()} />
+					<LoginForm />
 				</MemoryRouter>,
 			);
 

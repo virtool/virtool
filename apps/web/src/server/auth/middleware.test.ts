@@ -1,7 +1,7 @@
 import {
 	emptyPermissions,
 	MFA_ENROLLMENT_REQUIRED_ERROR_NAME,
-	PASSWORD_RESET_REQUIRED_ERROR_NAME,
+	PASSWORD_CHANGE_REQUIRED_ERROR_NAME,
 	SETUP_REQUIRED_ERROR_NAME,
 } from "@virtool/contracts";
 import {
@@ -58,13 +58,15 @@ vi.mock("../composition", () => ({
 	},
 }));
 
-const { authenticationExceptions, passwordResetEndpoints } = await import(
-	"./exceptions"
-);
+const { authenticationExceptions } = await import("./exceptions");
+const { mfaEnrollmentEndpoints } = await import("./mfaEnrollmentExceptions");
+const {
+	challengeRecentAuthenticationFn,
+	getRecentAuthenticationMethodsFn,
+	getRecentAuthenticationRemainingFn,
+} = await import("./recentAuthentication");
 const {
 	createAuthenticationMiddleware,
-	ForbiddenError,
-	requireAdminRole,
 	requireAuthenticatedRequest,
 	requireBrowserPrincipal,
 	UnauthorizedError,
@@ -76,7 +78,6 @@ const {
 	inspectAccountSetupFn,
 	loginFn,
 	logoutFn,
-	resetPasswordFn,
 	verifyTwoFactorFn,
 } = await import("./functions");
 const {
@@ -91,6 +92,7 @@ const { getRootFn } = await import("../root/functions");
 const { createSampleFn, findSamplesFn, recordSampleViewFn } = await import(
 	"../samples/functions"
 );
+const { changeRequiredPasswordFn } = await import("../users/functions");
 const { basicAuthHeader, sessionCookie, setupSessionCookie } = await import(
 	"./test/fixtures"
 );
@@ -123,12 +125,10 @@ type ServerHandler = (options: {
 function serverHandler(
 	exceptions: ReadonlyArray<{ url: string }> = authenticationExceptions,
 	setup: ReadonlyArray<SetupEndpoint> = [],
-	passwordReset: ReadonlyArray<{ url: string }> = passwordResetEndpoints,
 ) {
 	const middleware = createAuthenticationMiddleware(
 		async () => exceptions,
 		async () => setup,
-		async () => passwordReset,
 	);
 	return (middleware as unknown as { options: { server: ServerHandler } })
 		.options.server;
@@ -145,15 +145,6 @@ function requestFor(cookie?: string, authorization?: string): Request {
 			...(authorization ? { authorization } : {}),
 		},
 	});
-}
-
-function browserPrincipal(userId: number) {
-	return {
-		kind: "browser" as const,
-		sessionId: 1,
-		createdAt: new Date(),
-		userId,
-	};
 }
 
 describe("authentication exceptions", () => {
@@ -178,7 +169,6 @@ describe("authentication exceptions", () => {
 				.map((fn) => fn.url)
 				.sort(),
 		);
-		expect(passwordResetEndpoints).toEqual([resetPasswordFn]);
 	});
 
 	it("clears attribution and passes a null principal", async () => {
@@ -237,7 +227,7 @@ describe("browser boundary", () => {
 				}),
 			},
 		});
-		expect(setUser).toHaveBeenCalledWith({ id: userId });
+		expect(setUser).toHaveBeenCalledWith({ id: userId, username: "alice" });
 		expect(setContext).toHaveBeenCalledWith("credential", {
 			kind: "browser",
 			id: session.sessionId,
@@ -257,37 +247,6 @@ describe("browser boundary", () => {
 			serverHandler()({ next: vi.fn(), serverFnMeta: { id: "ordinary" } }),
 		).rejects.toBeInstanceOf(UnauthorizedError);
 	});
-
-	it("restricts force-reset sessions to the reset endpoint", async () => {
-		const userId = await seedUser(db, { forceReset: true });
-		const session = await seedSession(db, userId);
-		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
-
-		const error = await serverHandler()({
-			next: vi.fn(),
-			serverFnMeta: { id: "ordinary" },
-		}).catch((value) => value);
-		expect(error).toBeInstanceOf(Error);
-		if (!(error instanceof Error)) {
-			throw error;
-		}
-		expect(error.name).toBe(PASSWORD_RESET_REQUIRED_ERROR_NAME);
-
-		const next = vi.fn().mockResolvedValue("result");
-		await serverHandler()({
-			next,
-			serverFnMeta: metaFor(resetPasswordFn),
-		});
-		expect(next).toHaveBeenCalledWith({
-			context: {
-				principal: expect.objectContaining({
-					kind: "password_reset",
-					sessionId: session.sessionId,
-					userId,
-				}),
-			},
-		});
-	});
 });
 
 describe("required MFA boundary", () => {
@@ -297,19 +256,52 @@ describe("required MFA boundary", () => {
 		return seedSession(db, userId);
 	}
 
-	it("refuses every server function to an unenrolled session", async () => {
+	it("refuses an ordinary server function to an unenrolled session", async () => {
 		const session = await seedUnenrolledSession();
 		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
 
 		const next = vi.fn();
 		const error = await serverHandler()({
 			next,
-			serverFnMeta: metaFor(resetPasswordFn),
+			serverFnMeta: metaFor(createSampleFn),
 		}).catch((value) => value);
 
 		expect(error).toBeInstanceOf(Error);
 		expect((error as Error).name).toBe(MFA_ENROLLMENT_REQUIRED_ERROR_NAME);
 		expect(next).not.toHaveBeenCalled();
+	});
+
+	it("exempts exactly the functions that confirm an identity", () => {
+		expect(mfaEnrollmentEndpoints.map((fn) => fn.url).sort()).toEqual(
+			[
+				challengeRecentAuthenticationFn,
+				getRecentAuthenticationMethodsFn,
+				getRecentAuthenticationRemainingFn,
+			]
+				.map((fn) => fn.url)
+				.sort(),
+		);
+	});
+
+	it.each([
+		challengeRecentAuthenticationFn,
+		getRecentAuthenticationMethodsFn,
+		getRecentAuthenticationRemainingFn,
+	])("lets an unenrolled session reach $url", async (fn) => {
+		const session = await seedUnenrolledSession();
+		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
+		const next = vi.fn().mockResolvedValue("result");
+
+		await serverHandler()({ next, serverFnMeta: metaFor(fn) });
+
+		expect(next).toHaveBeenCalledWith({
+			context: {
+				principal: expect.objectContaining({
+					kind: "mfa_enrollment",
+					sessionId: session.sessionId,
+				}),
+			},
+		});
 	});
 
 	it("refuses raw routes to an unenrolled session", async () => {
@@ -320,6 +312,50 @@ describe("required MFA boundary", () => {
 		);
 
 		expect(result).toBeInstanceOf(Response);
+		expect((result as Response).status).toBe(401);
+	});
+});
+
+describe("required password change boundary", () => {
+	async function seedRestrictedSession() {
+		// The password change comes before MFA enrollment.
+		await seedSettings(db, { mfaPolicy: "required" });
+		const userId = await seedUser(db);
+		await db
+			.update(users)
+			.set({ passwordChangeRequired: true })
+			.where(eq(users.id, userId));
+		return seedSession(db, userId);
+	}
+
+	it("refuses every server function but the password change", async () => {
+		const session = await seedRestrictedSession();
+		getRequest.mockReturnValue(requestFor(sessionCookie(session)));
+		const next = vi.fn();
+
+		await expect(
+			serverHandler()({ next, serverFnMeta: metaFor(createSampleFn) }),
+		).rejects.toMatchObject({ name: PASSWORD_CHANGE_REQUIRED_ERROR_NAME });
+		expect(next).not.toHaveBeenCalled();
+
+		await serverHandler()({
+			next,
+			serverFnMeta: metaFor(changeRequiredPasswordFn),
+		});
+		expect(next).toHaveBeenCalledWith({
+			context: {
+				principal: expect.objectContaining({ kind: "password_change" }),
+			},
+		});
+	});
+
+	it("refuses raw routes", async () => {
+		const session = await seedRestrictedSession();
+
+		const result = await requireAuthenticatedRequest(
+			requestFor(sessionCookie(session)),
+		);
+
 		expect((result as Response).status).toBe(401);
 	});
 });
@@ -339,6 +375,7 @@ describe("setup boundary", () => {
 			throw error;
 		}
 		expect(error.name).toBe(SETUP_REQUIRED_ERROR_NAME);
+		expect(setUser).toHaveBeenLastCalledWith({ id: userId });
 		expect((error as Error & { purpose: string }).purpose).toBe(
 			"account_completion",
 		);
@@ -371,34 +408,45 @@ describe("raw request boundary", () => {
 			),
 		).resolves.toEqual({
 			kind: "api_key",
+			username: "alice",
 			keyId: row?.id,
 			permissions: { ...emptyPermissions(), upload_file: true },
 			userId,
 		});
+		expect(setUser).toHaveBeenLastCalledWith({ id: userId, username: "alice" });
 	});
 
-	it("does not fall back to a browser cookie after an invalid header", async () => {
+	it.each([
+		["a non-Basic scheme", "Bearer invalid"],
+		["proxy Basic credentials", basicAuthHeader("proxy", "password")],
+	])("falls back to a browser cookie after %s", async (_, header) => {
 		const userId = await seedUser(db);
 		const session = await seedSession(db, userId);
-		const result = await requireAuthenticatedRequest(
-			requestFor(sessionCookie(session), "Bearer invalid"),
-		);
-		expect((result as Response).status).toBe(401);
+		await expect(
+			requireAuthenticatedRequest(requestFor(sessionCookie(session), header)),
+		).resolves.toMatchObject({
+			kind: "browser",
+			sessionId: session.sessionId,
+			userId,
+		});
 	});
 
-	it("rejects forced-reset and setup credentials", async () => {
-		const resetUser = await seedUser(db, {
-			forceReset: true,
-			handle: "reset-user",
-		});
-		const resetSession = await seedSession(db, resetUser);
-		expect(
-			(
-				(await requireAuthenticatedRequest(
-					requestFor(sessionCookie(resetSession)),
-				)) as Response
-			).status,
-		).toBe(401);
+	it("prefers a valid API key over a browser cookie", async () => {
+		const userId = await seedUser(db);
+		const session = await seedSession(db, userId);
+		const key = await seedApiKey(db, userId, { upload_file: true });
+		await expect(
+			requireAuthenticatedRequest(
+				requestFor(sessionCookie(session), basicAuthHeader("alice", key)),
+			),
+		).resolves.toMatchObject({ kind: "api_key", userId });
+	});
+
+	it("rejects an invalid header without a browser cookie", async () => {
+		const result = await requireAuthenticatedRequest(
+			requestFor(undefined, basicAuthHeader("proxy", "password")),
+		);
+		expect((result as Response).status).toBe(401);
 	});
 });
 
@@ -412,22 +460,5 @@ describe("policy helpers", () => {
 			sessionId: session.sessionId,
 			userId,
 		});
-	});
-
-	it("checks administrator roles against the principal user", async () => {
-		const userId = await seedUser(db, { administratorRole: "full" });
-		await expect(
-			requireAdminRole(browserPrincipal(userId), "settings"),
-		).resolves.toBeUndefined();
-		await expect(
-			requireAdminRole(browserPrincipal(userId), "full"),
-		).resolves.toBeUndefined();
-	});
-
-	it("rejects a non-administrator", async () => {
-		const userId = await seedUser(db);
-		await expect(
-			requireAdminRole(browserPrincipal(userId), "base"),
-		).rejects.toBeInstanceOf(ForbiddenError);
 	});
 });

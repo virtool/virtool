@@ -10,12 +10,15 @@ import {
 	listUsersFn,
 	regenerateInvitationFn,
 	resetUserTotpFn,
+	revokeUserAccessFn,
 	searchUsersFn,
 	setAdministratorRoleFn,
 	updateUserFn,
 } from "@server/users/functions";
+import { updateServiceAccountFn } from "@server/users/serviceAccountFunctions";
 import {
 	keepPreviousData,
+	type MutationMeta,
 	queryOptions,
 	useInfiniteQuery,
 	useMutation,
@@ -44,7 +47,7 @@ export function useInvitationEmailAvailability() {
 /**
  * Fetch every active user, for populating selectors and filters
  *
- * @returns A list of users with their ids and handles
+ * @returns A list of users with their ids and usernames
  */
 export function useListUsers() {
 	return useQuery<UserNested[]>({
@@ -60,11 +63,22 @@ export function useListUsers() {
  * @param term - The search term to filter users by
  * @returns An UseInfiniteQueryResult object containing the user search results
  */
-export function useInfiniteFindUsers(perPage: number, term: string) {
+export function useInfiniteFindUsers(
+	perPage: number,
+	term: string,
+	excludeIds: readonly number[],
+) {
 	return useInfiniteQuery({
-		queryKey: userQueryKeys.infiniteList([perPage, term]),
+		queryKey: userQueryKeys.infiniteList([perPage, term, excludeIds]),
 		queryFn: ({ pageParam }) =>
-			searchUsersFn({ data: { page: pageParam as number, perPage, term } }),
+			searchUsersFn({
+				data: {
+					page: pageParam as number,
+					perPage,
+					term,
+					excludeIds: [...excludeIds],
+				},
+			}),
 		initialPageParam: 1,
 		getNextPageParam: (lastPage) => {
 			if (lastPage.page >= lastPage.pageCount) {
@@ -143,6 +157,7 @@ export function useCreateUser() {
 			primaryGroup?: number | null;
 		}
 	>({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: (result) => {
 			invalidateChange(queryClient, {
@@ -175,6 +190,7 @@ export function useRegenerateInvitation() {
 		}) => regenerateInvitationFn({ data: { userId, deliveryIntent } }),
 	);
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: (result) => {
 			queryClient.setQueryData(
@@ -192,6 +208,7 @@ export function useDeletePendingUser() {
 		deletePendingUserFn({ data: { userId } }),
 	);
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: (_data, userId) => {
 			invalidateChange(queryClient, {
@@ -231,29 +248,37 @@ export function useSuspenseUser(userId: number) {
 /** Values accepted when updating a user from the administration views. */
 export type UserUpdate = {
 	active?: boolean;
-	forceReset?: boolean;
-	handle?: string;
-	password?: string;
+	username?: string;
 	groups?: number[];
 	primaryGroup?: number | null;
 };
 
+type UseUpdateUserOptions = {
+	/** The kind of account to update */
+	kind?: "human" | "service";
+	meta?: MutationMeta;
+};
+
 /**
- * Initializes a mutator for updating a user.
+ * Initializes a mutator for updating a user or a service account.
  *
  * @returns A mutator for updating a user
  */
-export function useUpdateUser() {
+export function useUpdateUser({
+	kind = "human",
+	meta,
+}: UseUpdateUserOptions = {}) {
 	const queryClient = useQueryClient();
 	const mutationFn = useRecentlyAuthenticatedMutation(
-		({ userId, update }: { userId: number; update: UserUpdate }) =>
-			updateUserFn({ data: { userId, ...update } }),
+		async ({ userId, update }: { userId: number; update: UserUpdate }) => {
+			const data = { userId, ...update };
+			await (kind === "service"
+				? updateServiceAccountFn({ data })
+				: updateUserFn({ data }));
+		},
 	);
-	return useMutation<
-		Awaited<ReturnType<typeof updateUserFn>>,
-		Error,
-		{ userId: number; update: UserUpdate }
-	>({
+	return useMutation<void, Error, { userId: number; update: UserUpdate }>({
+		meta,
 		mutationFn,
 		onSuccess: (_data, { userId }) => {
 			invalidateChange(queryClient, {
@@ -297,6 +322,25 @@ export function useSetAdministratorRole() {
 	});
 }
 
+/** Remove every credential and session a user holds. */
+export function useRevokeUserAccess() {
+	const queryClient = useQueryClient();
+	const mutationFn = useRecentlyAuthenticatedMutation((userId: number) =>
+		revokeUserAccessFn({ data: { userId } }),
+	);
+	return useMutation({
+		meta: { errorToast: false },
+		mutationFn,
+		onSuccess: (_data, userId) => {
+			invalidateChange(queryClient, {
+				domain: "users",
+				operation: "update",
+				id: userId,
+			});
+		},
+	});
+}
+
 /** Remove a user's TOTP enrollment and end their sessions. */
 export function useResetUserTotp() {
 	const queryClient = useQueryClient();
@@ -304,6 +348,7 @@ export function useResetUserTotp() {
 		resetUserTotpFn({ data: { userId } }),
 	);
 	return useMutation({
+		meta: { errorToast: false },
 		mutationFn,
 		onSuccess: (_data, userId) => {
 			invalidateChange(queryClient, {

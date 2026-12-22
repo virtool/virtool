@@ -8,7 +8,7 @@ import QueryError from "@base/QueryError";
 import SearchToolbar from "@base/SearchToolbar";
 import { useAddReferenceMember } from "@references/queries";
 import { useInfiniteFindUsers } from "@users/queries";
-import type { ReferenceUser, User } from "@virtool/contracts";
+import type { ReferenceUser, SetUpUser } from "@virtool/contracts";
 import { Users } from "lucide-react";
 import { useState } from "react";
 
@@ -32,8 +32,9 @@ export default function AddReferenceUser({
 }: AddReferenceUserProps) {
 	const mutation = useAddReferenceMember(refId, "user");
 	const [term, setTerm] = useState("");
+	const userIds = users.map((u) => u.id);
 	const { data, isPending, isError, isFetchingNextPage, fetchNextPage } =
-		useInfiniteFindUsers(25, term);
+		useInfiniteFindUsers(25, term, userIds);
 
 	function onOpenChange() {
 		onHide();
@@ -55,13 +56,11 @@ export default function AddReferenceUser({
 		return null;
 	}
 
-	const userIds = users.map((u) => u.id);
 	const items = data.pages.flatMap((page) => page.items);
-	const filteredItems = items.filter((item) => !userIds.includes(item.id));
 
-	// CompactScrollList types its rows as `unknown`; the items are users.
+	// CompactScrollList types its rows as `unknown`; the items are set-up users.
 	function renderRow(item: unknown) {
-		const user = item as User;
+		const user = item as SetUpUser;
 		return (
 			<button
 				key={user.id}
@@ -75,8 +74,8 @@ export default function AddReferenceUser({
 				)}
 				onClick={() => mutation.mutate({ id: user.id })}
 			>
-				<UserAvatar size="md" handle={user.handle} />
-				{user.handle}
+				<UserAvatar size="md" username={user.username} />
+				{user.username}
 			</button>
 		);
 	}
@@ -91,13 +90,13 @@ export default function AddReferenceUser({
 					placeholder="Username"
 					value={term}
 				/>
-				{filteredItems.length ? (
+				{items.length ? (
 					<CompactScrollList
 						className="border border-gray-300 rounded overflow-y-auto h-80"
 						fetchNextPage={fetchNextPage}
 						isFetchingNextPage={isFetchingNextPage}
 						isPending={isPending}
-						items={filteredItems}
+						items={items}
 						renderRow={renderRow}
 					/>
 				) : (

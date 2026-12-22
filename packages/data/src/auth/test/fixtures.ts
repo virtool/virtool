@@ -6,6 +6,7 @@ import {
 	emptyPermissions,
 	type Permissions,
 	type SetupPurpose,
+	type UserKind,
 } from "@virtool/contracts";
 
 import type { Db } from "../../db/pg";
@@ -21,8 +22,8 @@ export type SeedUserOptions = {
 	administratorRole?: AdministratorRoleName | null;
 	authMigratedAt?: Date | null;
 	email?: string;
-	forceReset?: boolean;
-	handle?: string;
+	kind?: UserKind;
+	username?: string;
 	lifecycleState?: AccountLifecycleState;
 	password?: Buffer | null;
 	settings?: Record<string, unknown>;
@@ -39,8 +40,8 @@ export type SeededSession = {
  * Insert a user, active and with no administrator role unless told otherwise,
  * and return its id.
  *
- * `handle` is unique (case-insensitively), so a test seeding a second user must
- * pass a distinct one.
+ * `username` is unique, so a test seeding a second user must pass a distinct
+ * one. A pending account is seeded with no username, whatever is passed.
  *
  * `password` defaults to a placeholder that is not a real password hash. A test
  * that exercises a code path which verifies the stored password must pass a
@@ -49,6 +50,9 @@ export type SeededSession = {
  * `lifecycleState: "pending"` forces `password` to null, because the
  * `pending_has_no_password` constraint refuses the pair — a pending account is
  * one that has no credential at all.
+ *
+ * A non-human `kind` forces `password` and `lastPasswordChange` to null, as the
+ * constraints by kind require.
  */
 export async function seedUser(
 	db: Db,
@@ -57,8 +61,8 @@ export async function seedUser(
 		administratorRole = null,
 		authMigratedAt = null,
 		email = "",
-		forceReset = false,
-		handle = "alice",
+		kind = "human",
+		username = "alice",
 		lifecycleState = "normal",
 		password = Buffer.from("not-a-real-hash"),
 		settings = {},
@@ -71,11 +75,12 @@ export async function seedUser(
 			administratorRole,
 			authMigratedAt,
 			email,
-			forceReset,
-			handle,
-			lastPasswordChange: new Date(),
+			kind,
+			username: lifecycleState === "pending" ? null : username,
+			lastPasswordChange: kind === "human" ? new Date() : null,
 			lifecycleState,
-			password: lifecycleState === "pending" ? null : password,
+			password:
+				lifecycleState === "pending" || kind !== "human" ? null : password,
 			settings,
 		})
 		.returning({ id: users.id });

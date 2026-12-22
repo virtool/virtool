@@ -1,7 +1,12 @@
-import { type AccountLifecycleState, AUTH_BASE_PATH } from "@virtool/contracts";
+import {
+	type AccountLifecycleState,
+	AUTH_BASE_PATH,
+	type UserKind,
+} from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import {
 	authAccounts,
+	authPasskeys,
 	authRateLimits,
 	authSessions,
 	authTwoFactors,
@@ -13,7 +18,8 @@ import {
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { seedSettings } from "@virtool/data/settings/test/fixtures";
-import { eq } from "drizzle-orm";
+import { symmetricDecrypt } from "better-auth/crypto";
+import { eq, like } from "drizzle-orm";
 import {
 	afterAll,
 	beforeAll,
@@ -27,10 +33,13 @@ import {
 	BrowserSessionEndedError,
 	revokeOtherActiveBrowserSessions,
 } from "../account/service";
+import { silenceLogs } from "../test/silenceLogs";
 import { createAuth, createAuthRequestHandler } from "./betterAuth";
 import { SESSION_FRESH_AGE_SECONDS } from "./freshness";
 
 const ORIGIN = "https://virtool.test";
+
+const AUTH_SECRET = "test-auth-secret-test-auth-secret";
 
 /**
  * A `$2b$12$` hash copied out of a production-shaped `users.password`, of the
@@ -53,7 +62,7 @@ beforeAll(async () => {
 		db,
 		publicOrigin: ORIGIN,
 		webauthnRpId: "virtool.test",
-		secret: "test-auth-secret-test-auth-secret",
+		secret: AUTH_SECRET,
 	});
 }, 60_000);
 
@@ -94,27 +103,32 @@ async function seedMigratedUser(
 	hash = LEGACY_HASH,
 	state: {
 		active?: boolean;
-		forceReset?: boolean;
+		kind?: UserKind;
 		lifecycleState?: AccountLifecycleState;
 	} = {},
 ): Promise<number> {
-	// A pending row carries no legacy password — `pending_has_no_password`
-	// refuses the pair — so the credential exists only on the Better Auth side,
-	// which is the state a half-finished completion would leave behind.
+	// A pending row carries no legacy password or username — the
+	// `pending_has_no_password` and `pending_has_no_username`
+	// constraints refuse them — so the credential exists only on the Better
+	// Auth side, which is the state a half-finished completion would leave
+	// behind.
+	//
+	// A non-human row carries no password or password change date, which the
+	// constraints by kind refuse. Its credential exists only on the Better
+	// Auth side, so only the kind check stands between it and a session.
 	const pending = state.lifecycleState === "pending";
+	const human = (state.kind ?? "human") === "human";
 	const [user] = await db
 		.insert(users)
 		.values({
-			handle: "Alice",
-			username: "alice",
-			displayUsername: "Alice",
+			username: pending ? null : "alice",
 			name: "Alice",
 			email: "alice@virtool.test",
-			password: pending ? null : Buffer.from(hash, "utf8"),
-			lastPasswordChange: new Date(),
+			kind: state.kind ?? "human",
+			password: pending || !human ? null : Buffer.from(hash, "utf8"),
+			lastPasswordChange: human ? new Date() : null,
 			settings: {},
 			active: state.active ?? true,
-			forceReset: state.forceReset ?? false,
 			lifecycleState: state.lifecycleState ?? "normal",
 		})
 		.returning({ id: users.id });
@@ -133,11 +147,50 @@ async function seedMigratedUser(
 	return userId;
 }
 
-describe("legacy bcrypt credentials", () => {
+describe("configuration", () => {
+	function build(publicOrigin = ORIGIN) {
+		return createAuth({
+			db,
+			publicOrigin,
+			webauthnRpId: "virtool.test",
+			secret: AUTH_SECRET,
+		});
+	}
+
 	it("configures the explicit recent-authentication window", () => {
 		expect(auth.options.session?.freshAge).toBe(SESSION_FRESH_AGE_SECONDS);
 	});
 
+	it("states the session lifetime", () => {
+		expect(auth.options.session?.expiresIn).toBe(7 * 24 * 60 * 60);
+		expect(auth.options.session?.updateAge).toBe(24 * 60 * 60);
+	});
+
+	it("leaves cookies insecure for an http origin", async () => {
+		await seedMigratedUser();
+
+		const response = await build("http://localhost:5173").handler(
+			new Request(`http://localhost:5173${AUTH_BASE_PATH}/sign-in/username`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					origin: "http://localhost:5173",
+				},
+				body: JSON.stringify({
+					username: "alice",
+					password: LEGACY_PASSWORD,
+				}),
+			}),
+		);
+
+		const cookie = response.headers.get("set-cookie");
+
+		expect(cookie).toContain("HttpOnly");
+		expect(cookie).not.toContain("Secure");
+	});
+});
+
+describe("legacy bcrypt credentials", () => {
 	it("authenticates a copied production hash without rehashing it", async () => {
 		const userId = await seedMigratedUser();
 
@@ -194,7 +247,7 @@ describe("legacy bcrypt credentials", () => {
 		expect(session?.userAgent).toHaveLength(512);
 	});
 
-	it("matches the handle case-insensitively", async () => {
+	it("signs in a user stored as alice with ALICE", async () => {
 		await seedMigratedUser();
 
 		const response = await auth.handler(
@@ -208,6 +261,7 @@ describe("legacy bcrypt credentials", () => {
 	});
 
 	it("refuses the wrong password", async () => {
+		silenceLogs();
 		await seedMigratedUser();
 
 		const response = await auth.handler(
@@ -219,6 +273,7 @@ describe("legacy bcrypt credentials", () => {
 	});
 
 	it("refuses a corrupt hash without saying the account exists", async () => {
+		silenceLogs();
 		await seedMigratedUser("not-a-bcrypt-hash");
 
 		const corrupt = await auth.handler(
@@ -239,6 +294,47 @@ describe("legacy bcrypt credentials", () => {
 		expect(corrupt.status).toBe(missing.status);
 		expect(await corrupt.text()).toBe(await missing.text());
 		expect(await db.select().from(authSessions)).toHaveLength(0);
+	});
+});
+
+describe("principal kinds", () => {
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses a password sign-in for a %s principal",
+		async (kind) => {
+			silenceLogs();
+			await seedMigratedUser(LEGACY_HASH, { kind });
+
+			const response = await auth.handler(
+				post("/sign-in/username", {
+					username: "alice",
+					password: LEGACY_PASSWORD,
+				}),
+			);
+
+			expect(response.status).toBe(401);
+			expect(await db.select().from(authSessions)).toHaveLength(0);
+		},
+	);
+
+	it.each(["service", "system", "unknown"] as const)(
+		"refuses a server-minted session for a %s principal",
+		async (kind) => {
+			silenceLogs();
+			const userId = await seedMigratedUser(LEGACY_HASH, { kind });
+
+			await expect(
+				auth.api.createRemediationSession({ body: { userId } }),
+			).rejects.toThrow();
+			expect(await db.select().from(authSessions)).toHaveLength(0);
+		},
+	);
+
+	it("mints a server-minted session for a human", async () => {
+		const userId = await seedMigratedUser();
+
+		await auth.api.createRemediationSession({ body: { userId } });
+
+		expect(await db.select().from(authSessions)).toHaveLength(1);
 	});
 });
 
@@ -336,8 +432,8 @@ describe("the mounted handler", () => {
 		expect(response.status).not.toBe(404);
 	});
 
-	it("blocks Better Auth account operations for a forced-reset session", async () => {
-		await seedMigratedUser(LEGACY_HASH, { forceReset: true });
+	it("serves Better Auth account operations for a signed-in session", async () => {
+		await seedMigratedUser();
 		const signInResponse = await auth.handler(
 			post("/sign-in/username", {
 				username: "alice",
@@ -360,11 +456,7 @@ describe("the mounted handler", () => {
 			}),
 		);
 
-		expect(response.status).toBe(403);
-		expect(await response.json()).toEqual({
-			code: "PASSWORD_RESET_REQUIRED",
-			message: "Password reset required",
-		});
+		expect(response.status).toBe(200);
 	});
 
 	it("refuses to replace an enrolled TOTP factor", async () => {
@@ -406,6 +498,38 @@ describe("the mounted handler", () => {
 		expect(await db.select().from(authTwoFactors)).toEqual(factors);
 	});
 
+	it("blocks every endpoint until a required password change", async () => {
+		await seedMigratedUser();
+		const signIn = await auth.handler(
+			post("/sign-in/username", {
+				username: "alice",
+				password: LEGACY_PASSWORD,
+			}),
+		);
+		const cookie = signIn.headers.get("set-cookie")?.split(";", 1)[0] ?? "";
+		await db.update(users).set({ passwordChangeRequired: true });
+
+		const response = await createAuthRequestHandler(
+			db,
+			auth,
+		)(
+			new Request(`${ORIGIN}${AUTH_BASE_PATH}/two-factor/enable`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					cookie,
+					origin: ORIGIN,
+				},
+				body: JSON.stringify({ password: LEGACY_PASSWORD }),
+			}),
+		);
+
+		expect(response.status).toBe(403);
+		expect(await response.json()).toMatchObject({
+			code: "PASSWORD_CHANGE_REQUIRED",
+		});
+	});
+
 	describe("under the required MFA policy", () => {
 		async function signInUnenrolled(): Promise<string> {
 			await seedSettings(db, { mfaPolicy: "required" });
@@ -440,13 +564,16 @@ describe("the mounted handler", () => {
 			const handler = createAuthRequestHandler(db, auth);
 
 			const response = await handler(
-				authRequest("/passkey/verify-registration", cookie, {}),
+				new Request(
+					`${ORIGIN}${AUTH_BASE_PATH}/passkey/generate-authenticate-options`,
+					{ headers: { cookie } },
+				),
 			);
 
 			expect(response.status).toBe(403);
 			expect(await response.json()).toEqual({
 				code: "MFA_ENROLLMENT_REQUIRED",
-				message: "TOTP enrollment required",
+				message: "MFA enrollment required",
 			});
 		});
 
@@ -477,7 +604,36 @@ describe("the mounted handler", () => {
 			await db.update(users).set({ twoFactorEnabled: true });
 
 			const response = await handler(
-				authRequest("/passkey/verify-registration", cookie, {}),
+				new Request(
+					`${ORIGIN}${AUTH_BASE_PATH}/passkey/generate-authenticate-options`,
+					{ headers: { cookie } },
+				),
+			);
+
+			expect(response.status).not.toBe(403);
+		});
+
+		it("lifts the restriction for a user with a passkey", async () => {
+			const cookie = await signInUnenrolled();
+			const handler = createAuthRequestHandler(db, auth);
+			const [user] = await db.select({ id: users.id }).from(users);
+			if (!user) {
+				throw new Error("no seeded user");
+			}
+			await db.insert(authPasskeys).values({
+				userId: user.id,
+				publicKey: "public-key",
+				credentialID: "credential-1",
+				counter: 0,
+				deviceType: "singleDevice",
+				backedUp: false,
+			});
+
+			const response = await handler(
+				new Request(
+					`${ORIGIN}${AUTH_BASE_PATH}/passkey/generate-authenticate-options`,
+					{ headers: { cookie } },
+				),
 			);
 
 			expect(response.status).not.toBe(403);
@@ -485,6 +641,7 @@ describe("the mounted handler", () => {
 	});
 
 	it("refuses a cross-origin request from a cookie-bearing browser", async () => {
+		silenceLogs();
 		await seedMigratedUser();
 
 		const response = await auth.handler(
@@ -497,6 +654,36 @@ describe("the mounted handler", () => {
 
 		expect(response.status).toBe(403);
 		expect(await db.select().from(authSessions)).toHaveLength(0);
+	});
+
+	it("answers UNAUTHORIZED when the session's user row is missing", async () => {
+		await seedMigratedUser();
+		const signIn = await auth.handler(
+			post("/sign-in/username", {
+				username: "alice",
+				password: LEGACY_PASSWORD,
+			}),
+		);
+		const cookie = signIn.headers.get("set-cookie")?.split(";", 1)[0] ?? "";
+		await db.delete(users);
+
+		const response = await createAuthRequestHandler(
+			db,
+			auth,
+		)(
+			new Request(`${ORIGIN}${AUTH_BASE_PATH}/two-factor/enable`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					cookie,
+					origin: ORIGIN,
+				},
+				body: JSON.stringify({ password: LEGACY_PASSWORD }),
+			}),
+		);
+
+		expect(response.status).toBe(401);
+		expect(await response.json()).toMatchObject({ code: "UNAUTHORIZED" });
 	});
 
 	it("refuses a request to trust the device", async () => {
@@ -570,8 +757,73 @@ describe("step-up session replacement", () => {
 		return { cookie, session };
 	}
 
+	async function startTotpEnrollment(cookie: string): Promise<void> {
+		const request = post("/two-factor/enable", { password: LEGACY_PASSWORD });
+		request.headers.set("cookie", cookie);
+		expect((await auth.handler(request)).status).toBe(200);
+	}
+
+	async function getCurrentTotpCode(): Promise<string> {
+		const [factor] = await db.select().from(authTwoFactors);
+		if (!factor) {
+			throw new Error("enrollment did not create a factor");
+		}
+		const { code } = await auth.api.generateTOTP({
+			body: {
+				secret: await symmetricDecrypt({
+					key: AUTH_SECRET,
+					data: factor.secret,
+				}),
+			},
+		});
+		return code;
+	}
+
+	it("refuses a correct code for an unconfirmed TOTP enrollment", async () => {
+		const { cookie, session } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		const totp = vi.spyOn(auth.api, "verifyTOTP");
+		try {
+			const request = post("/virtool-session/challenge", {
+				method: "totp",
+				code: await getCurrentTotpCode(),
+			});
+			request.headers.set("cookie", cookie);
+			const response = await auth.handler(request);
+
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({ code: "TOTP_NOT_ENABLED" });
+			expect(totp).not.toHaveBeenCalled();
+		} finally {
+			totp.mockRestore();
+		}
+
+		const [factor] = await db.select().from(authTwoFactors);
+		const [user] = await db.select().from(users);
+		expect(factor?.verified).toBe(false);
+		expect(user?.twoFactorEnabled).not.toBe(true);
+		expect(await db.select().from(authSessions)).toEqual([session]);
+	});
+
+	it("accepts a correct code for a confirmed TOTP enrollment", async () => {
+		const { cookie, session } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		await db.update(authTwoFactors).set({ verified: true });
+
+		const request = post("/virtool-session/challenge", {
+			method: "totp",
+			code: await getCurrentTotpCode(),
+		});
+		request.headers.set("cookie", cookie);
+
+		expect((await auth.handler(request)).status).toBe(200);
+		expect(await db.select().from(authSessions)).toEqual([session]);
+	});
+
 	it("shares the challenge limit across methods and releases it after expiry", async () => {
 		const { cookie } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		await db.update(authTwoFactors).set({ verified: true });
 		const password = vi.spyOn(auth.api, "verifyPassword");
 		const totp = vi.spyOn(auth.api, "verifyTOTP");
 		try {
@@ -607,7 +859,7 @@ describe("step-up session replacement", () => {
 					0,
 				);
 			}
-			expect(password).toHaveBeenCalledTimes(3);
+			expect(password).not.toHaveBeenCalled();
 			expect(totp).toHaveBeenCalledTimes(2);
 			expect(totp).toHaveBeenCalledWith({
 				headers: expect.any(Headers),
@@ -615,16 +867,56 @@ describe("step-up session replacement", () => {
 			});
 			await db.update(authRateLimits).set({ lastRequest: Date.now() - 61_000 });
 			const request = post("/virtool-session/challenge", {
-				method: "password",
-				password: LEGACY_PASSWORD,
+				method: "totp",
+				code: await getCurrentTotpCode(),
 			});
 			request.headers.set("cookie", cookie);
 			expect((await auth.handler(request)).status).toBe(200);
-			expect(password).toHaveBeenCalledTimes(4);
+			expect(totp).toHaveBeenCalledTimes(3);
 		} finally {
 			password.mockRestore();
 			totp.mockRestore();
 		}
+	});
+
+	it("refuses a password from a user with TOTP before it checks the password", async () => {
+		const { cookie } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		await db.update(authTwoFactors).set({ verified: true });
+		const password = vi.spyOn(auth.api, "verifyPassword");
+		try {
+			const request = post("/virtool-session/challenge", {
+				method: "password",
+				password: LEGACY_PASSWORD,
+			});
+			request.headers.set("cookie", cookie);
+			const response = await auth.handler(request);
+
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({
+				code: "SECOND_FACTOR_REQUIRED",
+			});
+			expect(password).not.toHaveBeenCalled();
+		} finally {
+			password.mockRestore();
+		}
+		expect(
+			await db
+				.select()
+				.from(authRateLimits)
+				.where(like(authRateLimits.key, "virtool:step-up:user:%")),
+		).toEqual([]);
+	});
+
+	it("accepts a password from a user without a second factor", async () => {
+		const { cookie } = await signInForReplacement();
+		const request = post("/virtool-session/challenge", {
+			method: "password",
+			password: LEGACY_PASSWORD,
+		});
+		request.headers.set("cookie", cookie);
+
+		expect((await auth.handler(request)).status).toBe(200);
 	});
 
 	it("shares the challenge budget across instances under concurrent requests", async () => {
@@ -684,6 +976,127 @@ describe("step-up session replacement", () => {
 		request.headers.set("cookie", cookie);
 		request.headers.set("x-forwarded-for", "192.0.2.1");
 		expect((await auth.handler(request)).status).toBe(429);
+	});
+
+	function challenge(cookie: string, body: unknown, ip: string) {
+		const request = post("/virtool-session/challenge", body);
+		request.headers.set("cookie", cookie);
+		request.headers.set("x-forwarded-for", ip);
+		return auth.handler(request);
+	}
+
+	async function spendFailures(
+		cookie: string,
+		count: number,
+		body: unknown = { method: "password", password: "wrong-password" },
+	): Promise<void> {
+		for (let attempt = 0; attempt < count; attempt++) {
+			const response = await challenge(cookie, body, `198.51.100.${attempt}`);
+			expect(response.status).toBeGreaterThanOrEqual(400);
+			expect(response.status).toBeLessThan(429);
+		}
+	}
+
+	it("locks password challenges after failures from any address", async () => {
+		const { cookie } = await signInForReplacement();
+		await spendFailures(cookie, 10);
+
+		const password = await challenge(
+			cookie,
+			{ method: "password", password: LEGACY_PASSWORD },
+			"203.0.113.1",
+		);
+		expect(password.status).toBe(429);
+		expect(await password.json()).toMatchObject({ code: "STEP_UP_LOCKED" });
+	});
+
+	it("locks TOTP challenges after failures from any address", async () => {
+		const { cookie } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		await db.update(authTwoFactors).set({ verified: true });
+		await spendFailures(cookie, 10, { method: "totp", code: "000000" });
+
+		const totp = await challenge(
+			cookie,
+			{ method: "totp", code: await getCurrentTotpCode() },
+			"203.0.113.1",
+		);
+		expect(totp.status).toBe(429);
+		expect(await totp.json()).toMatchObject({ code: "STEP_UP_LOCKED" });
+	});
+
+	it("releases the lock after the window", async () => {
+		const { cookie } = await signInForReplacement();
+		await spendFailures(cookie, 10);
+		await db.update(authRateLimits).set({ lastRequest: Date.now() - 901_000 });
+
+		const response = await challenge(
+			cookie,
+			{ method: "password", password: LEGACY_PASSWORD },
+			"203.0.113.1",
+		);
+		expect(response.status).toBe(200);
+	});
+
+	it("gives the failure budget back after a correct proof", async () => {
+		const { cookie } = await signInForReplacement();
+		await spendFailures(cookie, 1);
+		// Each failure costs a password hash, so the budget is set, not spent.
+		await db
+			.update(authRateLimits)
+			.set({ count: 9 })
+			.where(like(authRateLimits.key, "virtool:step-up:user:%"));
+
+		const response = await challenge(
+			cookie,
+			{ method: "password", password: LEGACY_PASSWORD },
+			"203.0.113.1",
+		);
+		expect(response.status).toBe(200);
+
+		await spendFailures(cookie, 1);
+	});
+
+	it("refuses a TOTP code that step-up already accepted", async () => {
+		const { cookie } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		await db.update(authTwoFactors).set({ verified: true });
+		const body = { method: "totp", code: await getCurrentTotpCode() };
+
+		expect((await challenge(cookie, body, "203.0.113.1")).status).toBe(200);
+
+		const reused = await challenge(cookie, body, "203.0.113.2");
+		expect(reused.status).toBe(401);
+		expect(await reused.json()).toMatchObject({ code: "INVALID_CODE" });
+	});
+
+	it("accepts one of two concurrent uses of a TOTP code", async () => {
+		const { cookie } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		await db.update(authTwoFactors).set({ verified: true });
+		const body = { method: "totp", code: await getCurrentTotpCode() };
+
+		const responses = await Promise.all([
+			challenge(cookie, body, "203.0.113.1"),
+			challenge(cookie, body, "203.0.113.2"),
+		]);
+		expect(responses.map((response) => response.status).sort()).toEqual([
+			200, 401,
+		]);
+	});
+
+	it("counts a reused TOTP code as a failure", async () => {
+		const { cookie } = await signInForReplacement();
+		await startTotpEnrollment(cookie);
+		await db.update(authTwoFactors).set({ verified: true });
+		const body = { method: "totp", code: await getCurrentTotpCode() };
+		await challenge(cookie, body, "203.0.113.1");
+
+		await spendFailures(cookie, 9, { method: "totp", code: "000000" });
+		expect((await challenge(cookie, body, "203.0.113.2")).status).toBe(401);
+
+		const locked = await challenge(cookie, body, "203.0.113.3");
+		expect(locked.status).toBe(429);
 	});
 
 	it("creates a fresh replacement and revokes the old session", async () => {
@@ -776,6 +1189,7 @@ describe("step-up session replacement", () => {
 
 describe("virtool account state", () => {
 	it("refuses a deactivated user with the wrong-password response", async () => {
+		silenceLogs();
 		await seedMigratedUser(LEGACY_HASH, { active: false });
 
 		const response = await auth.handler(
@@ -785,8 +1199,51 @@ describe("virtool account state", () => {
 			}),
 		);
 
+		const wrong = await auth.handler(
+			post("/sign-in/username", {
+				username: "alice",
+				password: "not-the-password",
+			}),
+		);
+
 		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual(await wrong.json());
 		expect(await db.select().from(authSessions)).toHaveLength(0);
+	});
+
+	it("refuses a wrong password with the invalid username or password code", async () => {
+		silenceLogs();
+		await seedMigratedUser(LEGACY_HASH);
+
+		const response = await auth.handler(
+			post("/sign-in/username", {
+				username: "alice",
+				password: "not-the-password",
+			}),
+		);
+
+		expect(response.status).toBe(401);
+		expect(await response.json()).toMatchObject({
+			code: "INVALID_USERNAME_OR_PASSWORD",
+		});
+		expect(await db.select().from(authSessions)).toHaveLength(0);
+	});
+
+	it("refuses a deactivated user with two-factor enabled before any challenge", async () => {
+		await seedMigratedUser(LEGACY_HASH, { active: false });
+		await db.update(users).set({ twoFactorEnabled: true });
+
+		const response = await auth.handler(
+			post("/sign-in/username", {
+				username: "alice",
+				password: LEGACY_PASSWORD,
+			}),
+		);
+
+		expect(response.status).toBe(401);
+		expect(await response.json()).toMatchObject({
+			code: "INVALID_USERNAME_OR_PASSWORD",
+		});
 	});
 
 	// A completion transaction moves the account out of `pending` before its
@@ -803,21 +1260,10 @@ describe("virtool account state", () => {
 		);
 
 		expect(response.status).toBe(401);
+		expect(await response.json()).toMatchObject({
+			code: "INVALID_USERNAME_OR_PASSWORD",
+		});
 		expect(await db.select().from(authSessions)).toHaveLength(0);
-	});
-
-	it("issues a session to a user whose password-reset restriction is enforced by policy", async () => {
-		await seedMigratedUser(LEGACY_HASH, { forceReset: true });
-
-		const response = await auth.handler(
-			post("/sign-in/username", {
-				username: "alice",
-				password: LEGACY_PASSWORD,
-			}),
-		);
-
-		expect(response.status).toBe(200);
-		expect(await db.select().from(authSessions)).toHaveLength(1);
 	});
 });
 

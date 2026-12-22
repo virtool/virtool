@@ -16,7 +16,7 @@ import Field, {
 } from "@base/Field";
 import Input from "@base/Input";
 import SaveButton from "@base/SaveButton";
-import type { Permissions } from "@virtool/contracts";
+import type { Permissions, ServiceAccount } from "@virtool/contracts";
 import { emptyPermissions } from "@virtool/contracts";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -29,14 +29,19 @@ type FormValues = {
 	permissions: Permissions;
 };
 
+type ApiKeyCreateProps = {
+	/** The service account that holds the key. Omit for the signed-in user */
+	serviceAccount?: ServiceAccount;
+};
+
 /**
  * Displays a dialog to create an API key
  */
-export default function ApiKeyCreate() {
+export default function ApiKeyCreate({ serviceAccount }: ApiKeyCreateProps) {
 	const [open, setOpen] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const [newKey, setNewKey] = useState("");
-	const mutation = useCreateApiKey();
+	const mutation = useCreateApiKey(serviceAccount?.id);
 
 	const {
 		formState: { errors },
@@ -105,7 +110,7 @@ export default function ApiKeyCreate() {
 					</>
 				) : (
 					<form onSubmit={handleSubmit(onSubmit)}>
-						<ApiKeyAdministratorInfo />
+						{!serviceAccount && <ApiKeyAdministratorInfo />}
 						<Field>
 							<FieldLabel>Name</FieldLabel>
 							<Input
@@ -125,6 +130,7 @@ export default function ApiKeyCreate() {
 									<ApiKeyPermissions
 										keyPermissions={value}
 										onChange={onChange}
+										serviceAccount={serviceAccount}
 									/>
 								)}
 								name="permissions"

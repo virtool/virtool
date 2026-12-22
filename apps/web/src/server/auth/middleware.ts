@@ -2,27 +2,24 @@ import * as Sentry from "@sentry/tanstackstart-react";
 import { createMiddleware, createServerOnlyFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import {
-	type AdministratorRoleName,
 	type AuthenticatedPrincipal,
 	type AuthenticationPrincipal,
 	type BrowserPrincipal,
+	type BrowserSessionPrincipal,
 	FORBIDDEN_ERROR_NAME,
-	hasSufficientAdminRole,
+	isBrowserPrincipal,
 	isMfaEnrollmentPrincipal,
-	isPasswordResetPrincipal,
-	type PasswordResetPrincipal,
+	isSetupPrincipal,
+	type MfaEnrollmentPrincipal,
 	type SetupPrincipal,
 	UNAUTHORIZED_ERROR_NAME,
 } from "@virtool/contracts";
-import { users } from "@virtool/data/db/schema/users";
-import { eq } from "drizzle-orm";
 import { db } from "../composition";
 import {
-	MfaEnrollmentRequiredError,
-	PasswordResetRequiredError,
-	resolveRestrictedSetup,
-	SetupRequiredError,
-} from "./restricted";
+	BROWSER_RESTRICTION_RULES,
+	BrowserRestrictionError,
+} from "./browserRestrictions";
+import { resolveRestrictedSetup, SetupRequiredError } from "./restricted";
 import {
 	parseBasicAuthHeader,
 	verifyApiKey,
@@ -46,39 +43,6 @@ export class ForbiddenError extends Error {
 }
 
 /**
- * Throw `ForbiddenError` (and 403) if the session user lacks the required
- * administrator role. Reads the user's `administrator_role` from the upstream
- * users table; users with a null role are always rejected.
- *
- * A policy states the floor a call has to clear before the handler runs. This is
- * for the rule that cannot be stated at the door because it depends on the row
- * being touched — an administrator editing another administrator needs the
- * `full` role, and that is only knowable after the target user is read.
- * `updateUserFn` is the worked example. A role check never belongs in `data.ts`,
- * which is in `@virtool/data` and has no notion of a session at all.
- */
-export const requireAdminRole = createServerOnlyFn(
-	async (
-		principal: BrowserPrincipal,
-		requiredRole: AdministratorRoleName,
-	): Promise<void> => {
-		const [row] = await db
-			.select({ administratorRole: users.administratorRole })
-			.from(users)
-			.where(eq(users.id, principal.userId))
-			.limit(1);
-
-		if (
-			!row ||
-			row.administratorRole === null ||
-			!hasSufficientAdminRole(requiredRole, row.administratorRole)
-		) {
-			throw new ForbiddenError();
-		}
-	},
-);
-
-/**
  * Resolve the session for the active server-function request or reject with
  * `UnauthorizedError`.
  *
@@ -87,24 +51,37 @@ export const requireAdminRole = createServerOnlyFn(
  * session that has already been resolved.
  *
  * A restricted setup credential resolves to nothing here because it is not an
- * application session. Only Better Auth sessions resolve. A forced-reset session
- * resolves to its distinct principal and is rejected here so ordinary policies
- * cannot accidentally authorize it.
+ * application session. Only Better Auth sessions resolve.
  */
 // createServerOnlyFn keeps the getRequest / db / verification references
 // behind a server boundary so import-protection doesn't pin
 // @tanstack/react-start/server in the client graph via start.ts.
 export const requireBrowserPrincipal = createServerOnlyFn(
 	async (): Promise<BrowserPrincipal> => {
+		const principal = await requireBrowserSessionPrincipal();
+		if (!isBrowserPrincipal(principal)) {
+			throw new BrowserRestrictionError(principal.kind);
+		}
+		return principal;
+	},
+);
+
+/**
+ * Resolve the session like `requireBrowserPrincipal`, but also accept a user
+ * whom the MFA policy restricts to enrollment. Every other restriction is
+ * refused.
+ */
+export const requireBrowserSessionPrincipal = createServerOnlyFn(
+	async (): Promise<BrowserPrincipal | MfaEnrollmentPrincipal> => {
 		const principal = await verifyBrowserPrincipal(db, getRequest());
 		if (!principal) {
 			throw new UnauthorizedError();
 		}
-		if (isPasswordResetPrincipal(principal)) {
-			throw new PasswordResetRequiredError();
-		}
-		if (isMfaEnrollmentPrincipal(principal)) {
-			throw new MfaEnrollmentRequiredError();
+		if (
+			!isBrowserPrincipal(principal) &&
+			!isMfaEnrollmentPrincipal(principal)
+		) {
+			throw new BrowserRestrictionError(principal.kind);
 		}
 		return principal;
 	},
@@ -118,7 +95,11 @@ const resolveBrowserOrNull = createServerOnlyFn(async () =>
 
 /** Attribute a resolved credential without exposing its bearer secret. */
 export function attributePrincipal(principal: AuthenticationPrincipal): void {
-	Sentry.setUser({ id: principal.userId });
+	Sentry.setUser(
+		isSetupPrincipal(principal)
+			? { id: principal.userId }
+			: { id: principal.userId, username: principal.username },
+	);
 	Sentry.setContext("credential", {
 		kind: principal.kind,
 		id: principal.kind === "api_key" ? principal.keyId : principal.sessionId,
@@ -136,15 +117,18 @@ function clearPrincipalAttribution(): void {
  * `Response` on failure so the caller can `return` it directly.
  *
  * Either credential works: an HTTP Basic `Authorization` header carrying a user
- * handle and API key, or a Better Auth session cookie. Raw routes are the only
+ * username and API key, or a Better Auth session cookie. Raw routes are the only
  * endpoints a script can reach without the generated RPC client, so they are
  * where key authentication has to live; server functions stay cookie-only.
  *
- * An `Authorization` header commits the request to the key path — a malformed
- * one is a 401 rather than a silent fall back to whatever cookies happen to be
- * attached. A restricted setup credential in the cookies does not change that
- * and never could: neither branch here reads the setup cookies, so a
- * restricted holder gets the same 401 an anonymous caller gets from SSE,
+ * A valid API key wins over a session cookie. Any other `Authorization` header
+ * falls through to the cookie, because a reverse proxy that uses HTTP Basic
+ * forwards its own credentials on every browser request. That fall-through is
+ * why `isCsrfCandidate` checks a request that carries both.
+ *
+ * A restricted setup credential in the cookies changes nothing and never
+ * could: neither branch here reads the setup cookies, so a restricted holder
+ * gets the same 401 an anonymous caller gets from SSE,
  * uploads, downloads and every streamed file. `middleware.test.ts` pins it,
  * because "it happens not to look" is only a guarantee while nobody adds a
  * third branch.
@@ -153,18 +137,12 @@ export const requireAuthenticatedRequest = createServerOnlyFn(
 	async (request: Request): Promise<AuthenticatedPrincipal | Response> => {
 		clearPrincipalAttribution();
 		const header = request.headers.get("authorization");
-
-		let principal: AuthenticatedPrincipal | null;
-
-		if (header) {
-			const credentials = parseBasicAuthHeader(header);
-			principal = credentials
-				? await verifyApiKey(db, credentials.handle, credentials.key)
-				: null;
-		} else {
-			const browser = await verifyBrowserPrincipal(db, request);
-			principal = browser?.kind === "browser" ? browser : null;
-		}
+		const credentials = header ? parseBasicAuthHeader(header) : null;
+		const apiKey = credentials
+			? await verifyApiKey(db, credentials.username, credentials.key)
+			: null;
+		const browser = apiKey ? null : await verifyBrowserPrincipal(db, request);
+		const principal = apiKey ?? (browser?.kind === "browser" ? browser : null);
 
 		if (!principal) {
 			return new Response("Unauthorized", { status: 401 });
@@ -208,7 +186,7 @@ const loadAuthenticationExceptions = createServerOnlyFn(
  * without having to know which branch produced the context.
  */
 export type AuthContext = {
-	principal: BrowserPrincipal | PasswordResetPrincipal | SetupPrincipal | null;
+	principal: BrowserSessionPrincipal | SetupPrincipal | null;
 };
 
 /** Resolves the server functions a restricted setup principal may call. */
@@ -222,18 +200,6 @@ const loadSetupEndpoints = createServerOnlyFn(
 	async (): Promise<ReadonlyArray<{ fn: { url: string } }>> => {
 		const { setupEndpoints } = await import("./setupExceptions");
 		return setupEndpoints;
-	},
-);
-
-/** Resolves the server functions a password-reset principal may call. */
-export type LoadPasswordResetEndpoints = () => Promise<
-	ReadonlyArray<{ url: string }>
->;
-
-const loadPasswordResetEndpoints = createServerOnlyFn(
-	async (): Promise<ReadonlyArray<{ url: string }>> => {
-		const { passwordResetEndpoints } = await import("./exceptions");
-		return passwordResetEndpoints;
 	},
 );
 
@@ -262,12 +228,10 @@ const loadPasswordResetEndpoints = createServerOnlyFn(
 export function createAuthenticationMiddleware(
 	loadExceptions: LoadAuthenticationExceptions = loadAuthenticationExceptions,
 	loadSetup: LoadSetupEndpoints = loadSetupEndpoints,
-	loadPasswordReset: LoadPasswordResetEndpoints = loadPasswordResetEndpoints,
 ) {
 	// Resolved on the first call and cached: the ids never change.
 	let exceptionIds: Set<string> | null = null;
 	let setupIds: Set<string> | null = null;
-	let passwordResetIds: Set<string> | null = null;
 
 	return createMiddleware({ type: "function" }).server(
 		async ({ next, serverFnMeta }) => {
@@ -278,13 +242,10 @@ export function createAuthenticationMiddleware(
 			setupIds ??= new Set(
 				(await loadSetup()).map(({ fn }) => serverFnIdFromUrl(fn.url)),
 			);
-			passwordResetIds ??= new Set(
-				(await loadPasswordReset()).map((fn) => serverFnIdFromUrl(fn.url)),
-			);
 
 			const context: AuthContext = exceptionIds.has(serverFnMeta.id)
 				? { principal: null }
-				: await resolvePrincipal(setupIds, passwordResetIds, serverFnMeta.id);
+				: await resolvePrincipal(setupIds, serverFnMeta.id);
 
 			return next({ context });
 		},
@@ -308,25 +269,17 @@ export function createAuthenticationMiddleware(
  * tokens, sessions or what the holder may do.
  */
 const resolvePrincipal = createServerOnlyFn(
-	async (
-		setupIds: Set<string>,
-		passwordResetIds: Set<string>,
-		serverFnId: string,
-	): Promise<AuthContext> => {
+	async (setupIds: Set<string>, serverFnId: string): Promise<AuthContext> => {
 		const browser = await resolveBrowserOrNull();
 
 		if (browser) {
 			attributePrincipal(browser);
-			if (
-				isPasswordResetPrincipal(browser) &&
-				!passwordResetIds.has(serverFnId)
-			) {
-				throw new PasswordResetRequiredError();
-			}
-			// Enrollment runs through Better Auth's own endpoints, so no server
-			// function is reachable while it is outstanding.
-			if (isMfaEnrollmentPrincipal(browser)) {
-				throw new MfaEnrollmentRequiredError();
+			if (!isBrowserPrincipal(browser)) {
+				const { loadServerFns } = BROWSER_RESTRICTION_RULES[browser.kind];
+				const permitted = await loadServerFns();
+				if (!permitted.some((fn) => serverFnIdFromUrl(fn.url) === serverFnId)) {
+					throw new BrowserRestrictionError(browser.kind);
+				}
 			}
 			return { principal: browser };
 		}

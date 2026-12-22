@@ -2,11 +2,7 @@ import type { Quality, SampleReadManifest } from "@virtool/contracts";
 import { seedUser } from "@virtool/data/auth/test/fixtures";
 import type { Db } from "@virtool/data/db/pg";
 import { jobs } from "@virtool/data/db/schema/jobs";
-import {
-	legacySamples,
-	sampleReads,
-	sampleUploads,
-} from "@virtool/data/db/schema/samples";
+import { legacySamples, sampleReads } from "@virtool/data/db/schema/samples";
 import { uploads } from "@virtool/data/db/schema/uploads";
 import { users } from "@virtool/data/db/schema/users";
 import {
@@ -61,7 +57,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	await db.delete(sampleReads);
-	await db.delete(sampleUploads);
 	await db.delete(legacySamples);
 	await db.delete(uploads);
 	await db.delete(jobs);
@@ -99,7 +94,7 @@ async function seedSample(
 	return row.id;
 }
 
-/** An upload with bytes in the bucket, linked to `sampleId` at `index`. */
+/** An upload with bytes in the bucket, named by the pending read at `index`. */
 async function seedInput(sampleId: number, index: number): Promise<number> {
 	const storageKey = mintRootStorageKey("uploads");
 
@@ -112,7 +107,6 @@ async function seedInput(sampleId: number, index: number): Promise<number> {
 			name: `input_${index}.fq.gz`,
 			nameOnDisk: `${index}-input.fq.gz`,
 			ready: true,
-			reserved: true,
 			size: 8,
 			storageKey,
 			type: "reads",
@@ -124,11 +118,14 @@ async function seedInput(sampleId: number, index: number): Promise<number> {
 		throw new Error("failed to seed upload");
 	}
 
-	await db.insert(sampleUploads).values({
+	const name = `reads_${index + 1}.fq.gz`;
+
+	await db.insert(sampleReads).values({
 		sample: String(sampleId),
 		sample_id: sampleId,
-		upload_id: row.id,
-		index,
+		name,
+		name_on_disk: name,
+		upload: row.id,
 	});
 
 	return row.id;
@@ -232,10 +229,9 @@ describe("handleFinalizeSample", () => {
 		]);
 	});
 
-	// The link is by position — `sample_uploads.index` is the order the uploads
-	// were given at creation, and the workflow writes them out in that order —
-	// so a runner has no field with which to name another sample's upload.
-	it("links each read to the upload it came from, by position", async () => {
+	// Each pending read already names its upload, so a runner has no field with
+	// which to name another sample's upload.
+	it("keeps the upload that each pending read names", async () => {
 		const sampleId = await seedSample({ paired: true });
 		const firstUpload = await seedInput(sampleId, 0);
 		const secondUpload = await seedInput(sampleId, 1);
@@ -256,7 +252,7 @@ describe("handleFinalizeSample", () => {
 		]);
 	});
 
-	// A row marked removed but still naming a live object is invisible to the UI
+	// A row marked deleted but still naming a live object is invisible to the UI
 	// and to any orphan sweep, so the bytes would leak permanently — one full
 	// duplicate of every sample's input reads.
 	it("removes the input uploads and deletes their objects", async () => {
@@ -273,12 +269,13 @@ describe("handleFinalizeSample", () => {
 		]);
 
 		const [row] = await db
-			.select({ removed: uploads.removed, removedAt: uploads.removedAt })
+			.select({
+				deletedAt: uploads.deletedAt,
+			})
 			.from(uploads)
 			.where(eq(uploads.id, uploadId));
 
-		expect(row?.removed).toBe(true);
-		expect(row?.removedAt).toBeInstanceOf(Date);
+		expect(row?.deletedAt).toBeInstanceOf(Date);
 
 		await expect(storage.size(before?.storageKey as string)).rejects.toThrow();
 	});
@@ -307,7 +304,9 @@ describe("handleFinalizeSample", () => {
 		]);
 
 		expect(response.status).toBe(400);
-		expect(await db.select().from(sampleReads)).toEqual([]);
+		expect(await db.select().from(sampleReads)).toMatchObject([
+			{ storage_key: null, upload: uploadId },
+		]);
 
 		const [sample] = await db
 			.select({ ready: legacySamples.ready, quality: legacySamples.quality })
@@ -318,11 +317,11 @@ describe("handleFinalizeSample", () => {
 
 		// The inputs are untouched, so a retried finalize still has them.
 		const [upload] = await db
-			.select({ removed: uploads.removed })
+			.select({ deletedAt: uploads.deletedAt })
 			.from(uploads)
 			.where(eq(uploads.id, uploadId));
 
-		expect(upload?.removed).toBe(false);
+		expect(upload?.deletedAt).toBeNull();
 	});
 
 	it("refuses a key belonging to another sample", async () => {
@@ -346,7 +345,9 @@ describe("handleFinalizeSample", () => {
 		const response = await finalize(sampleId, []);
 
 		expect(response.status).toBe(400);
-		expect(await db.select().from(sampleReads)).toEqual([]);
+		expect(await db.select().from(sampleReads)).toMatchObject([
+			{ storage_key: null, upload: uploadId },
+		]);
 
 		const [sample] = await db
 			.select({ ready: legacySamples.ready })
@@ -357,11 +358,11 @@ describe("handleFinalizeSample", () => {
 
 		// The inputs survive a refused finalize.
 		const [upload] = await db
-			.select({ removed: uploads.removed })
+			.select({ deletedAt: uploads.deletedAt })
 			.from(uploads)
 			.where(eq(uploads.id, uploadId));
 
-		expect(upload?.removed).toBe(false);
+		expect(upload?.deletedAt).toBeNull();
 	});
 
 	// A `create_sample` run writes one read or a pair, never three.
@@ -501,7 +502,7 @@ describe("handleFinalizeSample", () => {
 		expect(response.status).toBe(400);
 	});
 
-	// `sample_uploads` rows on a migrated sample are keyed by the legacy string
+	// `sample_reads` rows on a migrated sample are keyed by the legacy string
 	// rather than the integer id, so the upload lookup has to accept either.
 	it("finalizes a sample migrated out of Mongo", async () => {
 		const sampleId = await seedSample({ legacy_id: "abc123" });
@@ -515,7 +516,6 @@ describe("handleFinalizeSample", () => {
 				createdAt: new Date(),
 				name: "input.fq.gz",
 				ready: true,
-				reserved: true,
 				size: 5,
 				storageKey,
 				type: "reads",
@@ -523,11 +523,12 @@ describe("handleFinalizeSample", () => {
 			})
 			.returning({ id: uploads.id });
 
-		await db.insert(sampleUploads).values({
+		await db.insert(sampleReads).values({
 			sample: "abc123",
 			sample_id: null,
-			upload_id: upload?.id as number,
-			index: 0,
+			name: "reads_1.fq.gz",
+			name_on_disk: "reads_1.fq.gz",
+			upload: upload?.id as number,
 		});
 
 		const file = await written(sampleId, "reads_1.fq.gz", "forward reads");
@@ -590,8 +591,8 @@ describe("handleGetSample", () => {
 		});
 	});
 
-	// The uploads are what `create_sample` reads: a sample it is running has no
-	// `sample_reads` rows yet, so they are the only files it has.
+	// The uploads are what `create_sample` reads: a sample it is running has only
+	// pending reads, so they are the only files it has.
 	it("serves the uploads a sample was created from", async () => {
 		const sampleId = await seedSample();
 
@@ -620,9 +621,8 @@ describe("handleGetSample", () => {
 		}
 	});
 
-	// `sample_uploads.index` is the only thing linking an upload to the reads
-	// file it becomes, and `finalizeSample` pairs its rows by the same order.
-	it("serves the uploads in sample_uploads.index order", async () => {
+	// The name of its pending read decides which reads file an upload becomes.
+	it("serves the uploads in the order of their reads", async () => {
 		const sampleId = await seedSample();
 
 		// Inserted back to front, so a handler relying on insertion order fails.
@@ -643,15 +643,15 @@ describe("handleGetSample", () => {
 		]);
 	});
 
-	// Finalize marks them removed, so a finished sample resolves none — which is
+	// Finalize marks them deleted, so a finished sample resolves none — which is
 	// what keeps a re-run from downloading bytes that are already gone.
-	it("serves no uploads once they have been removed", async () => {
+	it("serves no uploads once they have been deleted", async () => {
 		const sampleId = await seedSample();
 		const uploadId = await seedInput(sampleId, 0);
 
 		await db
 			.update(uploads)
-			.set({ removed: true, removedAt: new Date() })
+			.set({ deletedAt: new Date() })
 			.where(eq(uploads.id, uploadId));
 
 		const response = await handleGetSample(
@@ -665,7 +665,7 @@ describe("handleGetSample", () => {
 		expect(sample.uploads).toStrictEqual([]);
 	});
 
-	// A sample migrated out of Mongo has its `sample_uploads` rows keyed by the
+	// A sample migrated out of Mongo can have `sample_reads` rows keyed by the
 	// legacy storage string rather than the integer id.
 	it("serves the uploads of a sample migrated out of Mongo", async () => {
 		const sampleId = await seedSample({ legacy_id: "abc123" });
@@ -680,7 +680,6 @@ describe("handleGetSample", () => {
 				createdAt: new Date(),
 				name: "input.fq.gz",
 				ready: true,
-				reserved: true,
 				size: 5,
 				storageKey,
 				type: "reads",
@@ -688,11 +687,12 @@ describe("handleGetSample", () => {
 			})
 			.returning({ id: uploads.id });
 
-		await db.insert(sampleUploads).values({
+		await db.insert(sampleReads).values({
 			sample: "abc123",
 			sample_id: null,
-			upload_id: upload?.id as number,
-			index: 0,
+			name: "reads_1.fq.gz",
+			name_on_disk: "reads_1.fq.gz",
+			upload: upload?.id as number,
 		});
 
 		const response = await handleGetSample(

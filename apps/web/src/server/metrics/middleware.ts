@@ -2,9 +2,9 @@ import { createMiddleware, createServerOnlyFn } from "@tanstack/react-start";
 import type { RequestSample } from "./registry";
 
 // `start.ts` is part of the browser program (routeTree.gen.ts imports it), so a
-// static import of the registry would drag prom-client — and the node:os,
-// node:process and node:perf_hooks reads behind `collectDefaultMetrics` — into
-// the client graph. createServerOnlyFn strips this body client-side, so the
+// static import of the registry would drag the Prometheus client — and the
+// node:os, node:process and node:perf_hooks reads behind
+// `collectDefaultMetrics` — into the client graph. createServerOnlyFn strips this body client-side, so the
 // import never appears there at all. Node's module cache makes every call after
 // the first a resolved-promise lookup.
 //
