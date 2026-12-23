@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { MemoryStorage, StorageKeyNotFoundError } from "@virtool/storage";
 import { describe, expect, it } from "vitest";
-import { readIlluminaHeader } from "./header";
+import { readIlluminaHeader, UploadCorruptError } from "./header";
 import { ILLUMINA_FASTQ, ILLUMINA_HEADER } from "./test/fixtures";
 
 const KEY = "uploads/reads";
@@ -105,7 +105,7 @@ describe("readIlluminaHeader", () => {
 	])("throws for corrupt %s", async (_, contents) => {
 		await expect(
 			readIlluminaHeader(await store(contents), KEY),
-		).rejects.toThrow();
+		).rejects.toBeInstanceOf(UploadCorruptError);
 	});
 
 	it("throws for a missing object", async () => {

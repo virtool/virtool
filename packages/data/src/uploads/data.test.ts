@@ -1,4 +1,4 @@
-import type { JobState, UploadType } from "@virtool/contracts";
+import type { JobState } from "@virtool/contracts";
 import { MemoryStorage } from "@virtool/storage";
 import { eq } from "drizzle-orm";
 import {
@@ -15,10 +15,8 @@ import {
 import { seedUser } from "../auth/test/fixtures";
 import type { Db, DbOrTx, PgClient } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
-import { instruments } from "../db/schema/instruments";
 import { jobs } from "../db/schema/jobs";
 import { legacyReferences } from "../db/schema/references";
-import { runs } from "../db/schema/runs";
 import { sampleReads } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { tasks } from "../db/schema/tasks";
@@ -34,23 +32,27 @@ import { getBackendPid, waitForLockWait } from "../test/locks";
 import { testLogger } from "../test/logger";
 import {
 	cancelPendingUpload,
+	completeUploadProcessing,
 	createPendingUpload,
 	createUpload,
 	deleteUpload,
+	failStrandedUploads,
 	finalizePendingUpload,
 	findUploads,
 	getDeletedUploadSweepReport,
+	getUpload,
 	getUploadFile,
 	lockUnclaimedUploads,
 	lockUploadForUse,
 	reapStaleUploads,
+	retryUploadProcessing,
 	sweepDeletedUploads,
 	UploadIncompleteError,
 	UploadNotFoundError,
+	UploadNotReadyError,
 	UploadReservedError,
 	UploadSizeMismatchError,
 } from "./data";
-import { ILLUMINA_FASTQ, ILLUMINA_HEADER } from "./test/fixtures";
 
 let database: TestDatabase;
 let db: Db;
@@ -73,10 +75,8 @@ beforeEach(async () => {
 	await db.delete(subtractions);
 	await db.delete(legacyReferences);
 	await db.delete(jobs);
-	await db.delete(tasks);
 	await db.delete(uploadsTable);
-	await db.delete(runs);
-	await db.delete(instruments);
+	await db.delete(tasks);
 	await db.delete(users);
 });
 
@@ -185,7 +185,7 @@ describe("createUpload", () => {
 		expect(upload).toMatchObject({
 			name: "external.fa.gz",
 			type: "reference",
-			ready: true,
+			state: "ready",
 			size: 5,
 			user: { id: userId, username: "bob", kind: "human" },
 		});
@@ -264,7 +264,7 @@ describe("findUploads", () => {
 		});
 		await seedUpload(serviceId);
 
-		const result = await findUploads(db, undefined, 1, 25);
+		const result = await findUploads(db, { page: 1, perPage: 25 });
 
 		expect(result.items[0]?.user).toEqual({
 			id: serviceId,
@@ -289,7 +289,7 @@ describe("findUploads", () => {
 		const held = await seedUpload(userId, { name: "held.fq.gz" });
 		await seedPendingRead(held.id);
 
-		const result = await findUploads(db, undefined, 1, 25);
+		const result = await findUploads(db, { page: 1, perPage: 25 });
 
 		expect(result.items.map((upload) => upload.id)).toEqual([
 			newer.id,
@@ -313,7 +313,7 @@ describe("findUploads", () => {
 
 		await seedUpload(userId, { createdAt: null, uploadedAt: null });
 
-		const result = await findUploads(db, undefined, 1, 25);
+		const result = await findUploads(db, { page: 1, perPage: 25 });
 
 		expect(result.items[0]?.createdAt).toBeNull();
 		expect(result.items[0]?.uploadedAt).toBeNull();
@@ -324,7 +324,11 @@ describe("findUploads", () => {
 		await seedUpload(userId, { type: "reads" });
 		await seedUpload(userId, { type: "reference" });
 
-		const result = await findUploads(db, "reference" as UploadType, 1, 25);
+		const result = await findUploads(db, {
+			page: 1,
+			perPage: 25,
+			type: "reference",
+		});
 
 		expect(result.items).toHaveLength(1);
 		expect(result.items[0]?.type).toBe("reference");
@@ -338,7 +342,11 @@ describe("findUploads", () => {
 		await seedUpload(bob);
 		await seedUpload(alice);
 
-		const result = await findUploads(db, undefined, 1, 25, alice);
+		const result = await findUploads(db, {
+			page: 1,
+			perPage: 25,
+			userId: alice,
+		});
 
 		expect(result.items).toHaveLength(1);
 		expect(result.items[0]?.user).toEqual({
@@ -384,9 +392,10 @@ describe("findUploads", () => {
 		] as const)("orders by %s %s", async (field, direction, expected) => {
 			await seedSortable();
 
-			const result = await findUploads(db, undefined, 1, 25, undefined, {
-				direction,
-				field,
+			const result = await findUploads(db, {
+				page: 1,
+				perPage: 25,
+				sort: { direction, field },
 			});
 
 			expect(result.items.map((upload) => upload.name)).toEqual(expected);
@@ -395,7 +404,7 @@ describe("findUploads", () => {
 		it("defaults to newest first when no column is given", async () => {
 			await seedSortable();
 
-			const result = await findUploads(db, undefined, 1, 25);
+			const result = await findUploads(db, { page: 1, perPage: 25 });
 
 			expect(result.items.map((upload) => upload.name)).toEqual([
 				"alpha.fq.gz",
@@ -416,8 +425,8 @@ describe("findUploads", () => {
 
 			const sort = { direction: "ascending", field: "size" } as const;
 
-			const first = await findUploads(db, undefined, 1, 2, undefined, sort);
-			const second = await findUploads(db, undefined, 2, 2, undefined, sort);
+			const first = await findUploads(db, { page: 1, perPage: 2, sort });
+			const second = await findUploads(db, { page: 2, perPage: 2, sort });
 
 			const ids = [...first.items, ...second.items].map((upload) => upload.id);
 
@@ -968,7 +977,7 @@ describe("createPendingUpload", () => {
 		expect(upload).toMatchObject({
 			name: "reads.fq.gz",
 			type: "reads",
-			ready: false,
+			state: "uploading",
 			user: { id: userId, username: "bob", kind: "human" },
 		});
 		expect(storageKey).toMatch(/^uploads\/[0-9a-f]{32}$/);
@@ -981,13 +990,13 @@ describe("createPendingUpload", () => {
 		expect(row?.storageKey).toBe(storageKey);
 		expect(row?.expectedSize).toBe(5);
 
-		const list = await findUploads(db, "reads", 1, 25);
+		const list = await findUploads(db, { page: 1, perPage: 25, type: "reads" });
 		expect(list.items).toHaveLength(0);
 	});
 });
 
 describe("finalizePendingUpload", () => {
-	it("records the storage size and marks the row ready", async () => {
+	it("records the storage size and queues a task to process the upload", async () => {
 		const storage = new MemoryStorage();
 		const userId = await seedUser(db);
 
@@ -1002,14 +1011,22 @@ describe("finalizePendingUpload", () => {
 		const finalized = await finalizePendingUpload(
 			db,
 			storage,
-			testLogger,
 			upload.id,
 			userId,
 		);
 
-		expect(finalized).toMatchObject({ ready: true, size: 5 });
+		expect(finalized).toMatchObject({ size: 5, state: "processing" });
 
-		const list = await findUploads(db, "reads", 1, 25);
+		const [row] = await db.select().from(uploadsTable);
+		expect(await db.select().from(tasks)).toMatchObject([
+			{
+				context: { upload_id: upload.id },
+				id: row?.taskId,
+				type: "process_upload",
+			},
+		]);
+
+		const list = await findUploads(db, { page: 1, perPage: 25, type: "reads" });
 		expect(list.items).toHaveLength(1);
 	});
 
@@ -1027,7 +1044,7 @@ describe("finalizePendingUpload", () => {
 		await storage.write(storageKey, bodyOf("hi"));
 
 		await expect(
-			finalizePendingUpload(db, storage, testLogger, upload.id, userId),
+			finalizePendingUpload(db, storage, upload.id, userId),
 		).rejects.toBeInstanceOf(UploadSizeMismatchError);
 
 		const [row] = await db
@@ -1047,13 +1064,7 @@ describe("finalizePendingUpload", () => {
 		});
 
 		await expect(
-			finalizePendingUpload(
-				db,
-				new MemoryStorage(),
-				testLogger,
-				upload.id,
-				userId,
-			),
+			finalizePendingUpload(db, new MemoryStorage(), upload.id, userId),
 		).rejects.toBeInstanceOf(UploadIncompleteError);
 
 		const [row] = await db
@@ -1077,7 +1088,7 @@ describe("finalizePendingUpload", () => {
 		await storage.write(storageKey, bodyOf("hello"));
 
 		await expect(
-			finalizePendingUpload(db, storage, testLogger, upload.id, other),
+			finalizePendingUpload(db, storage, upload.id, other),
 		).rejects.toBeInstanceOf(UploadNotFoundError);
 	});
 
@@ -1093,105 +1104,11 @@ describe("finalizePendingUpload", () => {
 		});
 		await storage.write(storageKey, bodyOf("hello"));
 
-		await finalizePendingUpload(db, storage, testLogger, upload.id, userId);
-		const again = await finalizePendingUpload(
-			db,
-			storage,
-			testLogger,
-			upload.id,
-			userId,
-		);
+		await finalizePendingUpload(db, storage, upload.id, userId);
+		const again = await finalizePendingUpload(db, storage, upload.id, userId);
 
-		expect(again).toMatchObject({ ready: true, size: 5 });
-	});
-
-	describe("run detection", () => {
-		async function finalize(
-			contents: string,
-			type: UploadType = "reads",
-			storage = new MemoryStorage(),
-		) {
-			const userId = await seedUser(db);
-			const { upload, storageKey } = await createPendingUpload(db, {
-				name: "reads.fq",
-				type,
-				userId,
-				expectedSize: contents.length,
-			});
-			await storage.write(storageKey, bodyOf(contents));
-
-			return finalizePendingUpload(db, storage, testLogger, upload.id, userId);
-		}
-
-		it("records the header and creates the instrument and run", async () => {
-			const upload = await finalize(ILLUMINA_FASTQ);
-
-			expect(upload.header).toEqual(ILLUMINA_HEADER);
-
-			const [run] = await db.select().from(runs);
-			expect(run).toMatchObject({
-				flowcell: ILLUMINA_HEADER.flowcell,
-				origin: "detected",
-				runNumber: ILLUMINA_HEADER.runNumber,
-			});
-			expect(upload.run).toEqual({ id: run?.id, name: run?.name });
-
-			const [instrument] = await db.select().from(instruments);
-			expect(instrument).toMatchObject({
-				id: run?.instrumentId,
-				serial: ILLUMINA_HEADER.instrument,
-			});
-
-			const { items } = await findUploads(db, "reads", 1, 25);
-			expect(items).toEqual([upload]);
-		});
-
-		it("gives the run to every one of several overlapping finalizes", async () => {
-			const storage = new MemoryStorage();
-			const userId = await seedUser(db);
-			const { upload, storageKey } = await createPendingUpload(db, {
-				name: "reads.fq",
-				type: "reads",
-				userId,
-				expectedSize: ILLUMINA_FASTQ.length,
-			});
-			await storage.write(storageKey, bodyOf(ILLUMINA_FASTQ));
-
-			const finalized = await Promise.all(
-				Array.from({ length: 4 }, () =>
-					finalizePendingUpload(db, storage, testLogger, upload.id, userId),
-				),
-			);
-
-			const [run] = await db.select().from(runs);
-			expect(finalized.map((result) => result.run)).toEqual(
-				Array(4).fill({ id: run?.id, name: run?.name }),
-			);
-		});
-
-		it("finalizes a file that is not Illumina with null fields", async () => {
-			const upload = await finalize("@read1\nACGT\n+\nIIII\n");
-
-			expect(upload).toMatchObject({ header: null, ready: true, run: null });
-			expect(await db.select().from(runs)).toHaveLength(0);
-		});
-
-		it("finalizes when the object cannot be read", async () => {
-			const storage = new MemoryStorage();
-			storage.read = () => {
-				throw new Error("storage is down");
-			};
-
-			const upload = await finalize(ILLUMINA_FASTQ, "reads", storage);
-
-			expect(upload).toMatchObject({ header: null, ready: true, run: null });
-		});
-
-		it("does not read an upload that is not reads", async () => {
-			const upload = await finalize(ILLUMINA_FASTQ, "subtraction");
-
-			expect(upload).toMatchObject({ header: null, ready: true, run: null });
-		});
+		expect(again).toMatchObject({ size: 5, state: "processing" });
+		expect(await db.select().from(tasks)).toHaveLength(1);
 	});
 
 	it("does not finalize an upload deleted while its object is inspected", async () => {
@@ -1216,7 +1133,7 @@ describe("finalizePendingUpload", () => {
 		});
 
 		await expect(
-			finalizePendingUpload(db, storage, testLogger, upload.id, userId),
+			finalizePendingUpload(db, storage, upload.id, userId),
 		).rejects.toBeInstanceOf(UploadNotFoundError);
 
 		const [row] = await db
@@ -1224,6 +1141,119 @@ describe("finalizePendingUpload", () => {
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
 		expect(row).toMatchObject({ ready: false, deletedAt: expect.any(Date) });
+	});
+});
+
+describe("upload processing", () => {
+	/** Seed an upload held by an unfinished `process_upload` task. */
+	async function seedProcessing(
+		overrides: SeedOverrides = {},
+		task: Partial<typeof tasks.$inferInsert> = {},
+	): Promise<{ taskId: number; uploadId: number }> {
+		const { id: taskId } = takeFirstOrThrow(
+			await db
+				.insert(tasks)
+				.values({ created_at: new Date(), type: "process_upload", ...task })
+				.returning({ id: tasks.id }),
+		);
+		const upload = await seedUpload(await seedUser(db), {
+			ready: false,
+			taskId,
+			...overrides,
+		});
+
+		return { taskId, uploadId: upload.id };
+	}
+
+	it("lists processing and failed uploads unless only ready ones are asked for", async () => {
+		const { uploadId } = await seedProcessing();
+
+		expect(
+			(await findUploads(db, { page: 1, perPage: 25 })).items,
+		).toMatchObject([{ id: uploadId, state: "processing" }]);
+		expect(
+			(await findUploads(db, { page: 1, perPage: 25, readyOnly: true })).items,
+		).toEqual([]);
+	});
+
+	it.each([
+		["processing", {}, "File is still being processed."],
+		["failed", { error: "Damaged." }, "File could not be processed."],
+	])("refuses to use a %s upload", async (_, overrides, message) => {
+		const { uploadId } = await seedProcessing(overrides);
+
+		await expect(lockUnclaimedUploads(db, [uploadId])).rejects.toThrow(message);
+		await expect(lockUploadForUse(db, uploadId, "reads")).rejects.toThrow(
+			UploadNotReadyError,
+		);
+	});
+
+	it("does not cancel or reap a processing upload", async () => {
+		const { uploadId } = await seedProcessing({ createdAt: new Date(0) });
+		const { userId } = takeFirstOrThrow(await db.select().from(uploadsTable));
+		const storage = new MemoryStorage();
+
+		await expect(
+			cancelPendingUpload(db, storage, testLogger, uploadId, userId),
+		).rejects.toBeInstanceOf(UploadNotFoundError);
+		expect(await reapStaleUploads(db, storage, testLogger, 1)).toEqual({
+			deleted: 0,
+			found: 0,
+		});
+	});
+
+	it("queues a new task when a failed upload is retried", async () => {
+		const { taskId, uploadId } = await seedProcessing({ error: "Damaged." });
+
+		expect(await retryUploadProcessing(db, uploadId)).toMatchObject({
+			error: null,
+			state: "processing",
+		});
+
+		const [row] = await db.select().from(uploadsTable);
+		expect(row?.taskId).not.toBe(taskId);
+
+		// The first task no longer holds the upload.
+		await completeUploadProcessing(db, uploadId, taskId, null);
+		expect(await getUpload(db, uploadId)).toMatchObject({
+			state: "processing",
+		});
+	});
+
+	it("does not queue a task when the upload has not failed", async () => {
+		const { uploadId } = await seedProcessing();
+
+		await retryUploadProcessing(db, uploadId);
+
+		expect(await db.select().from(tasks)).toHaveLength(1);
+	});
+
+	it("fails only processing uploads whose task has ended", async () => {
+		const active = await seedProcessing();
+		expect(await failStrandedUploads(db)).toEqual([]);
+
+		await db
+			.update(tasks)
+			.set({ complete: true, error: "Error: crashed" })
+			.where(eq(tasks.id, active.taskId));
+
+		expect(await failStrandedUploads(db)).toEqual([active.uploadId]);
+		expect(await getUpload(db, active.uploadId)).toMatchObject({
+			error: "The file could not be processed.",
+			state: "failed",
+		});
+	});
+});
+
+describe("getUpload", () => {
+	it("throws for a deleted upload", async () => {
+		const upload = await seedUpload(await seedUser(db), {
+			deletedAt: new Date(),
+		});
+
+		await expect(getUpload(db, upload.id)).rejects.toBeInstanceOf(
+			UploadNotFoundError,
+		);
 	});
 });
 

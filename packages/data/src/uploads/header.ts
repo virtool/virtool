@@ -9,6 +9,7 @@ import {
 } from "@virtool/bio/illumina";
 import type { StorageBackend } from "@virtool/storage";
 import unbzip2 from "unbzip2-stream";
+import { AppError } from "../errors";
 
 /** Far more than one header needs, and small enough to inflate in one call. */
 const PREFIX_LENGTH = 16 * 1024;
@@ -22,6 +23,9 @@ const BZIP2_PREFIX_LENGTH = 1024 * 1024;
 /** The `integer` range of the columns that hold the run number and lane. */
 const MAX_INTEGER = 2 ** 31 - 1;
 
+/** Thrown when a gzip or bzip2 file cannot be decompressed. */
+export class UploadCorruptError extends AppError {}
+
 /** The start of an object, and whether that is all of it. */
 type Prefix = {
 	bytes: Buffer;
@@ -33,7 +37,8 @@ type Prefix = {
  * gzip, or bzip2. Only the start of the object is read.
  *
  * Returns `null` if the first line is not a CASAVA 1.8+ Illumina header. Throws
- * if the object cannot be read or decompressed.
+ * {@link UploadCorruptError} if the object cannot be decompressed. Any other
+ * error came from storage.
  */
 export async function readIlluminaHeader(
 	storage: StorageBackend,
@@ -87,14 +92,18 @@ async function readPrefix(
 }
 
 function decompressPrefix({ bytes, isComplete }: Prefix): Buffer {
-	switch (detectCompression(bytes)) {
-		case "gzip":
-			// Without the sync flush, input that stops mid-stream is an error.
-			return gunzipSync(bytes, { finishFlush: zlibConstants.Z_SYNC_FLUSH });
-		case "bzip2":
-			return decompressBzip2Prefix(bytes, isComplete);
-		default:
-			return bytes;
+	try {
+		switch (detectCompression(bytes)) {
+			case "gzip":
+				// Without the sync flush, input that stops mid-stream is an error.
+				return gunzipSync(bytes, { finishFlush: zlibConstants.Z_SYNC_FLUSH });
+			case "bzip2":
+				return decompressBzip2Prefix(bytes, isComplete);
+			default:
+				return bytes;
+		}
+	} catch (err) {
+		throw new UploadCorruptError("cannot decompress the file", { cause: err });
 	}
 }
 

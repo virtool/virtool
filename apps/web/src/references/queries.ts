@@ -24,6 +24,7 @@ import {
 	useQueryClient,
 	useSuspenseQuery,
 } from "@tanstack/react-query";
+import { useFetchUpload } from "@uploads/queries";
 import { postUpload } from "@uploads/uploader";
 import type {
 	Reference,
@@ -139,12 +140,15 @@ export function useImportReference() {
 /**
  * Initializes a mutator for uploading a reference
  *
- * @returns The mutator, file information, and progress of the reference upload
+ * @returns The mutator, file information, and progress of the reference upload.
+ *   `uploadId` is null until the file is processed and can be imported, and
+ *   `uploadError` says why it can't be.
  */
 export function useUploadReference() {
 	const [fileName, setFileName] = useState("");
 	const [uploadId, setUploadId] = useState<number | null>(null);
 	const [progress, setProgress] = useState(0);
+	const { data: upload } = useFetchUpload(uploadId);
 
 	const uploadMutation = useMutation({
 		mutationFn: (file: File) =>
@@ -161,7 +165,13 @@ export function useUploadReference() {
 		},
 	});
 
-	return { uploadMutation, fileName, uploadId, progress };
+	return {
+		uploadMutation,
+		fileName,
+		uploadError: upload?.state === "failed" ? upload.error : null,
+		uploadId: upload?.state === "ready" ? upload.id : null,
+		progress,
+	};
 }
 
 /**

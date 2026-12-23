@@ -49,8 +49,12 @@ vi.mock("../config", () => ({
 	config: { uploadsChunked: true, uploadsChunkedConcurrency: 4 },
 }));
 
-const { handleUploadCancel, handleUploadFinalize, handleUploadInitialize } =
-	await import("./upload");
+const {
+	handleUploadCancel,
+	handleUploadFinalize,
+	handleUploadGet,
+	handleUploadInitialize,
+} = await import("./upload");
 const { seedApiKey, seedUser } = await import(
 	"@virtool/data/auth/test/fixtures"
 );
@@ -166,7 +170,28 @@ describe("public upload lifecycle", () => {
 
 		const response = await handleUploadFinalize(request, String(init.uploadId));
 		expect(response.status).toBe(200);
-		expect(await response.json()).toMatchObject({ ready: true, size: 5 });
+		expect(await response.json()).toMatchObject({
+			size: 5,
+			state: "processing",
+		});
+
+		const getResponse = await handleUploadGet(
+			new Request(`https://virtool.test/api/v1/uploads/${init.uploadId}`, {
+				headers: { authorization: basicAuthHeader("alice", key) },
+			}),
+			String(init.uploadId),
+		);
+		expect(getResponse.status).toBe(200);
+		expect(await getResponse.json()).toMatchObject({
+			id: init.uploadId,
+			state: "processing",
+		});
+	});
+
+	it("returns 404 for an upload that does not exist", async () => {
+		const { request } = await authenticatedRequest("GET");
+
+		expect((await handleUploadGet(request, "123456")).status).toBe(404);
 	});
 
 	it("cancels an unfinished upload", async () => {

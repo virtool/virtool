@@ -12,6 +12,7 @@ import { deliverEmailTask } from "./deliver-email";
 import { evictCachesLruTask } from "./evict-caches-lru";
 import { importReferenceTask } from "./import-reference";
 import { installHmmsTask } from "./install-hmms";
+import { processUploadTask } from "./process-upload";
 import { reapOrphanedUploadsTask } from "./reap-orphaned-uploads";
 import { recreateHmmAnnotationsTask } from "./recreate-hmm-annotations";
 import { refreshHmmsTask } from "./refresh-hmms";
@@ -58,6 +59,7 @@ export const taskRegistry: CompleteTaskRegistry<TaskContext> = {
 	evict_caches_lru: evictCachesLruTask,
 	import_reference: importReferenceTask,
 	install_hmms: installHmmsTask,
+	process_upload: processUploadTask,
 	reap_orphaned_uploads: reapOrphanedUploadsTask,
 	recreate_hmm_annotations: recreateHmmAnnotationsTask,
 	refresh_hmms: refreshHmmsTask,

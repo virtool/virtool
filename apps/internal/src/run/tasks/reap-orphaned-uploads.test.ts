@@ -22,6 +22,7 @@ import {
 	claimTask,
 	createTaskTestContext,
 	readTaskRow,
+	seedTaskRow,
 } from "../testing/tasks";
 import { reapOrphanedUploadsTask } from "./reap-orphaned-uploads";
 import type { TaskContext } from "./registry";
@@ -246,6 +247,21 @@ describe("reapOrphanedUploadsTask", () => {
 			expect(await findUpload(id)).toMatchObject({ storageKey: key });
 			await expect(storage.size(key)).resolves.toBeGreaterThan(0);
 		}
+	});
+
+	it("fails uploads stranded by an ended task, even when the sweep is disabled", async () => {
+		await seedSettings(db, { uploadSweepEnabled: false });
+
+		const taskId = await seedTaskRow(db, "process_upload");
+		await db
+			.update(tasks)
+			.set({ complete: true, error: "Error: crashed" })
+			.where(eq(tasks.id, taskId));
+		const { id } = await seedUpload(0, 0, { taskId });
+
+		await run();
+
+		expect(await findUpload(id)).toMatchObject({ state: "failed" });
 	});
 
 	it("completes with nothing to delete", async () => {

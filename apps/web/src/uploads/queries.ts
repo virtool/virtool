@@ -2,10 +2,13 @@ import { invalidateChange, invalidateChanges } from "@app/invalidate";
 import {
 	deleteUploadFn,
 	findUploadsFn,
+	getUploadFn,
 	getUploadPolicyFn,
+	retryUploadProcessingFn,
 } from "@server/uploads/functions";
 import {
 	keepPreviousData,
+	skipToken,
 	useInfiniteQuery,
 	useMutation,
 	useQuery,
@@ -14,6 +17,7 @@ import {
 import { fileQueryKeys, uploadPolicyQueryKeys } from "@uploads/keys";
 import type {
 	SortDirection,
+	Upload,
 	UploadPolicy,
 	UploadSearchResult,
 	UploadSortField,
@@ -45,12 +49,31 @@ export function useListFiles(
 	});
 }
 
+/** How often to check a processing upload, in case its update event is missed. */
+const PROCESSING_POLL_MS = 5_000;
+
+/** Fetch an upload, and follow it until it is processed. */
+export function useFetchUpload(id: number | null) {
+	return useQuery<Upload>({
+		queryKey: fileQueryKeys.detail(id ?? 0),
+		queryFn: id === null ? skipToken : () => getUploadFn({ data: { id } }),
+		refetchInterval: (query) =>
+			query.state.data?.state === "processing" ? PROCESSING_POLL_MS : false,
+	});
+}
+
+/** Fetch the uploads that a resource can be created from, page by page. */
 export function useInfiniteFindFiles(type: UploadType, perPage: number) {
 	return useInfiniteQuery<UploadSearchResult>({
 		queryKey: fileQueryKeys.infiniteList([type, perPage]),
 		queryFn: ({ pageParam }) =>
 			findUploadsFn({
-				data: { uploadType: type, page: pageParam as number, perPage },
+				data: {
+					uploadType: type,
+					page: pageParam as number,
+					perPage,
+					readyOnly: true,
+				},
 			}),
 		initialPageParam: 1,
 		getNextPageParam: (lastPage) => {
@@ -112,6 +135,26 @@ export function useDeleteFiles() {
 				queryClient,
 				ids.map((id) => ({ domain: "uploads", operation: "delete", id })),
 			);
+		},
+	});
+}
+
+/**
+ * Initializes a mutator for processing a failed file again
+ *
+ * @returns A mutator for processing a failed file again
+ */
+export function useRetryFileProcessing() {
+	const queryClient = useQueryClient();
+
+	return useMutation<Upload, unknown, { id: number }>({
+		mutationFn: ({ id }) => retryUploadProcessingFn({ data: { id } }),
+		onSuccess: (_data, { id }) => {
+			invalidateChange(queryClient, {
+				domain: "uploads",
+				operation: "update",
+				id,
+			});
 		},
 	});
 }

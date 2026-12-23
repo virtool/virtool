@@ -10,7 +10,12 @@ import {
 	type UploadPolicy,
 } from "@virtool/contracts";
 import { getSettings } from "@virtool/data/settings/data";
-import { deleteUpload, findUploads } from "@virtool/data/uploads/data";
+import {
+	deleteUpload,
+	findUploads,
+	getUpload,
+	retryUploadProcessing,
+} from "@virtool/data/uploads/data";
 import { z } from "zod";
 import { authenticated, permission } from "../auth/policy";
 import { db, storage } from "../composition";
@@ -24,6 +29,7 @@ const findUploadsSchema = z
 		uploadType: z.enum(UPLOAD_TYPES).optional(),
 		page: pageSchema,
 		perPage: perPageSchema,
+		readyOnly: z.boolean().optional(),
 		user: rowIdSchema.optional(),
 		// A direction without a column has nothing to order by, so the pair is
 		// taken together: no column means the default newest-first ordering.
@@ -48,15 +54,40 @@ export const findUploadsFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findUploadsSchema)
 	.handler(async ({ data }) =>
-		findUploads(
-			db,
-			data?.uploadType,
-			data?.page ?? 1,
-			data?.perPage ?? 25,
-			data?.user,
-			data?.sort ? { direction: data.direction, field: data.sort } : undefined,
-		),
+		findUploads(db, {
+			page: data?.page ?? 1,
+			perPage: data?.perPage ?? 25,
+			readyOnly: data?.readyOnly,
+			sort: data?.sort
+				? { direction: data.direction, field: data.sort }
+				: undefined,
+			type: data?.uploadType,
+			userId: data?.user,
+		}),
 	);
+
+export const getUploadFn = createServerFn({ method: "POST" })
+	.middleware([authenticated()])
+	.validator(uploadIdSchema)
+	.handler(async ({ data }) => {
+		try {
+			return await getUpload(db, data.id);
+		} catch (err) {
+			return rethrowAsHttp(err);
+		}
+	});
+
+/** Process a failed upload again. */
+export const retryUploadProcessingFn = createServerFn({ method: "POST" })
+	.middleware([permission("upload_file")])
+	.validator(uploadIdSchema)
+	.handler(async ({ data }) => {
+		try {
+			return await retryUploadProcessing(db, data.id);
+		} catch (err) {
+			return rethrowAsHttp(err);
+		}
+	});
 
 export const deleteUploadFn = createServerFn({ method: "POST" })
 	.middleware([permission("remove_file")])

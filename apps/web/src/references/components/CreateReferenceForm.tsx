@@ -38,7 +38,8 @@ export function CreateReferenceForm({
 	const navigate = useNavigate();
 	const createMutation = useCreateReference();
 	const importMutation = useImportReference();
-	const { uploadMutation, fileName, uploadId, progress } = useUploadReference();
+	const { uploadMutation, fileName, uploadError, uploadId, progress } =
+		useUploadReference();
 	const { data: policy } = useUploadPolicy();
 
 	const {
@@ -78,7 +79,7 @@ export function CreateReferenceForm({
 		if (mode === "import") {
 			if (uploadId === null) {
 				setError("upload", {
-					message: "Please wait for the upload to finish",
+					message: uploadError ?? "Please wait for the upload to finish",
 				});
 				return;
 			}
@@ -139,7 +140,11 @@ export function CreateReferenceForm({
 								multiple={false}
 							/>
 
-							<FieldError errors={[errors.upload]} />
+							<FieldError
+								errors={[
+									uploadError ? { message: uploadError } : errors.upload,
+								]}
+							/>
 						</div>
 					)}
 				/>

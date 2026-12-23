@@ -49,7 +49,9 @@ tries again. A deletion of an object that is already gone is not a failure.
 The task works in batches of 100 rows. If it is interrupted, the next task
 continues with the rows that remain. Administrators stop the deletion with
 **Clean up uploads** on the **Uploads** page in **Administration**. The task still
-runs each hour and records the usage for the charts.
+runs each hour and records the usage for the charts. It also fails uploads that
+are stuck in processing because their `process_upload` task ended without a
+result, so that users can retry them.
 
 A deleted row can't be recovered. Run
 `node dist/index.mjs upload-sweep report` against the production database

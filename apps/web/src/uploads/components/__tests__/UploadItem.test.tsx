@@ -25,10 +25,13 @@ describe("<UploadItem />", () => {
 	beforeEach(() => {
 		props = {
 			canDelete: true,
+			canRetry: true,
 			createdAt: new Date("2018-02-14T17:12:00.000000Z"),
+			error: null,
 			id: 1,
 			name: "foo.fa",
 			size: 10,
+			state: "ready",
 			user: { id: 1, username: "bill", kind: "human" },
 		};
 	});
@@ -77,6 +80,40 @@ describe("<UploadItem />", () => {
 		).toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: `Delete ${props.name}` }),
+		).not.toBeInTheDocument();
+	});
+
+	it("should not offer a processing file for download", () => {
+		renderItem({ ...props, state: "processing" });
+
+		expect(screen.getByText("Processing")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("link", { name: `Download ${props.name}` }),
+		).not.toBeInTheDocument();
+	});
+
+	it("should show why a file failed and process it again on retry", async () => {
+		uploadServerFnMocks.retryUploadProcessingFn.mockResolvedValue(null);
+		renderItem({ ...props, error: "The file is damaged.", state: "failed" });
+
+		expect(screen.getByText("The file is damaged.")).toBeInTheDocument();
+
+		await userEvent.click(
+			screen.getByRole("button", { name: `Retry ${props.name}` }),
+		);
+
+		await waitFor(() => {
+			expect(uploadServerFnMocks.retryUploadProcessingFn).toHaveBeenCalledWith({
+				data: { id: props.id },
+			});
+		});
+	});
+
+	it("should not offer a retry when [canRetry=false]", () => {
+		renderItem({ ...props, canRetry: false, error: "x", state: "failed" });
+
+		expect(
+			screen.queryByRole("button", { name: `Retry ${props.name}` }),
 		).not.toBeInTheDocument();
 	});
 

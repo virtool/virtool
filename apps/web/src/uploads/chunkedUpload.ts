@@ -378,7 +378,7 @@ export async function uploadBlocks(
 		);
 		await putBlockList(url, blockCount, file.type, signal);
 
-		// The server marks the row ready and cannot un-mark it, so once finalize is
+		// The server queues the file for processing and cannot undo it, so once finalize is
 		// dispatched a cancel can no longer take the upload back. Check here, the
 		// last point it is still a droppable reservation: a cancel up to now throws
 		// and the catch cancels the reservation, keeping the finalized upload out of

@@ -37,7 +37,7 @@ export async function recordUploadUsage(
 			from (
 				select
 					${uploads.size} as size,
-					(${uploads.storageKey} is not null and ${uploads.ready}) as stored,
+					(${uploads.storageKey} is not null and ${uploads.state} <> 'uploading') as stored,
 					-- The stale predicate is NULL for a row with no created_at.
 					coalesce(${whereUploadStale(tx, ageSeconds)} or ${whereUploadSweepable(tx)}, false) as pending
 				from ${uploads}

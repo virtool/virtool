@@ -20,6 +20,24 @@ export const UPLOAD_TYPES = ["reference", "reads", "subtraction"] as const;
 /** What a given upload holds, and therefore which pickers offer it. */
 export type UploadType = (typeof UPLOAD_TYPES)[number];
 
+/**
+ * Where an upload is between its reservation and its use:
+ *
+ * - `uploading`: its bytes are not all in storage.
+ * - `processing`: a task is checking the file.
+ * - `ready`: other resources can be created from it.
+ * - `failed`: the file could not be processed. Processing can be tried again.
+ */
+export const UPLOAD_STATES = [
+	"uploading",
+	"processing",
+	"ready",
+	"failed",
+] as const;
+
+/** Where an upload is between its reservation and its use. */
+export type UploadState = (typeof UPLOAD_STATES)[number];
+
 /** The run identity read from the first FASTQ header of a reads upload. */
 export type UploadHeader = {
 	/** The flowcell id */
@@ -53,19 +71,19 @@ export type Upload = {
 	id: number;
 	createdAt: Date | null;
 
-	/**
-	 * Null when the file is not reads, could not be read, or has no Illumina
-	 * header
-	 */
+	/** Why processing failed, or null unless the state is `failed` */
+	error: string | null;
+
+	/** Null until the file is processed, or when it has no Illumina header */
 	header: UploadHeader | null;
 
 	name: string;
-	ready: boolean;
 
 	/** The run the header identifies */
 	run: RunNested | null;
 
 	size: number;
+	state: UploadState;
 	type: string;
 	uploadedAt: Date | null;
 

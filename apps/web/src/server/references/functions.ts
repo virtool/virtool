@@ -30,6 +30,7 @@ import {
 	updateReferenceGroup,
 	updateReferenceUser,
 } from "@virtool/data/references/data";
+import { UploadNotReadyError } from "@virtool/data/uploads/data";
 import { z } from "zod";
 import { ForbiddenError } from "../auth/middleware";
 import { authenticated, permission } from "../auth/policy";
@@ -90,6 +91,9 @@ function rethrowAsHttp(err: unknown): never {
 	}
 	if (err instanceof ReferenceImportUploadNotFoundError) {
 		throw new ClientError("Upload does not exist.", 400);
+	}
+	if (err instanceof UploadNotReadyError) {
+		throw new ClientError(err.message, 409);
 	}
 	if (err instanceof ReferenceMemberNotFoundError) {
 		throw new ClientError("Member not found.", 404);
