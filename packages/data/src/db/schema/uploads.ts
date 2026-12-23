@@ -1,6 +1,6 @@
 // Schema for the `uploads` table.
 
-import type { UploadType } from "@virtool/contracts";
+import type { UploadState, UploadType } from "@virtool/contracts";
 import { sql } from "drizzle-orm";
 import {
 	bigint,
@@ -22,8 +22,12 @@ export const uploads = pgTable(
 		id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
 		createdAt: timestamp("created_at"),
 		deletedAt: timestamp("deleted_at"),
+		// Why the upload failed. Only set when `state` is `failed`.
+		error: text("error"),
 		name: text("name"),
 		nameOnDisk: text("name_on_disk"),
+		// `state` replaces this. Servers from earlier releases write only `ready`,
+		// and a database trigger sets `state` for them, so write both together.
 		ready: boolean("ready")
 			.$defaultFn(() => false)
 			.notNull(),
@@ -43,6 +47,7 @@ export const uploads = pgTable(
 		headerLane: integer("header_lane"),
 		headerReadSide: smallint("header_read_side"),
 		headerRunNumber: integer("header_run_number"),
+		state: text("state").$type<UploadState>().notNull(),
 		// The upload's complete object-storage key. Null means no object exists:
 		// Virtool once deleted upload rows aggressively, and the rows that went
 		// missing were backfilled from legacy samples with no bytes behind them.
@@ -65,6 +70,14 @@ export const uploads = pgTable(
 		check(
 			"ck_uploads_type",
 			sql`${table.type} in ('reference', 'reads', 'subtraction')`,
+		),
+		check(
+			"ck_uploads_state",
+			sql`${table.state} in ('failed', 'processing', 'ready', 'uploading')`,
+		),
+		check(
+			"ck_uploads_error",
+			sql`${table.error} is null or ${table.state} = 'failed'`,
 		),
 		check(
 			"ck_uploads_header_complete",

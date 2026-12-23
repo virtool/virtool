@@ -160,6 +160,7 @@ async function seedUpload(
 			nameOnDisk: `disk-${Math.random()}`,
 			ready: true,
 			size: 10,
+			state: overrides.ready === false ? "uploading" : "ready",
 			type: "reads",
 			uploadedAt: new Date(),
 			userId,

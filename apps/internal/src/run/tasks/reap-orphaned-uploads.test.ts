@@ -82,6 +82,7 @@ async function seedUpload(
 			ready: false,
 			size: 10,
 			storageKey: key,
+			state: overrides.ready ? "ready" : "uploading",
 			type: "reads",
 			userId,
 			...overrides,

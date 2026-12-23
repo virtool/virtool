@@ -138,6 +138,7 @@ async function seedUpload(userId: number): Promise<number> {
 				name: "reference.json.gz",
 				nameOnDisk: `disk-${Math.random()}`,
 				ready: true,
+				state: "ready",
 				type: "reference",
 				userId,
 			})

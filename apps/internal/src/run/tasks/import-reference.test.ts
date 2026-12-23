@@ -118,6 +118,7 @@ async function seedUpload(nameOnDisk: string): Promise<void> {
 		nameOnDisk,
 		ready: true,
 		storageKey: STORAGE_KEY,
+		state: "ready",
 		type: "reference",
 		userId,
 	});

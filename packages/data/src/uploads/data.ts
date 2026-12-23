@@ -421,6 +421,7 @@ export async function createUpload(
 				nameOnDisk,
 				ready: true,
 				size,
+				state: "ready",
 				storageKey,
 				type: values.type,
 				uploadedAt: now,
@@ -482,6 +483,7 @@ export async function createPendingUpload(
 				name: values.name,
 				nameOnDisk,
 				ready: false,
+				state: "uploading",
 				storageKey,
 				type: values.type,
 				userId: values.userId,
@@ -558,7 +560,7 @@ export async function finalizePendingUpload(
 	// reaping, and overlapping finalizes cannot race this transition.
 	const [finalized] = await db
 		.update(uploadsTable)
-		.set({ ready: true, size, uploadedAt: new Date() })
+		.set({ ready: true, size, state: "ready", uploadedAt: new Date() })
 		.where(
 			and(
 				eq(uploadsTable.id, uploadId),
