@@ -46,18 +46,6 @@ export type TestDatabaseOptions = {
 };
 
 /**
- * Schema that production still has but the mirror no longer declares. A column
- * leaves the mirror one release before a migration drops it, because Drizzle
- * names every declared column and a running server must never name a dropped
- * one. Applying it here keeps test databases equal to migrated ones.
- */
-const RETIRED_SCHEMA = [
-	`ALTER TABLE "users" ADD COLUMN "handle" text DEFAULT '' NOT NULL`,
-	`ALTER TABLE "users" ADD COLUMN "display_username" text`,
-	`CREATE UNIQUE INDEX "users_handle_lower_unique" ON "users" USING btree (lower("handle")) WHERE "users"."handle" <> ''`,
-];
-
-/**
  * The DDL for the whole schema, derived by diffing an empty schema against
  * ours. Cached because generating it costs more than running it, and every
  * test file in a worker needs the same statements.
@@ -114,7 +102,7 @@ export async function createTestDatabase(
 		}),
 	});
 
-	for (const statement of [...statements, ...RETIRED_SCHEMA]) {
+	for (const statement of statements) {
 		await client.unsafe(statement);
 	}
 
