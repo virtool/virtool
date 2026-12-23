@@ -11,6 +11,7 @@ import { createLogger } from "@virtool/logger";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { usernameBackfill } from "./bodies/username-backfill";
 import { executeDataMigration } from "./run";
+import { restoreRetiredUserSchema } from "./test/retiredSchema";
 
 let database: TestDatabase;
 let db: Db;
@@ -18,11 +19,13 @@ let db: Db;
 beforeAll(async () => {
 	database = await createTestDatabase();
 	db = database.db;
-	// The body runs before 0052, so lift the constraints that 0052 adds.
+	await restoreRetiredUserSchema(database.client);
+	// The body runs before 0052, so lift the constraints that 0052 and later
+	// migrations add.
 	await database.client`
 		ALTER TABLE public.users
 		DROP CONSTRAINT username_lowercase,
-		DROP CONSTRAINT pending_has_no_username
+		DROP CONSTRAINT username_matches_lifecycle_state
 	`;
 }, 60_000);
 

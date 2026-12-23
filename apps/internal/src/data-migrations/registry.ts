@@ -10,6 +10,7 @@ import { sampleNameUniqueness } from "./bodies/sample-name-uniqueness";
 import { sampleReadUploads } from "./bodies/sample-read-uploads";
 import { totpEnrollmentSetupState } from "./bodies/totp-enrollment-setup-state";
 import { uploadClaims } from "./bodies/upload-claims";
+import { usernameAssignment } from "./bodies/username-assignment";
 import { usernameBackfill } from "./bodies/username-backfill";
 import type { DataMigrationRegistry } from "./define";
 
@@ -33,4 +34,5 @@ export const DATA_MIGRATIONS: DataMigrationRegistry = {
 	[sampleReadUploads.key]: sampleReadUploads,
 	[retiredUploadState.key]: retiredUploadState,
 	[droppedUploadState.key]: droppedUploadState,
+	[usernameAssignment.key]: usernameAssignment,
 };
