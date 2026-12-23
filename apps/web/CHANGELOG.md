@@ -1,3 +1,9 @@
+## 42.74.4 (2026-12-23)
+
+### Maintenance
+
+- Add a `state` column to uploads and fill it in for existing uploads ([#4341](https://github.com/virtool/virtool/pull/4341))
+
 ## 42.74.3 (2026-12-23)
 
 ### Maintenance
