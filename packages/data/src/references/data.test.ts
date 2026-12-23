@@ -90,6 +90,7 @@ async function seedUpload(
 				name: "reference.json.gz",
 				nameOnDisk: `disk-${Math.random()}`,
 				ready: true,
+				state: overrides.ready === false ? "uploading" : "ready",
 				type: "reference",
 				userId,
 				...overrides,

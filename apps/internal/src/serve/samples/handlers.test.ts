@@ -109,6 +109,7 @@ async function seedInput(sampleId: number, index: number): Promise<number> {
 			ready: true,
 			size: 8,
 			storageKey,
+			state: "ready",
 			type: "reads",
 			userId,
 		})
@@ -518,6 +519,7 @@ describe("handleFinalizeSample", () => {
 				ready: true,
 				size: 5,
 				storageKey,
+				state: "ready",
 				type: "reads",
 				userId,
 			})
@@ -682,6 +684,7 @@ describe("handleGetSample", () => {
 				ready: true,
 				size: 5,
 				storageKey,
+				state: "ready",
 				type: "reads",
 				userId,
 			})

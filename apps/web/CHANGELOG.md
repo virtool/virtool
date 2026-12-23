@@ -1,3 +1,16 @@
+## 42.74.4 (2026-12-23)
+
+### Maintenance
+
+- Add a `state` column to uploads and fill it in for existing uploads ([#4341](https://github.com/virtool/virtool/pull/4341))
+
+## 42.74.3 (2026-12-23)
+
+### Maintenance
+
+- Drop the old `handle` and `display_username` user columns ([#4339](https://github.com/virtool/virtool/pull/4339))
+- Add tables for sequencing runs, instruments, and technicians ([#4139](https://github.com/virtool/virtool/pull/4139))
+
 ## 42.74.2 (2026-12-21)
 
 ### Fixes

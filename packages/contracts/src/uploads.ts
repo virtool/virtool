@@ -21,22 +21,14 @@ export const UPLOAD_TYPES = ["reference", "reads", "subtraction"] as const;
 export type UploadType = (typeof UPLOAD_TYPES)[number];
 
 /**
- * Where an upload is between its reservation and its use:
+ * The stage an upload has reached between its reservation and its use.
  *
  * - `uploading`: its bytes are not all in storage.
  * - `processing`: a task is checking the file.
  * - `ready`: other resources can be created from it.
  * - `failed`: the file could not be processed. Processing can be tried again.
  */
-export const UPLOAD_STATES = [
-	"uploading",
-	"processing",
-	"ready",
-	"failed",
-] as const;
-
-/** Where an upload is between its reservation and its use. */
-export type UploadState = (typeof UPLOAD_STATES)[number];
+export type UploadState = "failed" | "processing" | "ready" | "uploading";
 
 /** The run identity read from the first FASTQ header of a reads upload. */
 export type UploadHeader = {

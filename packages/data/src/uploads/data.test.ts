@@ -195,7 +195,7 @@ describe("createUpload", () => {
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
 
-		expect(row?.state).toBe("ready");
+		expect(row).toMatchObject({ error: null, ready: true, state: "ready" });
 		expect(row?.storageKey).toMatch(/^uploads\/[0-9a-f]{32}$/);
 		expect(await storage.size(row?.storageKey ?? "")).toBe(5);
 	});
@@ -877,6 +877,7 @@ describe("sweepDeletedUploads", () => {
 				name: `reads-${index}.fq.gz`,
 				nameOnDisk: `disk-${index}`,
 				storageKey: null,
+				state: "uploading" as const,
 				type: "reads" as const,
 				userId,
 			})),
@@ -903,6 +904,7 @@ describe("sweepDeletedUploads", () => {
 				name: `reads-${index}.fq.gz`,
 				nameOnDisk: `disk-${index}`,
 				storageKey: null,
+				state: "uploading" as const,
 				type: "reads" as const,
 				userId,
 			})),
@@ -986,7 +988,7 @@ describe("createPendingUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
-		expect(row?.state).toBe("uploading");
+		expect(row).toMatchObject({ ready: false, state: "uploading" });
 		expect(row?.storageKey).toBe(storageKey);
 		expect(row?.expectedSize).toBe(5);
 

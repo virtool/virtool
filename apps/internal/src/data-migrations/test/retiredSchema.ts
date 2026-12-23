@@ -12,7 +12,7 @@ import {
  * Add the upload state that migrations have dropped to a test database.
  *
  * A data migration that runs before the drop reads it, but a test database has
- * only the current schema.
+ * only the current schema. Uploads had no `state` then, so it becomes optional.
  */
 export async function restoreRetiredUploadSchema(
 	client: PgClient,
@@ -21,7 +21,8 @@ export async function restoreRetiredUploadSchema(
 		ALTER TABLE public.uploads
 			ADD COLUMN removed boolean DEFAULT false NOT NULL,
 			ADD COLUMN removed_at timestamp,
-			ADD COLUMN reserved boolean DEFAULT false NOT NULL
+			ADD COLUMN reserved boolean DEFAULT false NOT NULL,
+			ALTER COLUMN state DROP NOT NULL
 	`;
 	await client`
 		CREATE TABLE public.sample_uploads (

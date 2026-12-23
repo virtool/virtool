@@ -95,7 +95,7 @@ async function seedUpload(): Promise<number> {
 	return takeId(
 		await db
 			.insert(uploads)
-			.values({ ready: true, type: "reads", userId })
+			.values({ state: "ready", ready: true, type: "reads", userId })
 			.returning({ id: uploads.id }),
 	);
 }

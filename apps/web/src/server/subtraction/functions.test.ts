@@ -86,6 +86,7 @@ async function seedUpload(userId: number): Promise<number> {
 				name: "genome.fa.gz",
 				nameOnDisk: `disk-${Math.random()}`,
 				ready: true,
+				state: "ready",
 				type: "subtraction",
 				userId,
 			})

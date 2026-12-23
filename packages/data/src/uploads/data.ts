@@ -530,6 +530,7 @@ export async function createUpload(
 				createdAt: now,
 				name: values.name,
 				nameOnDisk,
+				ready: true,
 				size,
 				state: "ready",
 				storageKey,
@@ -592,6 +593,8 @@ export async function createPendingUpload(
 				expectedSize: values.expectedSize,
 				name: values.name,
 				nameOnDisk,
+				ready: false,
+				state: "uploading",
 				storageKey,
 				type: values.type,
 				userId: values.userId,
@@ -804,6 +807,7 @@ export async function completeUploadProcessing(
 		headerLane: header?.lane ?? null,
 		headerReadSide: header?.readSide ?? null,
 		headerRunNumber: header?.runNumber ?? null,
+		ready: true,
 		state: "ready",
 	});
 }

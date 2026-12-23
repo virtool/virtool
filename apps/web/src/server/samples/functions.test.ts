@@ -160,6 +160,7 @@ describe("createSample", () => {
 					name: "reads.fq.gz",
 					nameOnDisk: "disk-reads.fq.gz",
 					ready: true,
+					state: "ready",
 					type: "reads",
 					userId,
 				})
