@@ -19,6 +19,9 @@ export const UPLOAD_TYPES = ["reference", "reads", "subtraction"] as const;
 /** What a given upload holds, and therefore which pickers offer it. */
 export type UploadType = (typeof UPLOAD_TYPES)[number];
 
+/** The stage an upload has reached between its reservation and its use. */
+export type UploadState = "failed" | "processing" | "ready" | "uploading";
+
 /**
  * An upload as returned to the client. `name_on_disk` is internal and never
  * exposed.

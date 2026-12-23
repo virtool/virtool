@@ -144,6 +144,7 @@ async function seedUpload(
 			ready: true,
 			size: 10,
 			storageKey: `uploads/${Math.random()}`,
+			state: overrides.ready === false ? "uploading" : "ready",
 			type: "reads",
 			uploadedAt: new Date(),
 			userId,
@@ -190,7 +191,7 @@ describe("createUpload", () => {
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
 
-		expect(row?.ready).toBe(true);
+		expect(row).toMatchObject({ error: null, ready: true, state: "ready" });
 		expect(row?.storageKey).toMatch(/^uploads\/[0-9a-f]{32}$/);
 		expect(await storage.size(row?.storageKey ?? "")).toBe(5);
 	});
@@ -863,6 +864,7 @@ describe("sweepDeletedUploads", () => {
 				name: `reads-${index}.fq.gz`,
 				nameOnDisk: `disk-${index}`,
 				storageKey: null,
+				state: "uploading" as const,
 				type: "reads" as const,
 				userId,
 			})),
@@ -889,6 +891,7 @@ describe("sweepDeletedUploads", () => {
 				name: `reads-${index}.fq.gz`,
 				nameOnDisk: `disk-${index}`,
 				storageKey: null,
+				state: "uploading" as const,
 				type: "reads" as const,
 				userId,
 			})),
@@ -972,7 +975,7 @@ describe("createPendingUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
-		expect(row?.ready).toBe(false);
+		expect(row).toMatchObject({ ready: false, state: "uploading" });
 		expect(row?.storageKey).toBe(storageKey);
 		expect(row?.expectedSize).toBe(5);
 
@@ -1002,6 +1005,12 @@ describe("finalizePendingUpload", () => {
 		);
 
 		expect(finalized).toMatchObject({ ready: true, size: 5 });
+
+		const [row] = await db
+			.select({ state: uploadsTable.state })
+			.from(uploadsTable)
+			.where(eq(uploadsTable.id, upload.id));
+		expect(row?.state).toBe("ready");
 
 		const list = await findUploads(db, "reads", 1, 25);
 		expect(list.items).toHaveLength(1);

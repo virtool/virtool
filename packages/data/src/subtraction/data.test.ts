@@ -68,6 +68,7 @@ async function seedUpload(
 				name: "genome.fa.gz",
 				nameOnDisk: `disk-${Math.random()}`,
 				ready: true,
+				state: overrides.ready === false ? "uploading" : "ready",
 				type: "subtraction",
 				userId,
 				...overrides,

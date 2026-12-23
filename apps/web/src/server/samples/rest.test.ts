@@ -79,6 +79,7 @@ async function seedUpload(userId: number): Promise<number> {
 				createdAt: new Date(),
 				name: "reads.fq.gz",
 				nameOnDisk: `disk-${Math.random()}`,
+				state: "ready",
 				type: "reads",
 				ready: true,
 				userId,

@@ -484,6 +484,20 @@
       "when": 1798037955668,
       "tag": "0068_drop_user_handle",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798044502488,
+      "tag": "0069_add_upload_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1798044503917,
+      "tag": "0070_require_upload_state",
+      "breakpoints": true
     }
   ]
 }

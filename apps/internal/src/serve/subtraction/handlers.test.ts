@@ -118,7 +118,11 @@ async function seedUpload(
 ): Promise<number> {
 	const [row] = await db
 		.insert(uploads)
-		.values({ userId, ...overrides })
+		.values({
+			state: overrides.ready ? "ready" : "uploading",
+			userId,
+			...overrides,
+		})
 		.returning({ id: uploads.id });
 
 	if (!row) {
