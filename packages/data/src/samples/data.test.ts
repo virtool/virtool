@@ -16,6 +16,7 @@ import { takeFirstOrThrow } from "../db/rows";
 import { analyses, analysisFiles } from "../db/schema/analyses";
 import { groups, userGroups } from "../db/schema/groups";
 import { indexes } from "../db/schema/indexes";
+import { instruments } from "../db/schema/instruments";
 import { jobs } from "../db/schema/jobs";
 import { labels } from "../db/schema/labels";
 import { legacyReferences } from "../db/schema/references";
@@ -33,7 +34,12 @@ import { sampleViews } from "../db/schema/views";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { seedIndex, seedReference } from "../indexes/test/fixtures";
-import { createRun } from "../runs/data";
+import { updateInstrument } from "../instruments/data";
+import {
+	createRun,
+	type RunIdentity,
+	upsertInstrumentAndRun,
+} from "../runs/data";
 import { testLogger } from "../test/logger";
 import {
 	lockUnclaimedUploads,
@@ -58,6 +64,7 @@ import {
 	type SampleActor,
 	SampleFileDuplicateError,
 	SampleGroupNotFoundError,
+	SampleInstrumentForbiddenError,
 	SampleLabelsNotFoundError,
 	SampleNameConflictError,
 	SampleNotFoundError,
@@ -92,6 +99,7 @@ beforeEach(async () => {
 	await db.delete(sampleReads);
 	await db.delete(legacySamples);
 	await db.delete(runs);
+	await db.delete(instruments);
 	await db.delete(jobs);
 	await db.delete(labels);
 	await db.delete(subtractions);
@@ -834,6 +842,104 @@ describe("createSample", () => {
 			.from(legacySamples)
 			.where(eq(legacySamples.id, sample.id));
 		expect(row?.runId).toBe(run.id);
+	});
+
+	describe("with uploads from a detected run", () => {
+		const IDENTITY = {
+			flowcell: "000000000-ABCDE",
+			instrument: "M00123",
+			runNumber: 42,
+		};
+
+		async function seedDetectedUpload(
+			identity: RunIdentity = IDENTITY,
+		): Promise<{ id: number; instrumentId: number; runId: number }> {
+			const id = await seedUpload();
+			await db
+				.update(uploads)
+				.set({
+					headerFlowcell: identity.flowcell,
+					headerInstrument: identity.instrument,
+					headerLane: 1,
+					headerRunNumber: identity.runNumber,
+				})
+				.where(eq(uploads.id, id));
+
+			return { id, ...(await upsertInstrumentAndRun(db, identity, ownerId)) };
+		}
+
+		async function getRunId(sampleId: number) {
+			const [row] = await db
+				.select({ runId: legacySamples.run_id })
+				.from(legacySamples)
+				.where(eq(legacySamples.id, sampleId));
+			return row?.runId;
+		}
+
+		it("attaches the run that both uploads share", async () => {
+			const first = await seedDetectedUpload();
+			const second = await seedDetectedUpload();
+
+			const sample = await createSample(
+				db,
+				values({ files: [first.id, second.id] }),
+			);
+
+			expect(await getRunId(sample.id)).toBe(first.runId);
+		});
+
+		it("attaches no run when the uploads are from different runs", async () => {
+			const first = await seedDetectedUpload();
+			const second = await seedDetectedUpload({ ...IDENTITY, runNumber: 43 });
+
+			const sample = await createSample(
+				db,
+				values({ files: [first.id, second.id] }),
+			);
+
+			expect(await getRunId(sample.id)).toBeNull();
+		});
+
+		it("attaches no run when only one upload has one", async () => {
+			const first = await seedDetectedUpload();
+			const second = await seedUpload();
+
+			const sample = await createSample(
+				db,
+				values({ files: [first.id, second] }),
+			);
+
+			expect(await getRunId(sample.id)).toBeNull();
+		});
+
+		it("keeps an explicit null run", async () => {
+			const { id } = await seedDetectedUpload();
+
+			const sample = await createSample(
+				db,
+				values({ files: [id], runId: null }),
+			);
+
+			expect(await getRunId(sample.id)).toBeNull();
+		});
+
+		it("requires membership of a group that owns the instrument", async () => {
+			const open = await seedUpload();
+			const { id, instrumentId } = await seedDetectedUpload();
+			const groupId = await seedGroup(db);
+			await updateInstrument(db, instrumentId, { groups: [groupId] });
+
+			await expect(
+				createSample(db, values({ files: [open, id] })),
+			).rejects.toBeInstanceOf(SampleInstrumentForbiddenError);
+			expect(await db.select().from(jobs)).toHaveLength(0);
+
+			await addToGroup(db, ownerId, groupId);
+
+			await expect(
+				createSample(db, values({ files: [open, id] })),
+			).resolves.toMatchObject({ name: "New Sample" });
+		});
 	});
 
 	it("rejects a run that does not exist", async () => {

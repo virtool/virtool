@@ -246,7 +246,7 @@ export async function deleteInstrument(
  * to members of an owning group. Ownership never decides the sample's group.
  */
 export async function canCreateFromInstrument(
-	db: Db,
+	db: DbOrTx,
 	userId: number,
 	instrumentId: number,
 ): Promise<boolean> {

@@ -1,7 +1,9 @@
 import {
 	NON_TERMINAL_JOB_STATES,
+	type RunNested,
 	type SortDirection,
 	type Upload,
+	type UploadHeader,
 	type UploadSearchResult,
 	type UploadSortField,
 	type UploadType,
@@ -33,8 +35,10 @@ import {
 import { getPageCount, getPageOffset } from "../db/pagination";
 import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
+import { instruments } from "../db/schema/instruments";
 import { jobs } from "../db/schema/jobs";
 import { legacyReferences } from "../db/schema/references";
+import { runs } from "../db/schema/runs";
 import { sampleReads } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { tasks } from "../db/schema/tasks";
@@ -43,8 +47,10 @@ import { users as usersTable } from "../db/schema/users";
 import { nowUtc, secondsAgo } from "../db/time";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import { upsertInstrumentAndRun } from "../runs/data";
 import { isActive as isTaskActive } from "../tasks/data";
 import { selectSetUpUsername } from "../users/username";
+import { readIlluminaHeader } from "./header";
 
 /** Fields needed to create an upload; `body` streams straight to storage. */
 export type UploadCreateValues = {
@@ -270,15 +276,41 @@ export async function purgeDeletedUploads(
 	return { objects: deletedKeys.length, rows: rows.length };
 }
 
-function toUpload(row: UploadRow, user: UserNested | null): Upload {
+function toUploadHeader(row: UploadRow): UploadHeader | null {
+	if (
+		row.headerFlowcell === null ||
+		row.headerInstrument === null ||
+		row.headerLane === null ||
+		row.headerRunNumber === null
+	) {
+		return null;
+	}
+
+	return {
+		flowcell: row.headerFlowcell,
+		instrument: row.headerInstrument,
+		lane: row.headerLane,
+		// A check constraint limits the column to these values.
+		readSide: row.headerReadSide as UploadHeader["readSide"],
+		runNumber: row.headerRunNumber,
+	};
+}
+
+function toUpload(
+	row: UploadRow,
+	user: UserNested | null,
+	run: RunNested | null,
+): Upload {
 	return {
 		id: row.id,
 		// Passed through, never defaulted. These columns are nullable, and an epoch
 		// date substituted for a missing one renders as a real instant in 1970
 		// rather than as the absence it is — `RelativeTime` renders null as nothing.
 		createdAt: row.createdAt,
+		header: toUploadHeader(row),
 		name: row.name ?? "",
 		ready: row.ready,
+		run,
 		size: row.size ?? 0,
 		type: row.type ?? "",
 		uploadedAt: row.uploadedAt,
@@ -300,6 +332,46 @@ async function fetchUser(
 		.where(eq(usersTable.id, userId));
 
 	return row ?? null;
+}
+
+/** Matches the instrument that an upload's header names. */
+export function whereInstrumentOfUpload(): SQL {
+	return eq(instruments.serial, uploadsTable.headerInstrument);
+}
+
+/**
+ * Matches the run that an upload's header identifies, given a join on
+ * {@link whereInstrumentOfUpload}. At most one run matches.
+ */
+export function whereRunOfUpload(): SQL {
+	return and(
+		eq(runs.instrumentId, instruments.id),
+		eq(runs.runNumber, uploadsTable.headerRunNumber),
+		eq(runs.flowcell, uploadsTable.headerFlowcell),
+	) as SQL;
+}
+
+async function fetchRun(
+	db: DbOrTx,
+	uploadId: number,
+): Promise<RunNested | null> {
+	const [row] = await db
+		.select({ id: runs.id, name: runs.name })
+		.from(uploadsTable)
+		.innerJoin(instruments, whereInstrumentOfUpload())
+		.innerJoin(runs, whereRunOfUpload())
+		.where(eq(uploadsTable.id, uploadId));
+
+	return row ?? null;
+}
+
+async function fetchUpload(db: DbOrTx, row: UploadRow): Promise<Upload> {
+	const [user, run] = await Promise.all([
+		fetchUser(db, row.userId),
+		fetchRun(db, row.id),
+	]);
+
+	return toUpload(row, user, run);
 }
 
 /** Which column an upload list is ordered by, and in which direction. */
@@ -369,9 +441,12 @@ export async function findUploads(
 					username: selectSetUpUsername(usersTable.username),
 					kind: usersTable.kind,
 				},
+				run: { id: runs.id, name: runs.name },
 			})
 			.from(uploadsTable)
 			.leftJoin(usersTable, eq(usersTable.id, uploadsTable.userId))
+			.leftJoin(instruments, whereInstrumentOfUpload())
+			.leftJoin(runs, whereRunOfUpload())
 			.where(and(...filters))
 			.orderBy(...buildOrderBy(sort))
 			.limit(perPage)
@@ -382,7 +457,7 @@ export async function findUploads(
 
 	return {
 		items: rows.map((row) =>
-			toUpload(row.upload, row.user?.id != null ? row.user : null),
+			toUpload(row.upload, row.user?.id != null ? row.user : null, row.run),
 		),
 		foundCount,
 		totalCount: totalRow?.value ?? 0,
@@ -431,7 +506,7 @@ export async function createUpload(
 
 	await emit("uploads", row.id, "create");
 
-	return toUpload(row, await fetchUser(db, row.userId));
+	return toUpload(row, await fetchUser(db, row.userId), null);
 }
 
 /** Fields needed to reserve a chunked upload before its bytes exist. */
@@ -490,7 +565,7 @@ export async function createPendingUpload(
 	);
 
 	return {
-		upload: toUpload(row, await fetchUser(db, row.userId)),
+		upload: toUpload(row, await fetchUser(db, row.userId), null),
 		storageKey,
 	};
 }
@@ -510,12 +585,19 @@ export async function createPendingUpload(
  * ready over a truncated file. The row is left unfinished for the client to
  * cancel.
  *
+ * A reads upload also has its first FASTQ header recorded, and the instrument
+ * and run it names are created if they are new. The header is written by the
+ * update that makes the row ready, so {@link createSample} can never use an
+ * upload before its instrument is known. A failure in this detection is logged
+ * and never fails the finalize.
+ *
  * Idempotent: a row already finalized is returned unchanged, so a retried
  * finalize after a dropped response does not double-emit or re-stamp it.
  */
 export async function finalizePendingUpload(
-	db: DbOrTx,
+	db: Db,
 	storage: StorageBackend,
+	logger: Logger,
 	uploadId: number,
 	userId: number,
 ): Promise<Upload> {
@@ -534,7 +616,7 @@ export async function finalizePendingUpload(
 	}
 
 	if (row.ready) {
-		return toUpload(row, await fetchUser(db, row.userId));
+		return fetchUpload(db, row);
 	}
 
 	let size: number;
@@ -554,11 +636,25 @@ export async function finalizePendingUpload(
 		throw new UploadSizeMismatchError();
 	}
 
+	const header =
+		row.type === "reads"
+			? await detectHeader(storage, logger, row.id, row.storageKey)
+			: null;
+
 	// Conditional on the row still being active and unfinished so cancellation,
 	// reaping, and overlapping finalizes cannot race this transition.
 	const [finalized] = await db
 		.update(uploadsTable)
-		.set({ ready: true, size, uploadedAt: new Date() })
+		.set({
+			headerFlowcell: header?.flowcell,
+			headerInstrument: header?.instrument,
+			headerLane: header?.lane,
+			headerReadSide: header?.readSide,
+			headerRunNumber: header?.runNumber,
+			ready: true,
+			size,
+			uploadedAt: new Date(),
+		})
 		.where(
 			and(
 				eq(uploadsTable.id, uploadId),
@@ -584,15 +680,40 @@ export async function finalizePendingUpload(
 		}
 
 		if (current.ready) {
-			return toUpload(current, await fetchUser(db, current.userId));
+			return fetchUpload(db, current);
 		}
 
 		throw new UploadNotFoundError();
 	}
 
+	if (header) {
+		try {
+			await upsertInstrumentAndRun(db, header, finalized.userId);
+		} catch (err) {
+			logger.error(
+				{ err, uploadId: finalized.id },
+				"failed to record the run of an upload",
+			);
+		}
+	}
+
 	await emit("uploads", finalized.id, "create");
 
-	return toUpload(finalized, await fetchUser(db, finalized.userId));
+	return fetchUpload(db, finalized);
+}
+
+async function detectHeader(
+	storage: StorageBackend,
+	logger: Logger,
+	uploadId: number,
+	storageKey: string,
+): Promise<UploadHeader | null> {
+	try {
+		return await readIlluminaHeader(storage, storageKey);
+	} catch (err) {
+		logger.warn({ err, uploadId }, "failed to read the header of an upload");
+		return null;
+	}
 }
 
 /**

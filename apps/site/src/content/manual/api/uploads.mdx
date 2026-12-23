@@ -130,6 +130,14 @@ The server verifies the stored file size, marks the upload ready, and returns th
 record. Finalization is idempotent, so it's safe to retry if the response is lost. A
 missing block list or mismatched size returns `409`.
 
+For a `reads` upload, the server also reads the first FASTQ header. If it's an Illumina
+header, the record has these fields. Otherwise they are `null`.
+
+| Field    | Meaning                                                                            |
+| -------- | ---------------------------------------------------------------------------------- |
+| `header` | The `instrument` serial, `runNumber`, `flowcell`, `lane`, and `readSide` (1 or 2). |
+| `run`    | The `id` and `name` of the sequencing run the file came from.                      |
+
 ## Cancel an upload
 
 <Endpoint method="DELETE" path="/api/v1/uploads/{uploadId}" permission="upload_file" />

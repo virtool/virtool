@@ -11,8 +11,10 @@ export function createFakeFile(overrides?: Partial<Upload>): Upload {
 	return {
 		id: faker.number.int(),
 		createdAt: faker.date.past(),
+		header: null,
 		name,
 		ready: true,
+		run: null,
 		size: faker.number.int(),
 		type: "reads",
 		uploadedAt: faker.date.past(),

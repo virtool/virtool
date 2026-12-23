@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { RunNested } from "./runs";
 import type { SearchResult } from "./search";
 import type { UserNested } from "./users";
 
@@ -19,6 +20,24 @@ export const UPLOAD_TYPES = ["reference", "reads", "subtraction"] as const;
 /** What a given upload holds, and therefore which pickers offer it. */
 export type UploadType = (typeof UPLOAD_TYPES)[number];
 
+/** The run identity read from the first FASTQ header of a reads upload. */
+export type UploadHeader = {
+	/** The flowcell id */
+	flowcell: string;
+
+	/** The serial number of the instrument */
+	instrument: string;
+
+	/** The flowcell lane the first record came from */
+	lane: number;
+
+	/** The mate the file holds, or null when the header omits it */
+	readSide: 1 | 2 | null;
+
+	/** The instrument's run counter */
+	runNumber: number;
+};
+
 /**
  * An upload as returned to the client. `name_on_disk` is internal and never
  * exposed.
@@ -33,8 +52,19 @@ export type UploadType = (typeof UPLOAD_TYPES)[number];
 export type Upload = {
 	id: number;
 	createdAt: Date | null;
+
+	/**
+	 * Null when the file is not reads, could not be read, or has no Illumina
+	 * header
+	 */
+	header: UploadHeader | null;
+
 	name: string;
 	ready: boolean;
+
+	/** The run the header identifies */
+	run: RunNested | null;
+
 	size: number;
 	type: string;
 	uploadedAt: Date | null;

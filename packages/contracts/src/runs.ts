@@ -69,11 +69,17 @@ export type RunEntry = {
 	sheetSampleId: string;
 };
 
-/** A run reduced to the fields shown in lists. */
-export type RunMinimal = {
+/** A run reduced to the fields embedded in other resources. */
+export type RunNested = {
 	/** The unique identifier */
 	id: number;
 
+	/** The display name */
+	name: string;
+};
+
+/** A run reduced to the fields shown in lists. */
+export type RunMinimal = RunNested & {
 	/** When the run was recorded */
 	createdAt: Date;
 
@@ -82,9 +88,6 @@ export type RunMinimal = {
 
 	/** The instrument, unknown until a file from the run arrives */
 	instrument: InstrumentNested | null;
-
-	/** The display name */
-	name: string;
 
 	/** How the run came to exist */
 	origin: RunOrigin;

@@ -2,8 +2,11 @@ import { CLIENT_ERROR_NAME } from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import { takeFirstOrThrow } from "@virtool/data/db/rows";
 import { authSessions } from "@virtool/data/db/schema/auth";
+import { instruments } from "@virtool/data/db/schema/instruments";
 import { jobs } from "@virtool/data/db/schema/jobs";
+import { runs } from "@virtool/data/db/schema/runs";
 import { legacySamples } from "@virtool/data/db/schema/samples";
+import { uploads } from "@virtool/data/db/schema/uploads";
 import { users } from "@virtool/data/db/schema/users";
 import {
 	createTestDatabase,
@@ -54,6 +57,9 @@ const handlers = (await import(
 )) as SplitServerFnModule;
 const { ForbiddenError } = await import("../auth/middleware");
 const { seedUser } = await import("@virtool/data/auth/test/fixtures");
+const { seedGroup } = await import("@virtool/data/groups/test/fixtures");
+const { updateInstrument } = await import("@virtool/data/instruments/data");
+const { upsertInstrumentAndRun } = await import("@virtool/data/runs/data");
 const { signIn } = await import("../auth/test/fixtures");
 
 let database: TestDatabase;
@@ -72,6 +78,9 @@ beforeEach(async () => {
 	await db.delete(legacySamples);
 	await db.delete(jobs);
 	await db.delete(authSessions);
+	await db.delete(uploads);
+	await db.delete(runs);
+	await db.delete(instruments);
 	await db.delete(users);
 	getRequest.mockReturnValue(
 		new Request("https://virtool.test/_serverFn/test"),
@@ -126,6 +135,40 @@ describe("getSample", () => {
 
 		const sample = (await call("getSampleFn", { sampleId })) as { id: number };
 		expect(sample.id).toBe(sampleId);
+	});
+});
+
+describe("createSample", () => {
+	it("returns 403 when the caller is not in a group that owns the instrument", async () => {
+		const userId = await signIn(db, getRequest, { administratorRole: "full" });
+		const { instrumentId } = await upsertInstrumentAndRun(
+			db,
+			{ flowcell: "ABCDE", instrument: "M00123", runNumber: 42 },
+			userId,
+		);
+		const groupId = await seedGroup(db);
+		await updateInstrument(db, instrumentId, { groups: [groupId] });
+
+		const upload = takeFirstOrThrow(
+			await db
+				.insert(uploads)
+				.values({
+					headerFlowcell: "ABCDE",
+					headerInstrument: "M00123",
+					headerLane: 1,
+					headerRunNumber: 42,
+					name: "reads.fq.gz",
+					nameOnDisk: "disk-reads.fq.gz",
+					ready: true,
+					type: "reads",
+					userId,
+				})
+				.returning({ id: uploads.id }),
+		);
+
+		await expect(
+			call("createSampleFn", { files: [upload.id], name: "Sample" }),
+		).rejects.toMatchObject({ name: CLIENT_ERROR_NAME, status: 403 });
 	});
 });
 

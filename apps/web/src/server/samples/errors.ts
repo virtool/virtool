@@ -2,6 +2,7 @@ import {
 	SampleFileDuplicateError,
 	SampleGroupNotFoundError,
 	SampleGroupRequiredError,
+	SampleInstrumentForbiddenError,
 	SampleLabelsNotFoundError,
 	SampleNameConflictError,
 	SampleNotFoundError,
@@ -30,6 +31,13 @@ export function getSampleErrorResponse(
 ): SampleErrorResponse | null {
 	if (err instanceof SampleNotFoundError) {
 		return { status: 404, message: "Sample not found." };
+	}
+	if (err instanceof SampleInstrumentForbiddenError) {
+		return {
+			status: 403,
+			message:
+				"Only members of the groups that own the instrument can create samples from its files.",
+		};
 	}
 	if (err instanceof SampleNameConflictError) {
 		return { status: 400, message: "Sample name is already in use." };

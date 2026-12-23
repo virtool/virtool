@@ -83,12 +83,12 @@ The server sends back a `200` response with the sample.
 
 ## Responses
 
-| Status | Meaning                                                                         |
-| ------ | ------------------------------------------------------------------------------- |
-| `200`  | The sample was read, or the search is complete.                                 |
-| `201`  | The sample was created.                                                         |
-| `400`  | The JSON body or sample ID is malformed, or a field refers to an invalid value. |
-| `401`  | The API credentials are missing or invalid.                                     |
-| `403`  | The API key or its owner lacks `create_sample`, or can't read the sample.       |
-| `404`  | The sample doesn't exist.                                                       |
-| `422`  | The sample fields or the search parameters are invalid.                         |
+| Status | Meaning                                                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `200`  | The sample was read, or the search is complete.                                                                                          |
+| `201`  | The sample was created.                                                                                                                  |
+| `400`  | The JSON body or sample ID is malformed, or a field refers to an invalid value.                                                          |
+| `401`  | The API credentials are missing or invalid.                                                                                              |
+| `403`  | The API key or its owner lacks `create_sample`, can't read the sample, or isn't in a group that owns the instrument the files came from. |
+| `404`  | The sample doesn't exist.                                                                                                                |
+| `422`  | The sample fields or the search parameters are invalid.                                                                                  |

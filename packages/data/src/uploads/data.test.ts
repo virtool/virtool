@@ -15,8 +15,10 @@ import {
 import { seedUser } from "../auth/test/fixtures";
 import type { Db, DbOrTx, PgClient } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
+import { instruments } from "../db/schema/instruments";
 import { jobs } from "../db/schema/jobs";
 import { legacyReferences } from "../db/schema/references";
+import { runs } from "../db/schema/runs";
 import { sampleReads } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { tasks } from "../db/schema/tasks";
@@ -48,6 +50,7 @@ import {
 	UploadReservedError,
 	UploadSizeMismatchError,
 } from "./data";
+import { ILLUMINA_FASTQ, ILLUMINA_HEADER } from "./test/fixtures";
 
 let database: TestDatabase;
 let db: Db;
@@ -72,6 +75,8 @@ beforeEach(async () => {
 	await db.delete(jobs);
 	await db.delete(tasks);
 	await db.delete(uploadsTable);
+	await db.delete(runs);
+	await db.delete(instruments);
 	await db.delete(users);
 });
 
@@ -997,6 +1002,7 @@ describe("finalizePendingUpload", () => {
 		const finalized = await finalizePendingUpload(
 			db,
 			storage,
+			testLogger,
 			upload.id,
 			userId,
 		);
@@ -1021,7 +1027,7 @@ describe("finalizePendingUpload", () => {
 		await storage.write(storageKey, bodyOf("hi"));
 
 		await expect(
-			finalizePendingUpload(db, storage, upload.id, userId),
+			finalizePendingUpload(db, storage, testLogger, upload.id, userId),
 		).rejects.toBeInstanceOf(UploadSizeMismatchError);
 
 		const [row] = await db
@@ -1041,7 +1047,13 @@ describe("finalizePendingUpload", () => {
 		});
 
 		await expect(
-			finalizePendingUpload(db, new MemoryStorage(), upload.id, userId),
+			finalizePendingUpload(
+				db,
+				new MemoryStorage(),
+				testLogger,
+				upload.id,
+				userId,
+			),
 		).rejects.toBeInstanceOf(UploadIncompleteError);
 
 		const [row] = await db
@@ -1065,7 +1077,7 @@ describe("finalizePendingUpload", () => {
 		await storage.write(storageKey, bodyOf("hello"));
 
 		await expect(
-			finalizePendingUpload(db, storage, upload.id, other),
+			finalizePendingUpload(db, storage, testLogger, upload.id, other),
 		).rejects.toBeInstanceOf(UploadNotFoundError);
 	});
 
@@ -1081,10 +1093,82 @@ describe("finalizePendingUpload", () => {
 		});
 		await storage.write(storageKey, bodyOf("hello"));
 
-		await finalizePendingUpload(db, storage, upload.id, userId);
-		const again = await finalizePendingUpload(db, storage, upload.id, userId);
+		await finalizePendingUpload(db, storage, testLogger, upload.id, userId);
+		const again = await finalizePendingUpload(
+			db,
+			storage,
+			testLogger,
+			upload.id,
+			userId,
+		);
 
 		expect(again).toMatchObject({ ready: true, size: 5 });
+	});
+
+	describe("run detection", () => {
+		async function finalize(
+			contents: string,
+			type: UploadType = "reads",
+			storage = new MemoryStorage(),
+		) {
+			const userId = await seedUser(db);
+			const { upload, storageKey } = await createPendingUpload(db, {
+				name: "reads.fq",
+				type,
+				userId,
+				expectedSize: contents.length,
+			});
+			await storage.write(storageKey, bodyOf(contents));
+
+			return finalizePendingUpload(db, storage, testLogger, upload.id, userId);
+		}
+
+		it("records the header and creates the instrument and run", async () => {
+			const upload = await finalize(ILLUMINA_FASTQ);
+
+			expect(upload.header).toEqual(ILLUMINA_HEADER);
+
+			const [run] = await db.select().from(runs);
+			expect(run).toMatchObject({
+				flowcell: ILLUMINA_HEADER.flowcell,
+				origin: "detected",
+				runNumber: ILLUMINA_HEADER.runNumber,
+			});
+			expect(upload.run).toEqual({ id: run?.id, name: run?.name });
+
+			const [instrument] = await db.select().from(instruments);
+			expect(instrument).toMatchObject({
+				id: run?.instrumentId,
+				serial: ILLUMINA_HEADER.instrument,
+			});
+
+			const { items } = await findUploads(db, "reads", 1, 25);
+			expect(items).toEqual([upload]);
+		});
+
+		it("finalizes a file that is not Illumina with null fields", async () => {
+			const upload = await finalize("@read1\nACGT\n+\nIIII\n");
+
+			expect(upload).toMatchObject({ header: null, ready: true, run: null });
+			expect(await db.select().from(runs)).toHaveLength(0);
+		});
+
+		it("finalizes when the object cannot be read", async () => {
+			const storage = new MemoryStorage();
+			storage.read = () => {
+				throw new Error("storage is down");
+			};
+
+			const upload = await finalize(ILLUMINA_FASTQ, "reads", storage);
+
+			expect(upload).toMatchObject({ header: null, ready: true, run: null });
+		});
+
+		it("does not read an upload that is not reads", async () => {
+			const upload = await finalize(ILLUMINA_FASTQ, "subtraction");
+
+			expect(upload).toMatchObject({ header: null, ready: true, run: null });
+		});
 	});
 
 	it("does not finalize an upload deleted while its object is inspected", async () => {
@@ -1109,7 +1193,7 @@ describe("finalizePendingUpload", () => {
 		});
 
 		await expect(
-			finalizePendingUpload(db, storage, upload.id, userId),
+			finalizePendingUpload(db, storage, testLogger, upload.id, userId),
 		).rejects.toBeInstanceOf(UploadNotFoundError);
 
 		const [row] = await db

@@ -73,7 +73,7 @@ export async function initializeUpload(
 
 /** Mark a directly uploaded object ready after validating its stored size. */
 export async function finalizeUpload(uploadId: number, userId: number) {
-	return finalizePendingUpload(db, storage, uploadId, userId);
+	return finalizePendingUpload(db, storage, logger, uploadId, userId);
 }
 
 /** Cancel an unfinished direct upload owned by the caller. */
