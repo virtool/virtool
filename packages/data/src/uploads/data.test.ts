@@ -1146,6 +1146,29 @@ describe("finalizePendingUpload", () => {
 			expect(items).toEqual([upload]);
 		});
 
+		it("gives the run to every one of several overlapping finalizes", async () => {
+			const storage = new MemoryStorage();
+			const userId = await seedUser(db);
+			const { upload, storageKey } = await createPendingUpload(db, {
+				name: "reads.fq",
+				type: "reads",
+				userId,
+				expectedSize: ILLUMINA_FASTQ.length,
+			});
+			await storage.write(storageKey, bodyOf(ILLUMINA_FASTQ));
+
+			const finalized = await Promise.all(
+				Array.from({ length: 4 }, () =>
+					finalizePendingUpload(db, storage, testLogger, upload.id, userId),
+				),
+			);
+
+			const [run] = await db.select().from(runs);
+			expect(finalized.map((result) => result.run)).toEqual(
+				Array(4).fill({ id: run?.id, name: run?.name }),
+			);
+		});
+
 		it("finalizes a file that is not Illumina with null fields", async () => {
 			const upload = await finalize("@read1\nACGT\n+\nIIII\n");
 

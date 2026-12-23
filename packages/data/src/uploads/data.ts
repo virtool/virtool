@@ -586,9 +586,9 @@ export async function createPendingUpload(
  * cancel.
  *
  * A reads upload also has its first FASTQ header recorded, and the instrument
- * and run it names are created if they are new. The header is written by the
- * update that makes the row ready, so {@link createSample} can never use an
- * upload before its instrument is known. A failure in this detection is logged
+ * and run it names are created if they are new. All of this is in place once the
+ * row is ready, so {@link createSample} can never use an upload before its
+ * instrument and run are known. A failure in this detection is logged
  * and never fails the finalize.
  *
  * Idempotent: a row already finalized is returned unchanged, so a retried
@@ -641,6 +641,19 @@ export async function finalizePendingUpload(
 			? await detectHeader(storage, logger, row.id, row.storageKey)
 			: null;
 
+	// Before the row is ready, so a sample created from the upload always finds
+	// its run. A cancellation that wins the race below leaves a run with no files.
+	if (header) {
+		try {
+			await upsertInstrumentAndRun(db, header, row.userId);
+		} catch (err) {
+			logger.error(
+				{ err, uploadId: row.id },
+				"failed to record the run of an upload",
+			);
+		}
+	}
+
 	// Conditional on the row still being active and unfinished so cancellation,
 	// reaping, and overlapping finalizes cannot race this transition.
 	const [finalized] = await db
@@ -684,17 +697,6 @@ export async function finalizePendingUpload(
 		}
 
 		throw new UploadNotFoundError();
-	}
-
-	if (header) {
-		try {
-			await upsertInstrumentAndRun(db, header, finalized.userId);
-		} catch (err) {
-			logger.error(
-				{ err, uploadId: finalized.id },
-				"failed to record the run of an upload",
-			);
-		}
 	}
 
 	await emit("uploads", finalized.id, "create");
