@@ -16,6 +16,7 @@ import { createLogger } from "@virtool/logger";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { forcedPasswordReset } from "./bodies/forced-password-reset";
 import { executeDataMigration } from "./run";
+import { restoreRetiredUserSchema } from "./test/retiredSchema";
 
 let database: TestDatabase;
 let db: Db;
@@ -23,6 +24,7 @@ let db: Db;
 beforeAll(async () => {
 	database = await createTestDatabase();
 	db = database.db;
+	await restoreRetiredUserSchema(database.client);
 	// The body runs against the schema of its paired migration, which still has
 	// this column.
 	await database.client`

@@ -252,6 +252,18 @@ columns are gone. Read and remediate the findings by code:
 | `removed_upload_not_deleted` | `upload:<id>`        | The upload is marked as removed, but it has no deletion time.           |
 | `unmatched_sample_upload`    | `sample-upload:<id>` | An existing sample names the upload, but none of the sample's reads do. |
 
+`username_assignment@1` checks that every set-up user has a username and that no
+pending invitation has one. The next migration enforces this and drops the
+`handle` and `display_username` columns of `users`. The audit changes nothing.
+Before you deploy it, make sure that every server runs version 42.67.0 or later.
+Earlier servers fail when the columns are gone. Its findings use the `user:<id>`
+subject and these codes:
+
+| Code                      | Problem                              |
+| ------------------------- | ------------------------------------ |
+| `set_up_without_username` | A set-up user has no username.       |
+| `pending_has_username`    | A pending invitation has a username. |
+
 ## Metrics
 
 `serve` exposes `GET /metrics` on port 9950 and `run` on port 9900. Set

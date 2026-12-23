@@ -35,6 +35,26 @@ export async function restoreRetiredUploadSchema(
 	`;
 }
 
+/**
+ * Add the `users` columns that a migration has dropped to a test database.
+ *
+ * A data migration that runs before the drop reads them, but a test database
+ * has only the current schema.
+ */
+export async function restoreRetiredUserSchema(
+	client: PgClient,
+): Promise<void> {
+	await client`
+		ALTER TABLE public.users
+			ADD COLUMN handle text DEFAULT '' NOT NULL,
+			ADD COLUMN display_username text
+	`;
+	await client`
+		CREATE UNIQUE INDEX users_handle_lower_unique
+		ON public.users USING btree (lower(handle)) WHERE handle <> ''
+	`;
+}
+
 /** `sample_uploads`, which a migration dropped. */
 export const sampleUploads = pgTable("sample_uploads", {
 	id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),

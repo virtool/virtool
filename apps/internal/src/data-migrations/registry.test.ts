@@ -19,6 +19,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { DATA_MIGRATIONS } from "./registry";
 import { executeDataMigration } from "./run";
+import { restoreRetiredUserSchema } from "./test/retiredSchema";
 
 let database: TestDatabase;
 let db: Db;
@@ -31,6 +32,12 @@ const password = Buffer.from(
 beforeAll(async () => {
 	database = await createTestDatabase();
 	db = database.db;
+	await restoreRetiredUserSchema(database.client);
+	// The body accepts set-up users without a username, so lift the constraint
+	// that a later migration adds.
+	await database.client`
+		ALTER TABLE public.users DROP CONSTRAINT username_matches_lifecycle_state
+	`;
 }, 60_000);
 
 afterAll(async () => {
