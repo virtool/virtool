@@ -84,7 +84,7 @@ async function seedUpload(
 				createdAt: new Date(),
 				name: "reads.fq.gz",
 				nameOnDisk: "abc-reads.fq.gz",
-				ready: true,
+				state: "ready",
 				size: 5,
 				storageKey: "uploads/abc",
 				type: "reads",

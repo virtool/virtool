@@ -158,7 +158,7 @@ async function seedUpload(
 			createdAt: new Date(),
 			name: "reads.fq.gz",
 			nameOnDisk: `disk-${Math.random()}`,
-			ready: true,
+			state: "ready",
 			size: 10,
 			type: "reads",
 			uploadedAt: new Date(),
@@ -338,7 +338,7 @@ describe("initUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, result.uploadId));
-		expect(row?.ready).toBe(false);
+		expect(row?.state).toBe("uploading");
 		expect(row?.userId).toBe(userId);
 		expect(row?.expectedSize).toBe(4096);
 		expect(presignUpload).toHaveBeenCalledWith(
@@ -420,7 +420,7 @@ describe("finalizeChunkedUpload", () => {
 	it("queues the caller's upload for processing with the stored size", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			storageKey: "uploads/finalize",
 		});
 		await storage.write("uploads/finalize", bodyOf("hello"));
@@ -435,7 +435,7 @@ describe("finalizeChunkedUpload", () => {
 	it("maps an upload whose bytes never arrived to a 409", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			storageKey: "uploads/missing",
 		});
 
@@ -451,7 +451,7 @@ describe("finalizeChunkedUpload", () => {
 	it("maps a commit that does not match the declared size to a 409", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			storageKey: "uploads/short",
 			expectedSize: 5,
 		});
@@ -490,7 +490,7 @@ describe("cancelChunkedUpload", () => {
 	it("deletes the caller's unfinished upload", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			storageKey: "uploads/cancel",
 		});
 

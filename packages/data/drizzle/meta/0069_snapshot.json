@@ -1,5 +1,5 @@
 {
-  "id": "35f60651-aabe-4f04-9810-1f9d5a65ddd1",
+  "id": "6ff9d7aa-8571-42e9-93b0-80bb5ddb4cf6",
   "prevId": "b3025d6b-fb78-49d2-8750-7a1720fd7ef9",
   "version": "7",
   "dialect": "postgresql",
@@ -5676,21 +5676,11 @@
           "name": "state",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "generated": {
-            "as": "case when \"uploads\".\"ready\" then 'ready' when \"uploads\".\"error\" is not null then 'failed' when \"uploads\".\"task_id\" is not null then 'processing' else 'uploading' end",
-            "type": "stored"
-          }
+          "notNull": false
         },
         "storage_key": {
           "name": "storage_key",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "task_id": {
-          "name": "task_id",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -5727,19 +5717,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "uploads_task_id_fkey": {
-          "name": "uploads_task_id_fkey",
-          "tableFrom": "uploads",
-          "tableTo": "tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5765,9 +5742,13 @@
           "name": "ck_uploads_type",
           "value": "\"uploads\".\"type\" in ('reference', 'reads', 'subtraction')"
         },
+        "ck_uploads_state": {
+          "name": "ck_uploads_state",
+          "value": "\"uploads\".\"state\" in ('failed', 'processing', 'ready', 'uploading')"
+        },
         "ck_uploads_error": {
           "name": "ck_uploads_error",
-          "value": "\"uploads\".\"error\" is null or (\"uploads\".\"task_id\" is not null and not \"uploads\".\"ready\")"
+          "value": "\"uploads\".\"error\" is null or \"uploads\".\"state\" = 'failed'"
         },
         "ck_uploads_header_complete": {
           "name": "ck_uploads_header_complete",

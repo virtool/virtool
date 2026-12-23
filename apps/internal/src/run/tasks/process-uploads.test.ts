@@ -15,7 +15,7 @@ import { streamOf } from "@virtool/storage/test/fixtures";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { runTask } from "../framework/run";
 import { acquireOrThrow, createTaskTestContext } from "../testing/tasks";
-import { processUploadTask } from "./process-upload";
+import { processUploadsTask } from "./process-uploads";
 
 const logger: Logger = createLogger({ name: "test", level: "silent" });
 
@@ -59,33 +59,20 @@ async function run(signal = new AbortController().signal) {
 	return runTask({
 		ctx: createTaskTestContext({ db, storage }),
 		db,
-		def: processUploadTask,
+		def: processUploadsTask,
 		logger,
 		signal,
-		task: await acquireOrThrow(db, "process_upload"),
+		task: await acquireOrThrow(db, "process_uploads"),
 	});
 }
 
-describe("processUploadTask", () => {
-	it("makes the upload it was queued for ready", async () => {
+describe("processUploadsTask", () => {
+	it("makes a finalized upload ready", async () => {
 		const uploadId = await finalizeUpload();
 
 		expect(await run()).toEqual({ status: "completed" });
 		expect(await getUpload(db, uploadId)).toMatchObject({ state: "ready" });
 	});
-
-	it("fails the upload when the task fails", async () => {
-		const uploadId = await finalizeUpload();
-		storage.read = () => {
-			throw new Error("storage is down");
-		};
-
-		expect(await run()).toMatchObject({ status: "failed" });
-		expect(await getUpload(db, uploadId)).toMatchObject({
-			error: "The file could not be processed.",
-			state: "failed",
-		});
-	}, 20_000);
 
 	it("leaves the upload processing when the task is aborted", async () => {
 		const uploadId = await finalizeUpload();

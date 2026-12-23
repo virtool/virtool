@@ -33,6 +33,7 @@ import {
 	not,
 	or,
 	type SQL,
+	sql,
 } from "drizzle-orm";
 import { getPageCount, getPageOffset } from "../db/pagination";
 import type { Db, DbOrTx } from "../db/pg";
@@ -157,9 +158,6 @@ export class UploadNotReadyError extends AppError {
 		);
 	}
 }
-
-/** The reason given to users when processing fails for no fault of the file. */
-export const UPLOAD_PROCESSING_ERROR = "The file could not be processed.";
 
 /** The SQL condition that matches upload rows that are not deleted. */
 export function whereUploadNotDeleted(): SQL {
@@ -532,8 +530,8 @@ export async function createUpload(
 				createdAt: now,
 				name: values.name,
 				nameOnDisk,
-				ready: true,
 				size,
+				state: "ready",
 				storageKey,
 				type: values.type,
 				uploadedAt: now,
@@ -594,7 +592,6 @@ export async function createPendingUpload(
 				expectedSize: values.expectedSize,
 				name: values.name,
 				nameOnDisk,
-				ready: false,
 				storageKey,
 				type: values.type,
 				userId: values.userId,
@@ -610,7 +607,7 @@ export async function createPendingUpload(
 
 /**
  * Finalize a chunked upload once its bytes are committed to storage, and queue
- * the task that processes it.
+ * it for processing.
  *
  * The row must belong to `userId` and still be unfinished; a mismatch reads as
  * {@link UploadNotFoundError}, so one user cannot finalize another's upload or
@@ -623,7 +620,7 @@ export async function createPendingUpload(
  * and is rejected with {@link UploadSizeMismatchError} rather than processed as
  * a truncated file. The row is left unfinished for the client to cancel.
  *
- * The returned upload is `processing`. It can't be used until the task makes it
+ * The returned upload is `processing`. It can't be used until a task makes it
  * `ready`.
  *
  * Idempotent: a row already finalized is returned unchanged, so a retried
@@ -697,9 +694,13 @@ async function fetchOwnedUpload(
 }
 
 /**
- * Queue a `process_upload` task for an upload in the state `from`, or return
- * `null` if it has left that state. The task and the row that names it commit
- * together, so an upload is never `processing` without a task.
+ * Move an upload from the state `from` to `processing`, or return `null` if it
+ * has left that state.
+ *
+ * Also queues a `process_uploads` task. The task isn't tied to this upload: it
+ * works through every upload that is processing. One is queued for each upload
+ * so that the queue grows with the work, and it commits with the new state, so
+ * it can't look before the upload is there to find.
  */
 async function startProcessing(
 	db: Db,
@@ -708,9 +709,9 @@ async function startProcessing(
 	values: Partial<Pick<UploadRow, "size" | "uploadedAt">> = {},
 ): Promise<UploadRow | null> {
 	return db.transaction(async (tx) => {
-		const [locked] = await tx
-			.select({ id: uploadsTable.id })
-			.from(uploadsTable)
+		const [row] = await tx
+			.update(uploadsTable)
+			.set({ ...values, error: null, state: "processing" })
 			.where(
 				and(
 					eq(uploadsTable.id, uploadId),
@@ -718,23 +719,15 @@ async function startProcessing(
 					whereUploadNotDeleted(),
 				),
 			)
-			.for("no key update");
+			.returning();
 
-		if (!locked) {
+		if (!row) {
 			return null;
 		}
 
-		const taskId = await createTask(tx, "process_upload", {
-			upload_id: uploadId,
-		});
+		await createTask(tx, "process_uploads");
 
-		return takeFirstOrThrow(
-			await tx
-				.update(uploadsTable)
-				.set({ ...values, error: null, taskId })
-				.where(eq(uploadsTable.id, uploadId))
-				.returning(),
-		);
+		return row;
 	});
 }
 
@@ -771,78 +764,76 @@ export async function getUpload(db: DbOrTx, uploadId: number): Promise<Upload> {
 	return fetchUpload(db, row);
 }
 
-/**
- * Matches the upload that a `process_upload` task holds. A deleted upload, or
- * one whose processing was retried by a newer task, doesn't match.
- */
-function whereUploadHeldBy(uploadId: number, taskId: number): SQL {
+/** Matches uploads that are waiting for a `process_uploads` task. */
+function whereUploadProcessing(): SQL {
 	return and(
-		eq(uploadsTable.id, uploadId),
-		eq(uploadsTable.taskId, taskId),
 		eq(uploadsTable.state, "processing"),
 		whereUploadNotDeleted(),
 	) as SQL;
 }
 
-/** Fetch the upload that a `process_upload` task holds, or `null`. */
-export async function getHeldUpload(
-	db: Db,
-	uploadId: number,
-	taskId: number,
-): Promise<UploadRow | null> {
+/**
+ * Pick any upload that needs processing, or return `null` if there are none.
+ *
+ * Nothing claims the upload. The pick is random so that tasks running at the
+ * same time rarely choose the same one, and processing one twice is harmless.
+ */
+export async function pickProcessingUpload(db: Db): Promise<UploadRow | null> {
 	const [row] = await db
 		.select()
 		.from(uploadsTable)
-		.where(whereUploadHeldBy(uploadId, taskId));
+		.where(whereUploadProcessing())
+		.orderBy(sql`random()`)
+		.limit(1);
 
 	return row ?? null;
 }
 
 /**
- * Make an upload ready and record what its task found. Does nothing if the task
- * no longer holds the upload.
+ * Make an upload ready and record its header. Does nothing if the upload is no
+ * longer processing.
  */
 export async function completeUploadProcessing(
 	db: Db,
 	uploadId: number,
-	taskId: number,
 	header: UploadHeader | null,
 ): Promise<void> {
-	await updateHeldUpload(db, uploadId, taskId, {
+	await updateProcessingUpload(db, uploadId, {
 		headerFlowcell: header?.flowcell ?? null,
 		headerInstrument: header?.instrument ?? null,
 		headerLane: header?.lane ?? null,
 		headerReadSide: header?.readSide ?? null,
 		headerRunNumber: header?.runNumber ?? null,
-		ready: true,
+		state: "ready",
 	});
 }
 
 /**
- * Record why an upload could not be processed. Does nothing if the task no
- * longer holds the upload.
+ * Record why an upload could not be processed. Does nothing if the upload is no
+ * longer processing.
  *
  * @param message - shown to users
  */
 export async function failUploadProcessing(
 	db: Db,
 	uploadId: number,
-	taskId: number,
 	message: string,
 ): Promise<void> {
-	await updateHeldUpload(db, uploadId, taskId, { error: message });
+	await updateProcessingUpload(db, uploadId, {
+		error: message,
+		state: "failed",
+	});
 }
 
-async function updateHeldUpload(
+async function updateProcessingUpload(
 	db: Db,
 	uploadId: number,
-	taskId: number,
 	values: Partial<typeof uploadsTable.$inferInsert>,
 ): Promise<void> {
 	const updated = await db
 		.update(uploadsTable)
 		.set(values)
-		.where(whereUploadHeldBy(uploadId, taskId))
+		.where(and(eq(uploadsTable.id, uploadId), whereUploadProcessing()))
 		.returning({ id: uploadsTable.id });
 
 	if (updated.length > 0) {
@@ -851,36 +842,30 @@ async function updateHeldUpload(
 }
 
 /**
- * Fail `processing` uploads whose task has ended, and return their ids.
- *
- * A task records its result on the upload before it ends, so this only finds
- * uploads whose task could not.
+ * Queue a `process_uploads` task if uploads need processing and no task is
+ * coming for them, which happens when a task fails. Returns whether it did.
  */
-export async function failStrandedUploads(db: Db): Promise<number[]> {
-	const failed = await db
-		.update(uploadsTable)
-		.set({ error: UPLOAD_PROCESSING_ERROR })
-		.where(
-			and(
-				eq(uploadsTable.state, "processing"),
-				whereUploadNotDeleted(),
-				not(
-					exists(
-						db
-							.select({ id: tasks.id })
-							.from(tasks)
-							.where(and(eq(tasks.id, uploadsTable.taskId), isTaskActive())),
-					),
-				),
-			),
-		)
-		.returning({ id: uploadsTable.id });
+export async function requeueUploadProcessing(db: Db): Promise<boolean> {
+	const [[waiting], [active]] = await Promise.all([
+		db
+			.select({ id: uploadsTable.id })
+			.from(uploadsTable)
+			.where(whereUploadProcessing())
+			.limit(1),
+		db
+			.select({ id: tasks.id })
+			.from(tasks)
+			.where(and(eq(tasks.type, "process_uploads"), isTaskActive()))
+			.limit(1),
+	]);
 
-	const ids = failed.map(({ id }) => id);
+	if (!waiting || active) {
+		return false;
+	}
 
-	await Promise.all(ids.map((id) => emit("uploads", id, "update")));
+	await createTask(db, "process_uploads");
 
-	return ids;
+	return true;
 }
 
 /**

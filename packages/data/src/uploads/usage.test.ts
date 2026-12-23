@@ -43,7 +43,7 @@ async function seedUpload(
 			createdAt: new Date(),
 			name: `reads-${seeded}.fq.gz`,
 			nameOnDisk: `disk-${seeded}`,
-			ready: true,
+			state: "ready",
 			size: 10,
 			storageKey: `uploads/upload-${seeded}`,
 			type: "reads",
@@ -96,20 +96,23 @@ describe("recordUploadUsage", () => {
 	});
 
 	it("keeps a young unfinished upload without its size", async () => {
-		await seedUpload({ ready: false, createdAt: new Date(Date.now() - DAY) });
+		await seedUpload({
+			state: "uploading",
+			createdAt: new Date(Date.now() - DAY),
+		});
 
 		await expect(record()).resolves.toMatchObject({ ...EMPTY, keptCount: 1 });
 	});
 
 	it("keeps an unfinished upload with no creation time", async () => {
-		await seedUpload({ ready: false, createdAt: null });
+		await seedUpload({ state: "uploading", createdAt: null });
 
 		await expect(record()).resolves.toMatchObject({ ...EMPTY, keptCount: 1 });
 	});
 
 	it("counts a stale unfinished upload as pending without its size", async () => {
 		await seedUpload({
-			ready: false,
+			state: "uploading",
 			createdAt: new Date(Date.now() - 31 * DAY),
 		});
 
@@ -161,7 +164,10 @@ describe("recordUploadUsage", () => {
 		await seedUpload({ size: 20 });
 		await seedUpload({ deletedAt: new Date(), size: 30 });
 		await seedUpload({ deletedAt: new Date(), size: 40 });
-		await seedUpload({ ready: false, createdAt: new Date(Date.now() - DAY) });
+		await seedUpload({
+			state: "uploading",
+			createdAt: new Date(Date.now() - DAY),
+		});
 
 		await expect(record()).resolves.toMatchObject({
 			keptCount: 3,

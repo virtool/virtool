@@ -22,7 +22,6 @@ import {
 	claimTask,
 	createTaskTestContext,
 	readTaskRow,
-	seedTaskRow,
 } from "../testing/tasks";
 import { reapOrphanedUploadsTask } from "./reap-orphaned-uploads";
 import type { TaskContext } from "./registry";
@@ -80,7 +79,7 @@ async function seedUpload(
 			createdAt: new Date(Date.now() - (ageDays * 24 + 1) * HOUR),
 			name: `reads-${index}.fq.gz`,
 			nameOnDisk: `disk-${index}`,
-			ready: false,
+			state: "uploading",
 			size: 10,
 			storageKey: key,
 			type: "reads",
@@ -98,7 +97,7 @@ async function seedUpload(
 
 /** Seed a finished upload that is marked as deleted and still has its object. */
 function seedDeleted(index: number) {
-	return seedUpload(index, 0, { deletedAt: new Date(), ready: true });
+	return seedUpload(index, 0, { deletedAt: new Date(), state: "ready" });
 }
 
 async function findUpload(uploadId: number) {
@@ -196,7 +195,7 @@ describe("reapOrphanedUploadsTask", () => {
 	it("records the upload usage after the sweep", async () => {
 		await seedUpload(0);
 		await seedDeleted(1);
-		await seedUpload(2, 0, { ready: true, size: 25 });
+		await seedUpload(2, 0, { state: "ready", size: 25 });
 
 		const { task } = await run();
 
@@ -249,19 +248,15 @@ describe("reapOrphanedUploadsTask", () => {
 		}
 	});
 
-	it("fails uploads stranded by an ended task, even when the sweep is disabled", async () => {
+	it("requeues processing for waiting uploads, even when the sweep is disabled", async () => {
 		await seedSettings(db, { uploadSweepEnabled: false });
-
-		const taskId = await seedTaskRow(db, "process_upload");
-		await db
-			.update(tasks)
-			.set({ complete: true, error: "Error: crashed" })
-			.where(eq(tasks.id, taskId));
-		const { id } = await seedUpload(0, 0, { taskId });
+		await seedUpload(0, 0, { state: "processing" });
 
 		await run();
 
-		expect(await findUpload(id)).toMatchObject({ state: "failed" });
+		expect(
+			await db.select().from(tasks).where(eq(tasks.type, "process_uploads")),
+		).toHaveLength(1);
 	});
 
 	it("completes with nothing to delete", async () => {

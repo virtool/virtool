@@ -115,7 +115,7 @@ describe("public upload lifecycle", () => {
 			concurrency: 4,
 		});
 		const [row] = await db.select().from(uploads);
-		expect(row).toMatchObject({ expectedSize: 5, ready: false, userId });
+		expect(row).toMatchObject({ expectedSize: 5, state: "uploading", userId });
 	});
 
 	it.each([1025, MAX_UPLOAD_SIZE + 1])(

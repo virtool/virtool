@@ -32,11 +32,10 @@ import { getBackendPid, waitForLockWait } from "../test/locks";
 import { testLogger } from "../test/logger";
 import {
 	cancelPendingUpload,
-	completeUploadProcessing,
 	createPendingUpload,
 	createUpload,
 	deleteUpload,
-	failStrandedUploads,
+	failUploadProcessing,
 	finalizePendingUpload,
 	findUploads,
 	getDeletedUploadSweepReport,
@@ -45,6 +44,7 @@ import {
 	lockUnclaimedUploads,
 	lockUploadForUse,
 	reapStaleUploads,
+	requeueUploadProcessing,
 	retryUploadProcessing,
 	sweepDeletedUploads,
 	UploadIncompleteError,
@@ -146,7 +146,7 @@ async function seedUpload(
 			createdAt: new Date(),
 			name: "reads.fq.gz",
 			nameOnDisk: `disk-${Math.random()}`,
-			ready: true,
+			state: "ready",
 			size: 10,
 			storageKey: `uploads/${Math.random()}`,
 			type: "reads",
@@ -195,7 +195,7 @@ describe("createUpload", () => {
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
 
-		expect(row?.ready).toBe(true);
+		expect(row?.state).toBe("ready");
 		expect(row?.storageKey).toMatch(/^uploads\/[0-9a-f]{32}$/);
 		expect(await storage.size(row?.storageKey ?? "")).toBe(5);
 	});
@@ -248,7 +248,7 @@ describe("getUploadFile", () => {
 
 	it("returns null for pending and deleted uploads", async () => {
 		const userId = await seedUser(db);
-		const pending = await seedUpload(userId, { ready: false });
+		const pending = await seedUpload(userId, { state: "uploading" });
 		const deleted = await seedUpload(userId, { deletedAt: new Date() });
 
 		await expect(getUploadFile(db, pending.id)).resolves.toBeNull();
@@ -284,7 +284,7 @@ describe("findUploads", () => {
 			name: "newer.fq.gz",
 			createdAt: new Date("2022-02-01T00:00:00Z"),
 		});
-		await seedUpload(userId, { name: "pending.fq.gz", ready: false });
+		await seedUpload(userId, { name: "pending.fq.gz", state: "uploading" });
 		await seedUpload(userId, { name: "deleted.fq.gz", deletedAt: new Date() });
 		const held = await seedUpload(userId, { name: "held.fq.gz" });
 		await seedPendingRead(held.id);
@@ -986,7 +986,7 @@ describe("createPendingUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
-		expect(row?.ready).toBe(false);
+		expect(row?.state).toBe("uploading");
 		expect(row?.storageKey).toBe(storageKey);
 		expect(row?.expectedSize).toBe(5);
 
@@ -1017,13 +1017,8 @@ describe("finalizePendingUpload", () => {
 
 		expect(finalized).toMatchObject({ size: 5, state: "processing" });
 
-		const [row] = await db.select().from(uploadsTable);
 		expect(await db.select().from(tasks)).toMatchObject([
-			{
-				context: { upload_id: upload.id },
-				id: row?.taskId,
-				type: "process_upload",
-			},
+			{ type: "process_uploads" },
 		]);
 
 		const list = await findUploads(db, { page: 1, perPage: 25, type: "reads" });
@@ -1051,7 +1046,7 @@ describe("finalizePendingUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
-		expect(row?.ready).toBe(false);
+		expect(row?.state).toBe("uploading");
 	});
 
 	it("throws when the object was never committed, leaving the row unfinished", async () => {
@@ -1071,7 +1066,7 @@ describe("finalizePendingUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
-		expect(row?.ready).toBe(false);
+		expect(row?.state).toBe("uploading");
 	});
 
 	it("does not finalize another user's upload", async () => {
@@ -1140,33 +1135,23 @@ describe("finalizePendingUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, upload.id));
-		expect(row).toMatchObject({ ready: false, deletedAt: expect.any(Date) });
+		expect(row).toMatchObject({
+			state: "uploading",
+			deletedAt: expect.any(Date),
+		});
 	});
 });
 
 describe("upload processing", () => {
-	/** Seed an upload held by an unfinished `process_upload` task. */
-	async function seedProcessing(
-		overrides: SeedOverrides = {},
-		task: Partial<typeof tasks.$inferInsert> = {},
-	): Promise<{ taskId: number; uploadId: number }> {
-		const { id: taskId } = takeFirstOrThrow(
-			await db
-				.insert(tasks)
-				.values({ created_at: new Date(), type: "process_upload", ...task })
-				.returning({ id: tasks.id }),
-		);
-		const upload = await seedUpload(await seedUser(db), {
-			ready: false,
-			taskId,
+	async function seedProcessing(overrides: SeedOverrides = {}) {
+		return seedUpload(await seedUser(db), {
+			state: "processing",
 			...overrides,
 		});
-
-		return { taskId, uploadId: upload.id };
 	}
 
 	it("lists processing and failed uploads unless only ready ones are asked for", async () => {
-		const { uploadId } = await seedProcessing();
+		const { id: uploadId } = await seedProcessing();
 
 		expect(
 			(await findUploads(db, { page: 1, perPage: 25 })).items,
@@ -1178,9 +1163,13 @@ describe("upload processing", () => {
 
 	it.each([
 		["processing", {}, "File is still being processed."],
-		["failed", { error: "Damaged." }, "File could not be processed."],
+		[
+			"failed",
+			{ error: "Damaged.", state: "failed" as const },
+			"File could not be processed.",
+		],
 	])("refuses to use a %s upload", async (_, overrides, message) => {
-		const { uploadId } = await seedProcessing(overrides);
+		const { id: uploadId } = await seedProcessing(overrides);
 
 		await expect(lockUnclaimedUploads(db, [uploadId])).rejects.toThrow(message);
 		await expect(lockUploadForUse(db, uploadId, "reads")).rejects.toThrow(
@@ -1189,7 +1178,7 @@ describe("upload processing", () => {
 	});
 
 	it("does not cancel or reap a processing upload", async () => {
-		const { uploadId } = await seedProcessing({ createdAt: new Date(0) });
+		const { id: uploadId } = await seedProcessing({ createdAt: new Date(0) });
 		const { userId } = takeFirstOrThrow(await db.select().from(uploadsTable));
 		const storage = new MemoryStorage();
 
@@ -1202,46 +1191,48 @@ describe("upload processing", () => {
 		});
 	});
 
-	it("queues a new task when a failed upload is retried", async () => {
-		const { taskId, uploadId } = await seedProcessing({ error: "Damaged." });
+	it("queues a task when a failed upload is retried", async () => {
+		const { id } = await seedProcessing({ error: "Damaged.", state: "failed" });
 
-		expect(await retryUploadProcessing(db, uploadId)).toMatchObject({
+		expect(await retryUploadProcessing(db, id)).toMatchObject({
 			error: null,
 			state: "processing",
 		});
-
-		const [row] = await db.select().from(uploadsTable);
-		expect(row?.taskId).not.toBe(taskId);
-
-		// The first task no longer holds the upload.
-		await completeUploadProcessing(db, uploadId, taskId, null);
-		expect(await getUpload(db, uploadId)).toMatchObject({
-			state: "processing",
-		});
+		expect(await db.select().from(tasks)).toMatchObject([
+			{ type: "process_uploads" },
+		]);
 	});
 
 	it("does not queue a task when the upload has not failed", async () => {
-		const { uploadId } = await seedProcessing();
+		const { id } = await seedProcessing();
 
-		await retryUploadProcessing(db, uploadId);
+		await retryUploadProcessing(db, id);
 
-		expect(await db.select().from(tasks)).toHaveLength(1);
+		expect(await db.select().from(tasks)).toHaveLength(0);
 	});
 
-	it("fails only processing uploads whose task has ended", async () => {
-		const active = await seedProcessing();
-		expect(await failStrandedUploads(db)).toEqual([]);
+	it("does not change the result of an upload that is no longer processing", async () => {
+		const { id } = await seedProcessing({ state: "ready" });
 
-		await db
-			.update(tasks)
-			.set({ complete: true, error: "Error: crashed" })
-			.where(eq(tasks.id, active.taskId));
+		await failUploadProcessing(db, id, "Damaged.");
 
-		expect(await failStrandedUploads(db)).toEqual([active.uploadId]);
-		expect(await getUpload(db, active.uploadId)).toMatchObject({
-			error: "The file could not be processed.",
-			state: "failed",
+		expect(await getUpload(db, id)).toMatchObject({
+			error: null,
+			state: "ready",
 		});
+	});
+
+	it("requeues processing only while uploads wait and no task is active", async () => {
+		expect(await requeueUploadProcessing(db)).toBe(false);
+
+		await seedProcessing();
+
+		expect(await requeueUploadProcessing(db)).toBe(true);
+		expect(await requeueUploadProcessing(db)).toBe(false);
+
+		await db.update(tasks).set({ complete: true, error: "Error: crashed" });
+
+		expect(await requeueUploadProcessing(db)).toBe(true);
 	});
 });
 
@@ -1313,7 +1304,7 @@ describe("cancelPendingUpload", () => {
 		const userId = await seedUser(db);
 		const storage = new MemoryStorage();
 		const ready = await seedUpload(userId, {
-			ready: true,
+			state: "ready",
 			storageKey: "uploads/finalized",
 		});
 		await storage.write("uploads/finalized", bodyOf("hello"));
@@ -1358,18 +1349,18 @@ describe("reapStaleUploads", () => {
 		const userId = await seedUser(db);
 
 		const stale = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			createdAt: secondsAgoDate(WINDOW_SECONDS * 2),
 			storageKey: "uploads/stale",
 		});
 		await storage.write("uploads/stale", bodyOf("reads"));
 
 		const recent = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			createdAt: new Date(),
 		});
 		const ready = await seedUpload(userId, {
-			ready: true,
+			state: "ready",
 			createdAt: secondsAgoDate(WINDOW_SECONDS * 2),
 		});
 
@@ -1401,7 +1392,7 @@ describe("reapStaleUploads", () => {
 		const storage = new MemoryStorage();
 		const userId = await seedUser(db);
 		const stale = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			createdAt: secondsAgoDate(WINDOW_SECONDS * 2),
 			storageKey: "uploads/stale",
 		});
@@ -1428,7 +1419,7 @@ describe("reapStaleUploads", () => {
 		const createdAt = secondsAgoDate(WINDOW_SECONDS * 2);
 
 		const read = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			createdAt,
 			storageKey: "uploads/read",
 		});

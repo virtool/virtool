@@ -17,7 +17,7 @@ import {
 	finalizePendingUpload,
 	getUpload,
 } from "./data";
-import { processUpload } from "./process";
+import { processUploads } from "./process";
 import { ILLUMINA_FASTQ, ILLUMINA_HEADER } from "./test/fixtures";
 
 let database: TestDatabase;
@@ -42,13 +42,13 @@ beforeEach(async () => {
 	storage = new MemoryStorage();
 });
 
-/** Finalize an upload of `contents`, and return it with the task it queued. */
+/** Finalize an upload of `contents` and return its id. */
 async function finalize(
 	contents: Uint8Array | string,
 	type: UploadType = "reads",
-): Promise<{ taskId: number; uploadId: number }> {
+): Promise<number> {
 	const bytes = Buffer.from(contents);
-	const userId = await seedUser(db);
+	const userId = await seedUser(db, { username: crypto.randomUUID() });
 	const { upload, storageKey } = await createPendingUpload(db, {
 		name: "reads.fq",
 		type,
@@ -63,24 +63,21 @@ async function finalize(
 	);
 	await finalizePendingUpload(db, storage, upload.id, userId);
 
-	const task = takeFirstOrThrow(await db.select().from(tasks));
-
-	return { taskId: task.id, uploadId: upload.id };
+	return upload.id;
 }
 
-function process(held: { taskId: number; uploadId: number }) {
-	return processUpload(db, storage, testLogger, {
-		...held,
+function process(signal = new AbortController().signal) {
+	return processUploads(db, storage, testLogger, {
 		retryDelaysMs: [0, 0],
-		signal: new AbortController().signal,
+		signal,
 	});
 }
 
-describe("processUpload", () => {
+describe("processUploads", () => {
 	it("records the header and creates the instrument and run", async () => {
-		const held = await finalize(ILLUMINA_FASTQ);
+		const uploadId = await finalize(ILLUMINA_FASTQ);
 
-		await process(held);
+		await process();
 
 		const run = takeFirstOrThrow(await db.select().from(runs));
 		expect(run).toMatchObject({
@@ -91,31 +88,41 @@ describe("processUpload", () => {
 		expect(await db.select().from(instruments)).toMatchObject([
 			{ id: run.instrumentId, serial: ILLUMINA_HEADER.instrument },
 		]);
-		expect(await getUpload(db, held.uploadId)).toMatchObject({
+		expect(await getUpload(db, uploadId)).toMatchObject({
 			header: ILLUMINA_HEADER,
 			run: { id: run.id, name: run.name },
 			state: "ready",
 		});
 	});
 
-	it("can run again for the same task", async () => {
-		const held = await finalize(ILLUMINA_FASTQ);
+	it("processes every upload, whatever happens to the others", async () => {
+		const damaged = await finalize(Buffer.from([0x1f, 0x8b, 0xff, 0xff, 0xff]));
+		const first = await finalize(ILLUMINA_FASTQ);
+		const second = await finalize(ILLUMINA_FASTQ);
 
-		await process(held);
-		await process(held);
+		await process();
+
+		expect(await getUpload(db, damaged)).toMatchObject({ state: "failed" });
+		expect(await getUpload(db, first)).toMatchObject({ state: "ready" });
+		expect(await getUpload(db, second)).toMatchObject({ state: "ready" });
+		expect(await db.select().from(runs)).toHaveLength(1);
+	});
+
+	it("can run more than once at the same time", async () => {
+		const uploadId = await finalize(ILLUMINA_FASTQ);
+
+		await Promise.all([process(), process()]);
 
 		expect(await db.select().from(runs)).toHaveLength(1);
-		expect(await getUpload(db, held.uploadId)).toMatchObject({
-			state: "ready",
-		});
+		expect(await getUpload(db, uploadId)).toMatchObject({ state: "ready" });
 	});
 
 	it("makes a file in an unrecognised format ready with no run", async () => {
-		const held = await finalize("@read1\nACGT\n+\nIIII\n");
+		const uploadId = await finalize("@read1\nACGT\n+\nIIII\n");
 
-		await process(held);
+		await process();
 
-		expect(await getUpload(db, held.uploadId)).toMatchObject({
+		expect(await getUpload(db, uploadId)).toMatchObject({
 			header: null,
 			run: null,
 			state: "ready",
@@ -123,31 +130,31 @@ describe("processUpload", () => {
 	});
 
 	it("does not read an upload that is not reads", async () => {
-		const held = await finalize(ILLUMINA_FASTQ, "subtraction");
+		const uploadId = await finalize(ILLUMINA_FASTQ, "subtraction");
 
-		await process(held);
+		await process();
 
-		expect(await getUpload(db, held.uploadId)).toMatchObject({
+		expect(await getUpload(db, uploadId)).toMatchObject({
 			header: null,
 			state: "ready",
 		});
 	});
 
 	it("fails a file that can't be decompressed", async () => {
-		const held = await finalize(
+		const uploadId = await finalize(
 			Buffer.from([0x1f, 0x8b, 0xff, 0xff, 0xff, 0xff]),
 		);
 
-		await process(held);
+		await process();
 
-		expect(await getUpload(db, held.uploadId)).toMatchObject({
+		expect(await getUpload(db, uploadId)).toMatchObject({
 			error: "The file is damaged and can't be decompressed.",
 			state: "failed",
 		});
 	});
 
 	it("retries a read that storage refuses", async () => {
-		const held = await finalize(ILLUMINA_FASTQ);
+		const uploadId = await finalize(ILLUMINA_FASTQ);
 		const read = storage.read.bind(storage);
 		let attempts = 0;
 		storage.read = (key) => {
@@ -158,30 +165,46 @@ describe("processUpload", () => {
 			return read(key);
 		};
 
-		await process(held);
+		await process();
 
-		expect(await getUpload(db, held.uploadId)).toMatchObject({
+		expect(await getUpload(db, uploadId)).toMatchObject({
 			state: "ready",
 		});
 	});
 
-	it("throws and leaves the upload processing when storage stays down", async () => {
-		const held = await finalize(ILLUMINA_FASTQ);
+	it("fails the upload when storage stays down", async () => {
+		const uploadId = await finalize(ILLUMINA_FASTQ);
 		storage.read = () => {
 			throw new Error("storage is down");
 		};
 
-		await expect(process(held)).rejects.toThrow("storage is down");
-		expect(await getUpload(db, held.uploadId)).toMatchObject({
+		await process();
+
+		expect(await getUpload(db, uploadId)).toMatchObject({
+			error: "The file could not be processed.",
+			state: "failed",
+		});
+	});
+
+	it("leaves the upload processing when it is interrupted", async () => {
+		const uploadId = await finalize(ILLUMINA_FASTQ);
+		const controller = new AbortController();
+		storage.read = () => {
+			controller.abort();
+			throw new Error("storage is down");
+		};
+
+		await expect(process(controller.signal)).rejects.toThrow();
+		expect(await getUpload(db, uploadId)).toMatchObject({
 			state: "processing",
 		});
 	});
 
 	it("does nothing to an upload deleted before it runs", async () => {
-		const held = await finalize(ILLUMINA_FASTQ);
-		await deleteUpload(db, storage, testLogger, held.uploadId);
+		const uploadId = await finalize(ILLUMINA_FASTQ);
+		await deleteUpload(db, storage, testLogger, uploadId);
 
-		await process(held);
+		await process();
 
 		expect(await db.select().from(runs)).toHaveLength(0);
 	});
