@@ -1,3 +1,9 @@
+## 42.62.14 (2026-12-24)
+
+### Maintenance
+
+- Share compression detection with the web app ([#4340](https://github.com/virtool/virtool/pull/4340))
+
 ## 42.62.13 (2026-12-21)
 
 ### Maintenance
