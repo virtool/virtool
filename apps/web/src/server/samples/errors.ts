@@ -2,6 +2,7 @@ import {
 	SampleFileDuplicateError,
 	SampleGroupNotFoundError,
 	SampleGroupRequiredError,
+	SampleInstrumentForbiddenError,
 	SampleLabelsNotFoundError,
 	SampleNameConflictError,
 	SampleNotFoundError,
@@ -9,6 +10,7 @@ import {
 } from "@virtool/data/samples/data";
 import {
 	UploadNotFoundError,
+	UploadNotReadyError,
 	UploadReservedError,
 } from "@virtool/data/uploads/data";
 
@@ -31,6 +33,13 @@ export function getSampleErrorResponse(
 	if (err instanceof SampleNotFoundError) {
 		return { status: 404, message: "Sample not found." };
 	}
+	if (err instanceof SampleInstrumentForbiddenError) {
+		return {
+			status: 403,
+			message:
+				"Only members of the groups that own the instrument can create samples from its files.",
+		};
+	}
 	if (err instanceof SampleNameConflictError) {
 		return { status: 400, message: "Sample name is already in use." };
 	}
@@ -45,6 +54,9 @@ export function getSampleErrorResponse(
 	}
 	if (err instanceof UploadNotFoundError) {
 		return { status: 400, message: "File does not exist." };
+	}
+	if (err instanceof UploadNotReadyError) {
+		return { status: 409, message: err.message };
 	}
 	if (err instanceof UploadReservedError) {
 		return { status: 400, message: "File is already reserved." };

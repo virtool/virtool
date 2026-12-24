@@ -15,6 +15,7 @@ import {
 	SubtractionUploadNotFoundError,
 	updateSubtraction,
 } from "@virtool/data/subtraction/data";
+import { UploadNotReadyError } from "@virtool/data/uploads/data";
 import { z } from "zod";
 import { authenticated, permission } from "../auth/policy";
 import { db, storage } from "../composition";
@@ -48,6 +49,9 @@ function rethrowAsHttp(err: unknown): never {
 	}
 	if (err instanceof SubtractionUploadNotFoundError) {
 		throw new ClientError("Upload does not exist.", 400);
+	}
+	if (err instanceof UploadNotReadyError) {
+		throw new ClientError(err.message, 409);
 	}
 	throw err;
 }

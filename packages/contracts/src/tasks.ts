@@ -33,6 +33,7 @@ export const OnDemandTaskName = z.enum([
 	"create_index",
 	"import_reference",
 	"install_hmms",
+	"process_uploads",
 ]);
 
 export type OnDemandTaskName = z.infer<typeof OnDemandTaskName>;

@@ -15,7 +15,9 @@ export const uploadServerFnMocks = {
 	deleteUploadFn: vi.fn(),
 	finalizeChunkedUploadFn: vi.fn(),
 	findUploadsFn: vi.fn(),
+	getUploadFn: vi.fn(),
 	initUploadFn: vi.fn(),
+	retryUploadProcessingFn: vi.fn(),
 };
 
 /** Sets up findUploads to resolve with a single page of the given uploads. */

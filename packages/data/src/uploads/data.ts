@@ -1,9 +1,12 @@
 import {
 	NON_TERMINAL_JOB_STATES,
+	type RunNested,
 	type SortDirection,
 	type Upload,
+	type UploadHeader,
 	type UploadSearchResult,
 	type UploadSortField,
+	type UploadState,
 	type UploadType,
 	type UserNested,
 } from "@virtool/contracts";
@@ -26,15 +29,19 @@ import {
 	isNotNull,
 	isNull,
 	lt,
+	ne,
 	not,
 	or,
 	type SQL,
+	sql,
 } from "drizzle-orm";
 import { getPageCount, getPageOffset } from "../db/pagination";
 import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
+import { instruments } from "../db/schema/instruments";
 import { jobs } from "../db/schema/jobs";
 import { legacyReferences } from "../db/schema/references";
+import { runs } from "../db/schema/runs";
 import { sampleReads } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { tasks } from "../db/schema/tasks";
@@ -43,7 +50,7 @@ import { users as usersTable } from "../db/schema/users";
 import { nowUtc, secondsAgo } from "../db/time";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
-import { isActive as isTaskActive } from "../tasks/data";
+import { createTask, isActive as isTaskActive } from "../tasks/data";
 import { selectSetUpUsername } from "../users/username";
 
 /** Fields needed to create an upload; `body` streams straight to storage. */
@@ -138,18 +145,41 @@ export class UploadIncompleteError extends AppError {}
  */
 export class UploadSizeMismatchError extends AppError {}
 
+/**
+ * Thrown when a resource is created from an upload that is still processing or
+ * that failed to process.
+ */
+export class UploadNotReadyError extends AppError {
+	constructor(state: "failed" | "processing") {
+		super(
+			state === "failed"
+				? "File could not be processed."
+				: "File is still being processed.",
+		);
+	}
+}
+
 /** The SQL condition that matches upload rows that are not deleted. */
 export function whereUploadNotDeleted(): SQL {
 	return isNull(uploadsTable.deletedAt);
 }
 
-/** Matches uploads of `type` that are finished and not deleted. */
-function whereUploadUsable(type: UploadType): SQL {
+/**
+ * Matches uploads of `type` that are finalized and not deleted. They may still
+ * be processing, so pass each state to {@link checkUploadReady}.
+ */
+function whereUploadFinalized(type: UploadType): SQL {
 	return and(
 		eq(uploadsTable.type, type),
-		eq(uploadsTable.ready, true),
+		ne(uploadsTable.state, "uploading"),
 		whereUploadNotDeleted(),
 	) as SQL;
+}
+
+function checkUploadReady(state: UploadState): void {
+	if (state === "failed" || state === "processing") {
+		throw new UploadNotReadyError(state);
+	}
 }
 
 /** Matches upload rows that are deleted. */
@@ -270,16 +300,43 @@ export async function purgeDeletedUploads(
 	return { objects: deletedKeys.length, rows: rows.length };
 }
 
-function toUpload(row: UploadRow, user: UserNested | null): Upload {
+function toUploadHeader(row: UploadRow): UploadHeader | null {
+	if (
+		row.headerFlowcell === null ||
+		row.headerInstrument === null ||
+		row.headerLane === null ||
+		row.headerRunNumber === null
+	) {
+		return null;
+	}
+
+	return {
+		flowcell: row.headerFlowcell,
+		instrument: row.headerInstrument,
+		lane: row.headerLane,
+		// A check constraint limits the column to these values.
+		readSide: row.headerReadSide as UploadHeader["readSide"],
+		runNumber: row.headerRunNumber,
+	};
+}
+
+function toUpload(
+	row: UploadRow,
+	user: UserNested | null,
+	run: RunNested | null,
+): Upload {
 	return {
 		id: row.id,
 		// Passed through, never defaulted. These columns are nullable, and an epoch
 		// date substituted for a missing one renders as a real instant in 1970
 		// rather than as the absence it is — `RelativeTime` renders null as nothing.
 		createdAt: row.createdAt,
+		error: row.error,
+		header: toUploadHeader(row),
 		name: row.name ?? "",
-		ready: row.ready,
+		run,
 		size: row.size ?? 0,
+		state: row.state,
 		type: row.type ?? "",
 		uploadedAt: row.uploadedAt,
 		user,
@@ -300,6 +357,46 @@ async function fetchUser(
 		.where(eq(usersTable.id, userId));
 
 	return row ?? null;
+}
+
+/** Matches the instrument that an upload's header names. */
+export function whereInstrumentOfUpload(): SQL {
+	return eq(instruments.serial, uploadsTable.headerInstrument);
+}
+
+/**
+ * Matches the run that an upload's header identifies, given a join on
+ * {@link whereInstrumentOfUpload}. At most one run matches.
+ */
+export function whereRunOfUpload(): SQL {
+	return and(
+		eq(runs.instrumentId, instruments.id),
+		eq(runs.runNumber, uploadsTable.headerRunNumber),
+		eq(runs.flowcell, uploadsTable.headerFlowcell),
+	) as SQL;
+}
+
+async function fetchRun(
+	db: DbOrTx,
+	uploadId: number,
+): Promise<RunNested | null> {
+	const [row] = await db
+		.select({ id: runs.id, name: runs.name })
+		.from(uploadsTable)
+		.innerJoin(instruments, whereInstrumentOfUpload())
+		.innerJoin(runs, whereRunOfUpload())
+		.where(eq(uploadsTable.id, uploadId));
+
+	return row ?? null;
+}
+
+async function fetchUpload(db: DbOrTx, row: UploadRow): Promise<Upload> {
+	const [user, run] = await Promise.all([
+		fetchUser(db, row.userId),
+		fetchRun(db, row.id),
+	]);
+
+	return toUpload(row, user, run);
 }
 
 /** Which column an upload list is ordered by, and in which direction. */
@@ -329,17 +426,25 @@ function buildOrderBy(sort: UploadSort | undefined) {
 	return [order(column), order(uploadsTable.id)];
 }
 
+/** Options accepted by {@link findUploads}. */
+export type FindUploadsOptions = {
+	page: number;
+	perPage: number;
+
+	/** Leave out uploads that are processing or failed */
+	readyOnly?: boolean;
+	sort?: UploadSort;
+	type?: UploadType;
+	userId?: number;
+};
+
 export async function findUploads(
 	db: DbOrTx,
-	uploadType: UploadType | undefined,
-	page: number,
-	perPage: number,
-	userId?: number,
-	sort?: UploadSort,
+	{ page, perPage, readyOnly, sort, type, userId }: FindUploadsOptions,
 ): Promise<UploadSearchResult> {
-	// A visible upload is finished, not deleted, and not claimed by a sample.
+	// A visible upload is finalized, not deleted, and not claimed by a sample.
 	const baseFilters = [
-		eq(uploadsTable.ready, true),
+		ne(uploadsTable.state, "uploading"),
 		whereUploadNotDeleted(),
 		not(whereUploadClaimed(db)),
 	];
@@ -348,8 +453,11 @@ export async function findUploads(
 	if (userId !== undefined) {
 		filters.push(eq(uploadsTable.userId, userId));
 	}
-	if (uploadType) {
-		filters.push(eq(uploadsTable.type, uploadType));
+	if (type) {
+		filters.push(eq(uploadsTable.type, type));
+	}
+	if (readyOnly) {
+		filters.push(eq(uploadsTable.state, "ready"));
 	}
 
 	const [[foundRow], [totalRow], rows] = await Promise.all([
@@ -369,9 +477,12 @@ export async function findUploads(
 					username: selectSetUpUsername(usersTable.username),
 					kind: usersTable.kind,
 				},
+				run: { id: runs.id, name: runs.name },
 			})
 			.from(uploadsTable)
 			.leftJoin(usersTable, eq(usersTable.id, uploadsTable.userId))
+			.leftJoin(instruments, whereInstrumentOfUpload())
+			.leftJoin(runs, whereRunOfUpload())
 			.where(and(...filters))
 			.orderBy(...buildOrderBy(sort))
 			.limit(perPage)
@@ -382,7 +493,7 @@ export async function findUploads(
 
 	return {
 		items: rows.map((row) =>
-			toUpload(row.upload, row.user?.id != null ? row.user : null),
+			toUpload(row.upload, row.user?.id != null ? row.user : null, row.run),
 		),
 		foundCount,
 		totalCount: totalRow?.value ?? 0,
@@ -432,7 +543,7 @@ export async function createUpload(
 
 	await emit("uploads", row.id, "create");
 
-	return toUpload(row, await fetchUser(db, row.userId));
+	return toUpload(row, await fetchUser(db, row.userId), null);
 }
 
 /** Fields needed to reserve a chunked upload before its bytes exist. */
@@ -459,8 +570,8 @@ export type PendingUpload = {
  *
  * Unlike {@link createUpload}, no bytes flow through this server: the client
  * writes them straight to storage under {@link PendingUpload.storageKey} and
- * calls {@link finalizePendingUpload} afterwards. The row is written `ready:
- * false`, so no list shows it and no frame is emitted until it is finalized.
+ * calls {@link finalizePendingUpload} afterwards. The row is `uploading`,
+ * so no list shows it and no frame is emitted until it is finalized.
  *
  * The key is recorded on the row so finalize can locate the bytes and confirm
  * they arrived. The row is also what a later finalize checks ownership against,
@@ -492,13 +603,14 @@ export async function createPendingUpload(
 	);
 
 	return {
-		upload: toUpload(row, await fetchUser(db, row.userId)),
+		upload: toUpload(row, await fetchUser(db, row.userId), null),
 		storageKey,
 	};
 }
 
 /**
- * Finalize a chunked upload once its bytes are committed to storage.
+ * Finalize a chunked upload once its bytes are committed to storage, and queue
+ * it for processing.
  *
  * The row must belong to `userId` and still be unfinished; a mismatch reads as
  * {@link UploadNotFoundError}, so one user cannot finalize another's upload or
@@ -508,35 +620,25 @@ export async function createPendingUpload(
  *
  * The storage object's size must equal the size the client declared at init and
  * this row recorded; an empty or partial block list commits a smaller object
- * and is rejected with {@link UploadSizeMismatchError} rather than recorded as
- * ready over a truncated file. The row is left unfinished for the client to
- * cancel.
+ * and is rejected with {@link UploadSizeMismatchError} rather than processed as
+ * a truncated file. The row is left unfinished for the client to cancel.
+ *
+ * The returned upload is `processing`. It can't be used until a task makes it
+ * `ready`.
  *
  * Idempotent: a row already finalized is returned unchanged, so a retried
- * finalize after a dropped response does not double-emit or re-stamp it.
+ * finalize after a dropped response does not double-emit or queue a second task.
  */
 export async function finalizePendingUpload(
-	db: DbOrTx,
+	db: Db,
 	storage: StorageBackend,
 	uploadId: number,
 	userId: number,
 ): Promise<Upload> {
-	const [row] = await db
-		.select()
-		.from(uploadsTable)
-		.where(eq(uploadsTable.id, uploadId));
+	const row = await fetchOwnedUpload(db, uploadId, userId);
 
-	if (
-		!row ||
-		row.deletedAt !== null ||
-		row.userId !== userId ||
-		!row.storageKey
-	) {
-		throw new UploadNotFoundError();
-	}
-
-	if (row.ready) {
-		return toUpload(row, await fetchUser(db, row.userId));
+	if (row.state !== "uploading") {
+		return fetchUpload(db, row);
 	}
 
 	let size: number;
@@ -556,45 +658,218 @@ export async function finalizePendingUpload(
 		throw new UploadSizeMismatchError();
 	}
 
-	// Conditional on the row still being active and unfinished so cancellation,
-	// reaping, and overlapping finalizes cannot race this transition.
-	const [finalized] = await db
-		.update(uploadsTable)
-		.set({ ready: true, size, state: "ready", uploadedAt: new Date() })
-		.where(
-			and(
-				eq(uploadsTable.id, uploadId),
-				eq(uploadsTable.ready, false),
-				whereUploadNotDeleted(),
-			),
-		)
-		.returning();
+	const finalized = await startProcessing(db, uploadId, "uploading", {
+		size,
+		uploadedAt: new Date(),
+	});
 
-	if (finalized === undefined) {
-		const [current] = await db
-			.select()
-			.from(uploadsTable)
-			.where(eq(uploadsTable.id, uploadId));
-
-		if (
-			!current ||
-			current.deletedAt !== null ||
-			current.userId !== userId ||
-			!current.storageKey
-		) {
-			throw new UploadNotFoundError();
-		}
-
-		if (current.ready) {
-			return toUpload(current, await fetchUser(db, current.userId));
-		}
-
-		throw new UploadNotFoundError();
+	if (finalized === null) {
+		// A cancellation, the sweep, or another finalize got there first.
+		return fetchUpload(db, await fetchOwnedUpload(db, uploadId, userId));
 	}
 
 	await emit("uploads", finalized.id, "create");
 
-	return toUpload(finalized, await fetchUser(db, finalized.userId));
+	return fetchUpload(db, finalized);
+}
+
+async function fetchOwnedUpload(
+	db: DbOrTx,
+	uploadId: number,
+	userId: number,
+): Promise<UploadRow & { storageKey: string }> {
+	const [row] = await db
+		.select()
+		.from(uploadsTable)
+		.where(
+			and(
+				eq(uploadsTable.id, uploadId),
+				eq(uploadsTable.userId, userId),
+				whereUploadNotDeleted(),
+			),
+		);
+
+	if (!row?.storageKey) {
+		throw new UploadNotFoundError();
+	}
+
+	return { ...row, storageKey: row.storageKey };
+}
+
+/**
+ * Move an upload from the state `from` to `processing`, or return `null` if it
+ * has left that state.
+ *
+ * Also queues a `process_uploads` task. The task isn't tied to this upload: it
+ * works through every upload that is processing. One is queued for each upload
+ * so that the queue grows with the work, and it commits with the new state, so
+ * it can't look before the upload is there to find.
+ */
+async function startProcessing(
+	db: Db,
+	uploadId: number,
+	from: UploadState,
+	values: Partial<Pick<UploadRow, "size" | "uploadedAt">> = {},
+): Promise<UploadRow | null> {
+	return db.transaction(async (tx) => {
+		const [row] = await tx
+			.update(uploadsTable)
+			.set({ ...values, error: null, state: "processing" })
+			.where(
+				and(
+					eq(uploadsTable.id, uploadId),
+					eq(uploadsTable.state, from),
+					whereUploadNotDeleted(),
+				),
+			)
+			.returning();
+
+		if (!row) {
+			return null;
+		}
+
+		await createTask(tx, "process_uploads");
+
+		return row;
+	});
+}
+
+/**
+ * Process a failed upload again. An upload in any other state is returned
+ * unchanged.
+ */
+export async function retryUploadProcessing(
+	db: Db,
+	uploadId: number,
+): Promise<Upload> {
+	const retried = await startProcessing(db, uploadId, "failed");
+
+	if (retried === null) {
+		return getUpload(db, uploadId);
+	}
+
+	await emit("uploads", uploadId, "update");
+
+	return fetchUpload(db, retried);
+}
+
+/** Get an upload in any state. */
+export async function getUpload(db: DbOrTx, uploadId: number): Promise<Upload> {
+	const [row] = await db
+		.select()
+		.from(uploadsTable)
+		.where(and(eq(uploadsTable.id, uploadId), whereUploadNotDeleted()));
+
+	if (!row) {
+		throw new UploadNotFoundError();
+	}
+
+	return fetchUpload(db, row);
+}
+
+/** Matches uploads that are waiting for a `process_uploads` task. */
+function whereUploadProcessing(): SQL {
+	return and(
+		eq(uploadsTable.state, "processing"),
+		whereUploadNotDeleted(),
+	) as SQL;
+}
+
+/**
+ * Pick any upload that needs processing, or return `null` if there are none.
+ *
+ * Nothing claims the upload. The pick is random so that tasks running at the
+ * same time rarely choose the same one, and processing one twice is harmless.
+ */
+export async function pickProcessingUpload(db: Db): Promise<UploadRow | null> {
+	const [row] = await db
+		.select()
+		.from(uploadsTable)
+		.where(whereUploadProcessing())
+		.orderBy(sql`random()`)
+		.limit(1);
+
+	return row ?? null;
+}
+
+/**
+ * Make an upload ready and record its header. Does nothing if the upload is no
+ * longer processing.
+ */
+export async function completeUploadProcessing(
+	db: Db,
+	uploadId: number,
+	header: UploadHeader | null,
+): Promise<void> {
+	await updateProcessingUpload(db, uploadId, {
+		headerFlowcell: header?.flowcell ?? null,
+		headerInstrument: header?.instrument ?? null,
+		headerLane: header?.lane ?? null,
+		headerReadSide: header?.readSide ?? null,
+		headerRunNumber: header?.runNumber ?? null,
+		ready: true,
+		state: "ready",
+	});
+}
+
+/**
+ * Record why an upload could not be processed. Does nothing if the upload is no
+ * longer processing.
+ *
+ * @param message - shown to users
+ */
+export async function failUploadProcessing(
+	db: Db,
+	uploadId: number,
+	message: string,
+): Promise<void> {
+	await updateProcessingUpload(db, uploadId, {
+		error: message,
+		state: "failed",
+	});
+}
+
+async function updateProcessingUpload(
+	db: Db,
+	uploadId: number,
+	values: Partial<typeof uploadsTable.$inferInsert>,
+): Promise<void> {
+	const updated = await db
+		.update(uploadsTable)
+		.set(values)
+		.where(and(eq(uploadsTable.id, uploadId), whereUploadProcessing()))
+		.returning({ id: uploadsTable.id });
+
+	if (updated.length > 0) {
+		await emit("uploads", uploadId, "update");
+	}
+}
+
+/**
+ * Queue a `process_uploads` task if uploads need processing and no task is
+ * coming for them, which happens when a task fails. Returns whether it did.
+ */
+export async function requeueUploadProcessing(db: Db): Promise<boolean> {
+	const [[waiting], [active]] = await Promise.all([
+		db
+			.select({ id: uploadsTable.id })
+			.from(uploadsTable)
+			.where(whereUploadProcessing())
+			.limit(1),
+		db
+			.select({ id: tasks.id })
+			.from(tasks)
+			.where(and(eq(tasks.type, "process_uploads"), isTaskActive()))
+			.limit(1),
+	]);
+
+	if (!waiting || active) {
+		return false;
+	}
+
+	await createTask(db, "process_uploads");
+
+	return true;
 }
 
 /**
@@ -619,7 +894,12 @@ export async function cancelPendingUpload(
 		.from(uploadsTable)
 		.where(eq(uploadsTable.id, uploadId));
 
-	if (!row || row.deletedAt !== null || row.userId !== userId || row.ready) {
+	if (
+		!row ||
+		row.deletedAt !== null ||
+		row.userId !== userId ||
+		row.state !== "uploading"
+	) {
 		throw new UploadNotFoundError();
 	}
 
@@ -630,7 +910,7 @@ export async function cancelPendingUpload(
 			and(
 				eq(uploadsTable.id, uploadId),
 				eq(uploadsTable.userId, userId),
-				eq(uploadsTable.ready, false),
+				eq(uploadsTable.state, "uploading"),
 				whereUploadNotDeleted(),
 			),
 		)
@@ -667,7 +947,7 @@ export async function getUploadFile(
 		.where(
 			and(
 				eq(uploadsTable.id, uploadId),
-				eq(uploadsTable.ready, true),
+				eq(uploadsTable.state, "ready"),
 				whereUploadNotDeleted(),
 			),
 		)
@@ -717,7 +997,8 @@ export type LockedUpload = {
 
 /**
  * Lock an upload as the input of a new resource, or return `null` if it is not
- * a finished, undeleted upload of `type`.
+ * a finalized, undeleted upload of `type`. Throws {@link UploadNotReadyError} if
+ * it is processing or failed.
  *
  * The lock stops {@link deleteUpload} until the caller's transaction ends.
  * Write the row that claims the upload in the same transaction. The lock is
@@ -729,20 +1010,31 @@ export async function lockUploadForUse(
 	type: UploadType,
 ): Promise<LockedUpload | null> {
 	const [row] = await tx
-		.select({ id: uploadsTable.id, nameOnDisk: uploadsTable.nameOnDisk })
+		.select({
+			id: uploadsTable.id,
+			nameOnDisk: uploadsTable.nameOnDisk,
+			state: uploadsTable.state,
+		})
 		.from(uploadsTable)
-		.where(and(eq(uploadsTable.id, uploadId), whereUploadUsable(type)))
+		.where(and(eq(uploadsTable.id, uploadId), whereUploadFinalized(type)))
 		.for("share");
 
-	return row ?? null;
+	if (!row) {
+		return null;
+	}
+
+	checkUploadReady(row.state);
+
+	return { id: row.id, nameOnDisk: row.nameOnDisk };
 }
 
 /**
  * Lock the given uploads so the caller can claim them for a new sample.
  *
  * Only a visible reads upload is a valid sample input, so every id must resolve
- * to a `reads` upload that is `ready` and not deleted. Any other id is rejected
- * with {@link UploadNotFoundError}, exactly as a missing id is.
+ * to a `reads` upload that is finalized and not deleted. Any other id is
+ * rejected with {@link UploadNotFoundError}, exactly as a missing id is. One
+ * that is processing or failed is rejected with {@link UploadNotReadyError}.
  *
  * If a sample already claims one, a {@link UploadReservedError} is thrown. This
  * check only gives the error early. The caller's `sample_reads` insert is the
@@ -765,14 +1057,22 @@ export async function lockUnclaimedUploads(
 	}
 
 	const existing = await db
-		.select({ id: uploadsTable.id, claimed: whereUploadClaimed(db) })
+		.select({
+			id: uploadsTable.id,
+			claimed: whereUploadClaimed(db),
+			state: uploadsTable.state,
+		})
 		.from(uploadsTable)
-		.where(and(inArray(uploadsTable.id, ids), whereUploadUsable("reads")))
+		.where(and(inArray(uploadsTable.id, ids), whereUploadFinalized("reads")))
 		.orderBy(asc(uploadsTable.id))
 		.for("no key update");
 
 	if (existing.length !== ids.length) {
 		throw new UploadNotFoundError();
+	}
+
+	for (const { state } of existing) {
+		checkUploadReady(state);
 	}
 
 	if (existing.some((row) => row.claimed)) {
@@ -857,10 +1157,10 @@ export function whereUploadStale(db: DbOrTx, olderThanSeconds: number): SQL {
 	   against the same instant it stamps `deleted_at` with.
 
 	   `lockUnclaimedUploads` never accepts an unfinished upload, but the
-	   reference check stays: `ready` is not enforced against the referring rows
+	   reference check stays: `state` is not enforced against the referring rows
 	   in the database. */
 	return and(
-		eq(uploadsTable.ready, false),
+		eq(uploadsTable.state, "uploading"),
 		whereUploadNotDeleted(),
 		lt(uploadsTable.createdAt, secondsAgo(olderThanSeconds)),
 		not(whereUploadReferenced(db)),
@@ -868,7 +1168,7 @@ export function whereUploadStale(db: DbOrTx, olderThanSeconds: number): SQL {
 }
 
 /**
- * Delete unfinished (`ready = false`) chunked uploads whose client never
+ * Delete unfinished (`uploading`) chunked uploads whose client never
  * committed its block list or never called finalize.
  *
  * Each row is marked as deleted, and {@link purgeDeletedUploads} then removes
@@ -905,7 +1205,7 @@ export async function reapStaleUploads(
 			.where(
 				and(
 					eq(uploadsTable.id, candidate.id),
-					eq(uploadsTable.ready, false),
+					eq(uploadsTable.state, "uploading"),
 					whereUploadNotDeleted(),
 				),
 			)

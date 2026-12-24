@@ -129,18 +129,27 @@ or hide the panel. The panel does not close by itself.
 The top of the panel shows the status of all the uploads:
 
 - The time remaining and the upload speed.
-- **Finishing uploads** when all the data is sent and Virtool is processing the files.
+- **Finishing uploads** when all the data is sent and Virtool is saving the files.
 - **Uploads complete** when all the uploads are complete.
 
 Each file in the panel shows its own status:
 
 - **In progress**: a progress bar. Click **Cancel** to stop the upload.
-- **Finishing**: a spinner. All the data is sent and Virtool is processing the file.
+- **Finishing**: a spinner. All the data is sent and Virtool is saving the file.
 - **Complete**: a green check.
 - **Failed**: the error in red. Click **Retry** to upload the file again, or click
   **Remove** to remove it from the panel.
 
 Completed uploads stay in the panel until you start a new upload.
+
+### Wait for processing
+
+Virtool checks each file after it's uploaded. This usually takes a few seconds. The file
+shows **Processing** in the list, and you can't create a sample from it until the label
+disappears.
+
+A file that can't be processed shows **Failed** and the reason. Click **Retry** beside
+the file to process it again. If the file is damaged, delete it and upload a new copy.
 
 ### Paired reads
 

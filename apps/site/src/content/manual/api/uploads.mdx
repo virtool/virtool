@@ -8,11 +8,12 @@ import { UploadCreateRequest } from "@virtool/contracts";
 
 ## Overview
 
-Upload a file in three steps:
+Upload a file in four steps:
 
 1. Start the upload and receive a temporary storage URL.
 2. Send the file directly to storage at that URL.
 3. Tell Virtool to finish the upload.
+4. Wait for Virtool to process the file.
 
 The file bytes never pass through the Virtool server, allowing large uploads.
 
@@ -126,9 +127,39 @@ curl --user "$VT_USERNAME:$VT_API_KEY" \
   "$VT_URL/api/v1/uploads/123/finalize"
 ```
 
-The server verifies the stored file size, marks the upload ready, and returns the upload
-record. Finalization is idempotent, so it's safe to retry if the response is lost. A
-missing block list or mismatched size returns `409`.
+The server verifies the stored file size, queues the file for processing, and returns
+the upload record. Finalization is idempotent, so it's safe to retry if the response is
+lost. A missing block list or mismatched size returns `409`.
+
+## Wait for processing
+
+<Endpoint method="GET" path="/api/v1/uploads/{uploadId}" />
+
+```bash
+curl --user "$VT_USERNAME:$VT_API_KEY" \
+  "$VT_URL/api/v1/uploads/123"
+```
+
+An upload can't be used until its `state` is `ready`. Request the upload every few
+seconds until the state is `ready` or `failed`.
+
+| State        | Meaning                                                      |
+| ------------ | ------------------------------------------------------------ |
+| `uploading`  | The upload isn't finished.                                   |
+| `processing` | Virtool is checking the file.                                |
+| `ready`      | The file can be used.                                        |
+| `failed`     | Virtool couldn't process the file. `error` gives the reason. |
+
+If the file is damaged, upload it again. For other failures, select **Retry** beside the
+file in Virtool.
+
+When a `reads` file starts with an Illumina FASTQ header, the ready upload has these
+fields. Otherwise they're `null`.
+
+| Field    | Meaning                                                                            |
+| -------- | ---------------------------------------------------------------------------------- |
+| `header` | The `instrument` serial, `runNumber`, `flowcell`, `lane`, and `readSide` (1 or 2). |
+| `run`    | The `id` and `name` of the sequencing run the file came from.                      |
 
 ## Cancel an upload
 
@@ -148,7 +179,7 @@ doesn't remain until automatic cleanup.
 
 | Status | Meaning                                                                                         |
 | ------ | ----------------------------------------------------------------------------------------------- |
-| `200`  | The upload was finalized.                                                                       |
+| `200`  | The upload was finalized or read.                                                               |
 | `201`  | The upload was initialized.                                                                     |
 | `204`  | The unfinished upload was cancelled.                                                            |
 | `400`  | The JSON body or upload ID is malformed.                                                        |

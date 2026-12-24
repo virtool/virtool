@@ -1,6 +1,7 @@
 import { getSettings } from "@virtool/data/settings/data";
 import {
 	reapStaleUploads,
+	requeueUploadProcessing,
 	sweepDeletedUploads,
 } from "@virtool/data/uploads/data";
 import { recordUploadUsage } from "@virtool/data/uploads/usage";
@@ -25,6 +26,9 @@ const SECONDS_PER_DAY = 24 * 60 * 60;
  * off. A task still spawns while the sweep is off, and completes without
  * deleting anything.
  *
+ * Each run also queues a `process_uploads` task if a failed one left uploads
+ * `processing`, also when the sweep is off.
+ *
  * Each run then records an upload usage snapshot, also when the sweep is off.
  * It records after the sweep, so that the snapshot shows the result of the run.
  * The snapshot is keyed by the task ID, so a reclaimed task records it only
@@ -43,6 +47,12 @@ export const reapOrphanedUploadsTask = defineTask<typeof payload, TaskContext>({
 	steps: ["reap"],
 	async run({ ctx, helpers, logger, signal, taskId }) {
 		await helpers.runStep("reap", async (report) => {
+			if (await requeueUploadProcessing(ctx.db)) {
+				logger.warn(
+					"requeued processing for uploads that no task was handling",
+				);
+			}
+
 			const { uploadSweepAgeDays, uploadSweepEnabled } = await getSettings(
 				ctx.db,
 			);

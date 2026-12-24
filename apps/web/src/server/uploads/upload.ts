@@ -1,6 +1,8 @@
 import { UploadCreateRequest } from "@virtool/contracts";
+import { getUpload } from "@virtool/data/uploads/data";
 import { requireAuthenticatedRequest } from "../auth/middleware";
 import { hasPermission } from "../auth/policy";
+import { db } from "../composition";
 import { getUploadErrorResponse } from "./errors";
 import { cancelUpload, finalizeUpload, initializeUpload } from "./service";
 
@@ -77,6 +79,30 @@ export async function handleUploadFinalize(
 	}
 	try {
 		return jsonResponse(await finalizeUpload(id, session.userId), 200);
+	} catch (err) {
+		const response = uploadErrorResponse(err);
+		if (response) {
+			return response;
+		}
+		throw err;
+	}
+}
+
+/** Read an upload for `GET /api/v1/uploads/{id}`. */
+export async function handleUploadGet(
+	request: Request,
+	uploadId: string,
+): Promise<Response> {
+	const session = await requireAuthenticatedRequest(request);
+	if (session instanceof Response) {
+		return session;
+	}
+	const id = Number(uploadId);
+	if (!Number.isInteger(id) || id <= 0) {
+		return jsonResponse({ message: "Invalid upload id." }, 400);
+	}
+	try {
+		return jsonResponse(await getUpload(db, id), 200);
 	} catch (err) {
 		const response = uploadErrorResponse(err);
 		if (response) {

@@ -158,9 +158,8 @@ async function seedUpload(
 			createdAt: new Date(),
 			name: "reads.fq.gz",
 			nameOnDisk: `disk-${Math.random()}`,
-			ready: true,
+			state: "ready",
 			size: 10,
-			state: overrides.ready === false ? "uploading" : "ready",
 			type: "reads",
 			uploadedAt: new Date(),
 			userId,
@@ -339,7 +338,7 @@ describe("initUpload", () => {
 			.select()
 			.from(uploadsTable)
 			.where(eq(uploadsTable.id, result.uploadId));
-		expect(row?.ready).toBe(false);
+		expect(row?.state).toBe("uploading");
 		expect(row?.userId).toBe(userId);
 		expect(row?.expectedSize).toBe(4096);
 		expect(presignUpload).toHaveBeenCalledWith(
@@ -418,25 +417,25 @@ describe("initUpload", () => {
 });
 
 describe("finalizeChunkedUpload", () => {
-	it("marks the caller's upload ready from the stored size", async () => {
+	it("queues the caller's upload for processing with the stored size", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			storageKey: "uploads/finalize",
 		});
 		await storage.write("uploads/finalize", bodyOf("hello"));
 
 		const result = (await call("finalizeChunkedUploadFn", {
 			id: upload.id,
-		})) as { ready: boolean; size: number };
+		})) as { size: number; state: string };
 
-		expect(result).toMatchObject({ ready: true, size: 5 });
+		expect(result).toMatchObject({ size: 5, state: "processing" });
 	});
 
 	it("maps an upload whose bytes never arrived to a 409", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			storageKey: "uploads/missing",
 		});
 
@@ -452,7 +451,7 @@ describe("finalizeChunkedUpload", () => {
 	it("maps a commit that does not match the declared size to a 409", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			storageKey: "uploads/short",
 			expectedSize: 5,
 		});
@@ -468,11 +467,30 @@ describe("finalizeChunkedUpload", () => {
 	});
 });
 
+describe("retryUploadProcessing", () => {
+	it("returns 403 without permission to upload", async () => {
+		const userId = await signIn(null);
+		const upload = await seedUpload(userId);
+
+		await expect(
+			call("retryUploadProcessingFn", { id: upload.id }),
+		).rejects.toBeInstanceOf(ForbiddenError);
+	});
+
+	it("returns 404 for an upload that does not exist", async () => {
+		await signIn("full");
+
+		await expect(
+			call("retryUploadProcessingFn", { id: 123456 }),
+		).rejects.toMatchObject({ name: CLIENT_ERROR_NAME, status: 404 });
+	});
+});
+
 describe("cancelChunkedUpload", () => {
 	it("deletes the caller's unfinished upload", async () => {
 		const userId = await signIn("full");
 		const upload = await seedUpload(userId, {
-			ready: false,
+			state: "uploading",
 			storageKey: "uploads/cancel",
 		});
 

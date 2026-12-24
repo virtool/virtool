@@ -43,6 +43,7 @@ import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
 import { analyses, analysisFiles } from "../db/schema/analyses";
 import { groups, userGroups } from "../db/schema/groups";
+import { instruments } from "../db/schema/instruments";
 import { labels } from "../db/schema/labels";
 import { runs } from "../db/schema/runs";
 import {
@@ -60,12 +61,15 @@ import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { groupMinimalColumns } from "../groups/data";
+import { canCreateFromInstrument } from "../instruments/data";
 import { createJob, getJobs } from "../jobs/data";
 import { getSettings } from "../settings/data";
 import {
 	lockUnclaimedUploads,
 	purgeDeletedUploads,
 	UploadReservedError,
+	whereInstrumentOfUpload,
+	whereRunOfUpload,
 	whereUploadNotDeleted,
 } from "../uploads/data";
 import { selectSetUpUsername } from "../users/username";
@@ -117,6 +121,11 @@ export type FindSamplesOptions = {
  */
 export type CreateSampleValues = Omit<SampleCreateRequest, "group"> & {
 	group: number | null;
+
+	/**
+	 * Defaults to the run detected from the uploads. An explicit null leaves the
+	 * sample without a run.
+	 */
 	runId?: number | null;
 	userId: number;
 };
@@ -194,6 +203,9 @@ export class SampleGroupNotFoundError extends AppError {}
 
 /** Thrown when a sample is created for a run that does not exist. */
 export class SampleRunNotFoundError extends AppError {}
+
+/** Thrown when an upload is from an instrument that the user's groups don't own. */
+export class SampleInstrumentForbiddenError extends AppError {}
 
 /** Thrown when the `force_choice` policy requires a group and none was given. */
 export class SampleGroupRequiredError extends AppError {}
@@ -1220,12 +1232,56 @@ async function resolveCreateGroup(
 	return null;
 }
 
+/** Fetch the instrument and run that each upload's header identifies. */
+async function fetchUploadOrigins(
+	db: DbOrTx,
+	uploadIds: number[],
+): Promise<{ instrumentId: number | null; runId: number | null }[]> {
+	if (uploadIds.length === 0) {
+		return [];
+	}
+
+	return db
+		.select({ instrumentId: instruments.id, runId: runs.id })
+		.from(uploads)
+		.leftJoin(instruments, whereInstrumentOfUpload())
+		.leftJoin(runs, whereRunOfUpload())
+		.where(inArray(uploads.id, uploadIds));
+}
+
+async function checkCanCreateFromInstruments(
+	db: DbOrTx,
+	userId: number,
+	instrumentIds: (number | null)[],
+): Promise<void> {
+	for (const instrumentId of new Set(instrumentIds)) {
+		if (
+			instrumentId !== null &&
+			!(await canCreateFromInstrument(db, userId, instrumentId))
+		) {
+			throw new SampleInstrumentForbiddenError();
+		}
+	}
+}
+
+/** The run shared by every upload, or `null` if any has another or none. */
+function getSharedRunId(origins: { runId: number | null }[]): number | null {
+	const [first, ...rest] = origins.map(({ runId }) => runId);
+
+	return first !== undefined && rest.every((runId) => runId === first)
+		? first
+		: null;
+}
+
 /**
  * Create a sample with the job that produces its reads.
  *
  * Each upload gets a pending `sample_reads` row, which names the upload and has
  * no storage key until {@link finalizeSample} completes it. That row is also the
  * sample's claim on the upload.
+ *
+ * An upload from an instrument owned by groups can only be used by a member of
+ * one of them; anyone else gets a {@link SampleInstrumentForbiddenError}.
  */
 export async function createSample(
 	db: Db,
@@ -1250,6 +1306,14 @@ export async function createSample(
 		// everything commits atomically: a runner must not claim the job before
 		// the sample row it derives its arguments from exists.
 		await lockUnclaimedUploads(tx, values.files);
+
+		const origins = await fetchUploadOrigins(tx, values.files);
+
+		await checkCanCreateFromInstruments(
+			tx,
+			values.userId,
+			origins.map(({ instrumentId }) => instrumentId),
+		);
 
 		const jobId = await createJob(tx, "create_sample", values.userId);
 
@@ -1276,7 +1340,8 @@ export async function createSample(
 					paired: values.files.length === 2,
 					quality: null,
 					ready: false,
-					run_id: values.runId ?? null,
+					run_id:
+						values.runId === undefined ? getSharedRunId(origins) : values.runId,
 					user_id: values.userId,
 				})
 				.returning({ id: legacySamples.id }),

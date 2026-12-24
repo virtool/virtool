@@ -99,6 +99,36 @@ export async function decompressGzipToFile(
 	});
 }
 
+/** The compression formats told apart by {@link detectCompression}. */
+export type CompressionFormat = "bzip2" | "gzip";
+
+/** How many bytes {@link detectCompression} needs to recognise every format. */
+export const COMPRESSION_MAGIC_LENGTH = BZIP2_HEADER_LENGTH;
+
+/**
+ * The compression format of data beginning with `start`, or `null` if it is
+ * neither gzip nor bzip2. Data too short to hold a format's header is not that
+ * format.
+ */
+export function detectCompression(start: Uint8Array): CompressionFormat | null {
+	if (GZIP_MAGIC.every((byte, index) => start[index] === byte)) {
+		return "gzip";
+	}
+
+	const blockSize = start[BZIP2_MAGIC.length];
+
+	if (
+		blockSize !== undefined &&
+		blockSize >= BZIP2_MIN_BLOCK_SIZE &&
+		blockSize <= BZIP2_MAX_BLOCK_SIZE &&
+		BZIP2_MAGIC.every((byte, index) => start[index] === byte)
+	) {
+		return "bzip2";
+	}
+
+	return null;
+}
+
 /**
  * Whether the file at `path` starts with the gzip magic number.
  *
@@ -109,12 +139,7 @@ export async function decompressGzipToFile(
  * A file shorter than two bytes is not gzipped.
  */
 export async function isGzipped(path: string): Promise<boolean> {
-	const start = await readStart(path, GZIP_MAGIC.length);
-
-	return (
-		start.length === GZIP_MAGIC.length &&
-		GZIP_MAGIC.every((byte, index) => start[index] === byte)
-	);
+	return detectCompression(await readStart(path, GZIP_MAGIC.length)) === "gzip";
 }
 
 /**
@@ -123,14 +148,8 @@ export async function isGzipped(path: string): Promise<boolean> {
  * Reads four bytes and stops. A file shorter than the header is not bzip2.
  */
 export async function isBzip2(path: string): Promise<boolean> {
-	const start = await readStart(path, BZIP2_HEADER_LENGTH);
-	const blockSize = start[BZIP2_MAGIC.length];
-
 	return (
-		blockSize !== undefined &&
-		blockSize >= BZIP2_MIN_BLOCK_SIZE &&
-		blockSize <= BZIP2_MAX_BLOCK_SIZE &&
-		BZIP2_MAGIC.every((byte, index) => start[index] === byte)
+		detectCompression(await readStart(path, BZIP2_HEADER_LENGTH)) === "bzip2"
 	);
 }
 

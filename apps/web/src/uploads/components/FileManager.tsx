@@ -47,11 +47,11 @@ export type FileManagerProps = {
 	/* A regular expression to validate file names. */
 	regex?: RegExp;
 
-	/* Renders an extra control on each file item, given the file and the other
-	   files listed with it. */
+	/* Renders an extra control on each ready file item, given the file and the
+	   other ready files listed with it. */
 	renderItemAction?: (upload: Upload, uploads: Upload[]) => ReactNode;
 
-	/* Renders a control acting on the whole selection. The renderer stays mounted
+	/* Renders a control acting on the ready files in the selection. The renderer stays mounted
 	   while the list is mounted so it can preserve an in-progress action. */
 	renderSelectionAction?: (
 		selected: Upload[],
@@ -154,6 +154,14 @@ export function FileManager({
 		);
 	}
 
+	const readyFiles = files.items.filter((item) => item.state === "ready");
+
+	// A file can be selected while it is processing, so take the state of a listed
+	// file from the list.
+	const readySelected = selection.selected
+		.map((item) => files.items.find((file) => file.id === item.id) ?? item)
+		.filter((item) => item.state === "ready");
+
 	function handleSort(field: UploadSortField) {
 		setSort(field, nextSortDirection(field, sort, direction));
 	}
@@ -222,7 +230,7 @@ export function FileManager({
 							}
 						>
 							{renderSelectionAction?.(
-								selection.selected,
+								readySelected,
 								selection.clear,
 								removeFromSelection,
 							)}
@@ -249,8 +257,13 @@ export function FileManager({
 								{files.items.map((item) => (
 									<UploadItem
 										{...item}
-										action={renderItemAction?.(item, files.items)}
+										action={
+											item.state === "ready"
+												? renderItemAction?.(item, readyFiles)
+												: undefined
+										}
 										canDelete={canDelete}
+										canRetry={canUpload}
 										checked={selection.isSelected(item)}
 										key={item.id}
 										onSelect={
