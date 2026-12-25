@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM app AS build
 # Tooling outside this repository targets the `dist` stage by name.
-FROM node:24-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205 AS dist
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS dist
 WORKDIR /ui
 ENV NODE_ENV="production"
 COPY --from=build /repo/apps/web/.output ./.output
