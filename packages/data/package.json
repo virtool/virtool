@@ -30,7 +30,7 @@
 		"unbzip2-stream": "^1.4.3"
 	},
 	"devDependencies": {
-		"@testcontainers/postgresql": "^12.2.3",
+		"@testcontainers/postgresql": "^12.2.4",
 		"@types/bcrypt": "^6.0.0",
 		"@types/unbzip2-stream": "^1.4.3",
 		"@virtool/tsconfig": "workspace:*",

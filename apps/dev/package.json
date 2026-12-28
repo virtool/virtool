@@ -27,13 +27,13 @@
 		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
 		"@virtool/tsconfig": "workspace:*",
-		"@vitejs/plugin-react": "^6.3.1",
+		"@vitejs/plugin-react": "^6.4.0",
 		"@vitest/browser-playwright": "^5.1.2",
 		"playwright": "^1.66.1",
 		"tailwindcss": "^4.3.5",
-		"tsdown": "^0.23.11",
+		"tsdown": "^0.23.13",
 		"tsx": "^4.23.16",
-		"vite": "^8.4.4",
+		"vite": "^8.4.6",
 		"vitest": "^5.1.2"
 	}
 }
