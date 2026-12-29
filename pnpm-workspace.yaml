@@ -51,6 +51,13 @@ overrides:
   "handlebars@>=4.0.0 <4.7.10": ^4.7.10
   "source-map-js@>=1.0.0 <1.2.2": ^1.2.2
   "http-cache-semantics@<4.3.0": ^4.3.0
+  # css-select has no advisory. Version 7 is the first to accept the patched
+  # css-what and domutils majors, so svgo needs it alongside them.
+  "css-select@>=6.0.0 <7.0.0": ^7.0.0
+  "css-what@>=2.0.0 <8.1.0": ^8.1.0
+  "domutils@>=1.0.0 <=4.0.2": ^4.1.0
+  "postcss-selector-parser@<6.1.6": ^6.1.6
+  "unzipper@<=0.12.4": ^0.12.5
 minimumReleaseAgeExclude:
   # Renovate security update: fast-xml-parser@5.12.0
   - fast-xml-parser@5.12.0
