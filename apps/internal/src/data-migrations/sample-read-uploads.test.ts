@@ -9,6 +9,7 @@ import {
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { createLogger } from "@virtool/logger";
+import { MemoryStorage } from "@virtool/storage";
 import { asc } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { sampleReadUploads } from "./bodies/sample-read-uploads";
@@ -51,6 +52,7 @@ async function runAudit() {
 			client: database.client,
 			logger: createLogger({ name: "test", level: "silent" }),
 			signal: new AbortController().signal,
+			storage: new MemoryStorage(),
 		},
 		sampleReadUploads,
 	);

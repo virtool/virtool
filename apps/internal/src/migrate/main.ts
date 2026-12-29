@@ -6,6 +6,7 @@ import {
 } from "@virtool/data/data-migrations/data";
 import { resolveFileBacked } from "@virtool/env";
 import type { Logger } from "@virtool/logger";
+import { createStorageBackend } from "@virtool/storage";
 import { z } from "zod";
 
 import { runCommand } from "../command";
@@ -15,6 +16,11 @@ import {
 	captureDataMigrationFindings,
 	getDataMigrationReport,
 } from "../data-migrations/report";
+import {
+	buildStorageConfig,
+	optional,
+	STORAGE_ENV_SHAPE,
+} from "../storageConfig";
 import { applyGatedMigrations } from "./apply";
 import { createMigrationDb } from "./connection";
 
@@ -40,9 +46,8 @@ const DEFAULT_MIGRATIONS_PATH = fileURLToPath(
 );
 
 /*
- A schema of its own rather than `parseTasksConfig`, which demands storage
- credentials, a probe port and the shutdown budget — none of which a migration
- has any use for, and all of which the Job's pod spec would then have to carry.
+ A schema of its own rather than `parseTasksConfig`, which demands a probe port
+ and the shutdown budget, neither of which a migration has any use for.
  `resolveFileBacked` is the shared resolver, so `VT_POSTGRES_URL_FILE` works
  here exactly as it does for the service.
 */
@@ -54,13 +59,18 @@ const MigrateEnv = z.object({
 		(value) => (typeof value === "string" ? value.trim() || undefined : value),
 		z.string().optional(),
 	),
-	VT_SENTRY_DSN: z.preprocess(
-		(value) => (value === "" ? undefined : value),
-		z.string().optional(),
-	),
+	VT_SENTRY_DSN: optional(),
+	...STORAGE_ENV_SHAPE,
 });
 
-type MigrateEnvValues = z.infer<typeof MigrateEnv>;
+const MigrateEnvSchema = MigrateEnv.transform((raw, ctx) => ({
+	VT_POSTGRES_URL: raw.VT_POSTGRES_URL,
+	VT_MIGRATIONS_PATH: raw.VT_MIGRATIONS_PATH,
+	VT_SENTRY_DSN: raw.VT_SENTRY_DSN,
+	storage: buildStorageConfig(raw, ctx),
+}));
+
+type MigrateEnvValues = z.infer<typeof MigrateEnvSchema>;
 
 /** Every environment key this entrypoint reads. */
 const MIGRATE_ENV_KEYS: string[] = Object.keys(MigrateEnv.shape);
@@ -105,6 +115,7 @@ async function doMigrate(env: MigrateEnvValues, logger: Logger): Promise<void> {
 				migrationsSchema: "drizzle",
 				migrationsTable: "__drizzle_migrations",
 				registry: DATA_MIGRATIONS,
+				storage: createStorageBackend(env.storage),
 			});
 
 			if (result.interrupted) {
@@ -166,7 +177,7 @@ export async function startMigrate(): Promise<void> {
 		service: SERVICE,
 		failure: "failed to apply migrations",
 		parseEnv: () =>
-			MigrateEnv.parse(resolveFileBacked(MIGRATE_ENV_KEYS, process.env)),
+			MigrateEnvSchema.parse(resolveFileBacked(MIGRATE_ENV_KEYS, process.env)),
 		run: doMigrate,
 	});
 }

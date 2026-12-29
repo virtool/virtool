@@ -9,6 +9,7 @@ import {
 } from "@virtool/data/db/test/fixtures";
 import { seedGroup } from "@virtool/data/groups/test/fixtures";
 import { createLogger } from "@virtool/logger";
+import { MemoryStorage } from "@virtool/storage";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { primaryGroupUniqueness } from "./bodies/primary-group-uniqueness";
 import { executeDataMigration } from "./run";
@@ -38,6 +39,7 @@ function runAudit() {
 			client: database.client,
 			logger: createLogger({ name: "test", level: "silent" }),
 			signal: new AbortController().signal,
+			storage: new MemoryStorage(),
 		},
 		primaryGroupUniqueness,
 	);

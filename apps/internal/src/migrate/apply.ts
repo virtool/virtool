@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { getDataMigration } from "@virtool/data/data-migrations/data";
 import type { Db, PgClient } from "@virtool/data/db/pg";
 import type { Logger } from "@virtool/logger";
+import type { StorageBackend } from "@virtool/storage";
 import { sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { PgDialect, type PgSession } from "drizzle-orm/pg-core";
@@ -44,6 +45,7 @@ export type ApplyGatedMigrationsOptions = {
 	migrationsSchema: string;
 	migrationsTable: string;
 	registry: DataMigrationRegistry;
+	storage: StorageBackend;
 };
 
 /** The final committed boundary and the attempt that prevented further migration. */
@@ -71,7 +73,8 @@ export type ApplyGatedMigrationsResult = {
 export async function applyGatedMigrations(
 	options: ApplyGatedMigrationsOptions,
 ): Promise<ApplyGatedMigrationsResult> {
-	const { db, client, logger, signal, migrationsFolder, registry } = options;
+	const { db, client, logger, signal, migrationsFolder, registry, storage } =
+		options;
 	const config = {
 		migrationsFolder,
 		migrationsSchema: options.migrationsSchema,
@@ -130,7 +133,7 @@ export async function applyGatedMigrations(
 				continue;
 			}
 			const outcome = await executeDataMigration(
-				{ db, client, logger, signal },
+				{ db, client, logger, signal, storage },
 				definition,
 			);
 			if (outcome.status !== "passed") {

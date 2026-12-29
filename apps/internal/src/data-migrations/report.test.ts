@@ -6,6 +6,7 @@ import {
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { createLogger } from "@virtool/logger";
+import { MemoryStorage } from "@virtool/storage";
 import {
 	afterAll,
 	beforeAll,
@@ -58,6 +59,7 @@ function runDirtyAudit() {
 			client: database.client,
 			logger: createLogger({ name: "test", level: "silent" }),
 			signal: new AbortController().signal,
+			storage: new MemoryStorage(),
 		},
 		defineAudit({
 			key: "dirty",

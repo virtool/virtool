@@ -18,6 +18,7 @@ import {
 } from "@virtool/data/data-migrations/data";
 import { createDb } from "@virtool/data/db/pg";
 import { createLogger } from "@virtool/logger";
+import { MemoryStorage } from "@virtool/storage";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { expect, it, onTestFinished } from "vitest";
@@ -151,6 +152,7 @@ async function fixture() {
 				migrationsSchema: "drizzle",
 				migrationsTable: "__drizzle_migrations",
 				registry,
+				storage: new MemoryStorage(),
 				...overrides,
 			});
 		} finally {

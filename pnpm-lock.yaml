@@ -481,6 +481,9 @@ importers:
       '@virtool/archive':
         specifier: workspace:*
         version: link:../../packages/archive
+      '@virtool/bio':
+        specifier: workspace:*
+        version: link:../../packages/bio
       '@virtool/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -523,10 +526,16 @@ importers:
       tar-stream:
         specifier: ^3.3.0
         version: 3.3.0(bare-buffer@3.7.4)
+      unbzip2-stream:
+        specifier: ^1.4.3
+        version: 1.4.3
       zod:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@types/unbzip2-stream':
+        specifier: ^1.4.3
+        version: 1.4.3
       '@virtool/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig

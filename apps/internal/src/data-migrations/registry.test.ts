@@ -15,6 +15,7 @@ import {
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { createLogger } from "@virtool/logger";
+import { MemoryStorage } from "@virtool/storage";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { DATA_MIGRATIONS } from "./registry";
@@ -75,6 +76,7 @@ function runLegacyIdentities(signal = new AbortController().signal) {
 			client: database.client,
 			logger: createLogger({ name: "test", level: "silent" }),
 			signal,
+			storage: new MemoryStorage(),
 		},
 		definition,
 	);
@@ -321,6 +323,7 @@ it("observes cancellation before starting the migration", async () => {
 			logger: createLogger({ name: "test", level: "silent" }),
 			signal: controller.signal,
 			report() {},
+			storage: new MemoryStorage(),
 		}),
 	).rejects.toThrow();
 	expect(await db.select().from(authAccounts)).toHaveLength(0);

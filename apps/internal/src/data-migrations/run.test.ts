@@ -11,6 +11,7 @@ import {
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { createLogger, type Logger } from "@virtool/logger";
+import { MemoryStorage } from "@virtool/storage";
 import { eq, isNull } from "drizzle-orm";
 import {
 	afterAll,
@@ -56,6 +57,7 @@ function run(definition: Parameters<typeof executeDataMigration>[1]) {
 			client: database.client,
 			logger,
 			signal: new AbortController().signal,
+			storage: new MemoryStorage(),
 		},
 		definition,
 	);
@@ -143,7 +145,13 @@ describe("audits", () => {
 		const controller = new AbortController();
 
 		const finished = await executeDataMigration(
-			{ db, client: database.client, logger, signal: controller.signal },
+			{
+				db,
+				client: database.client,
+				logger,
+				signal: controller.signal,
+				storage: new MemoryStorage(),
+			},
 			defineAudit({
 				key: "interrupted",
 				migrationTag: "0024_fixture",
@@ -278,7 +286,13 @@ describe("data migrations", () => {
 		const controller = new AbortController();
 
 		const interrupted = await executeDataMigration(
-			{ db, client: database.client, logger, signal: controller.signal },
+			{
+				db,
+				client: database.client,
+				logger,
+				signal: controller.signal,
+				storage: new MemoryStorage(),
+			},
 			stampSteps({ batchSize: 2, onBatch: () => controller.abort() }),
 		);
 
@@ -298,7 +312,13 @@ describe("data migrations", () => {
 		const controller = new AbortController();
 
 		await executeDataMigration(
-			{ db, client: database.client, logger, signal: controller.signal },
+			{
+				db,
+				client: database.client,
+				logger,
+				signal: controller.signal,
+				storage: new MemoryStorage(),
+			},
 			stampSteps({ batchSize: 2, onBatch: () => controller.abort() }),
 		);
 

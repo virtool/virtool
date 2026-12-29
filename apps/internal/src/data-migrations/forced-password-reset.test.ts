@@ -13,6 +13,7 @@ import {
 } from "@virtool/data/db/test/fixtures";
 import { seedSettings } from "@virtool/data/settings/test/fixtures";
 import { createLogger } from "@virtool/logger";
+import { MemoryStorage } from "@virtool/storage";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { forcedPasswordReset } from "./bodies/forced-password-reset";
 import { executeDataMigration } from "./run";
@@ -51,6 +52,7 @@ function runBackfill() {
 			client: database.client,
 			logger: createLogger({ name: "test", level: "silent" }),
 			signal: new AbortController().signal,
+			storage: new MemoryStorage(),
 		},
 		forcedPasswordReset,
 	);

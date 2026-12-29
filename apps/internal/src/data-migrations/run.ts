@@ -9,6 +9,7 @@ import {
 } from "@virtool/data/data-migrations/data";
 import type { Db, PgClient } from "@virtool/data/db/pg";
 import type { Logger } from "@virtool/logger";
+import type { StorageBackend } from "@virtool/storage";
 import { z } from "zod";
 
 import type {
@@ -109,6 +110,7 @@ export type RunDataMigrationOptions = {
 	client: PgClient;
 	logger: Logger;
 	signal: AbortSignal;
+	storage: StorageBackend;
 };
 
 /**
@@ -145,6 +147,7 @@ export async function executeDataMigration(
 		logger,
 		signal,
 		report: sink.report,
+		storage: options.storage,
 	};
 
 	try {
