@@ -11,12 +11,12 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@hono/node-server": "^2.1.13",
-		"@tanstack/react-router": "^1.171.0",
+		"@hono/node-server": "^2.2.0",
+		"@tanstack/react-router": "^1.172.1",
 		"@virtool/contracts": "workspace:*",
 		"@virtool/logger": "workspace:*",
-		"hono": "^5.0.3",
-		"lucide-react": "^1.94.0",
+		"hono": "^5.0.6",
+		"lucide-react": "^1.96.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1"
 	},
