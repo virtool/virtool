@@ -100,12 +100,13 @@ function getPackages(root, dirs) {
 	].toSorted();
 }
 
+// Versions are code spans because Vale reads some of them as dates.
 function describe({ depName, currentValue, newValue }) {
 	if (currentValue === newValue) {
 		return `Update the \`${depName}\` digest`;
 	}
 
-	return `Bump \`${depName}\` from ${currentValue} to ${newValue}`;
+	return `Bump \`${depName}\` from \`${currentValue}\` to \`${newValue}\``;
 }
 
 // A group lists one upgrade for each file that it changes, so the same bump
