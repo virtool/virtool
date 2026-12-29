@@ -25,8 +25,8 @@
 		"bcrypt": "^6.0.0",
 		"drizzle-orm": "^0.45.4",
 		"es-toolkit": "^1.54.0",
-		"postgres": "^4.3.0",
-		"resend": "^6.50.0",
+		"postgres": "^4.4.0",
+		"resend": "^6.51.2",
 		"unbzip2-stream": "^1.4.3"
 	},
 	"devDependencies": {
