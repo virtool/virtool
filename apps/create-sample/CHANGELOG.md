@@ -1,3 +1,17 @@
+## 42.62.14 (2026-12-29)
+
+### Maintenance
+
+- Share compression detection with the web app ([#4340](https://github.com/virtool/virtool/pull/4340))
+
+#### Update development dependencies ([#4345](https://github.com/virtool/virtool/pull/4345))
+
+The `virtool` release lists each bump.
+
+#### Update production dependencies ([#4346](https://github.com/virtool/virtool/pull/4346))
+
+The `virtool` release lists each bump.
+
 ## 42.62.13 (2026-12-21)
 
 ### Maintenance
