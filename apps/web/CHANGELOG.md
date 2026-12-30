@@ -1,3 +1,22 @@
+## 42.76.0 (2026-12-30)
+
+### Features
+
+#### Find the sequencing run of existing samples and uploads ([#4350](https://github.com/virtool/virtool/pull/4350))
+
+Virtool detects the sequencing run and instrument of new Illumina uploads. It
+now also finds them for the samples and reads files that you already have. A
+sample gets a run when all of its files are from the same one.
+
+**Action required:** Give the `migrate` command the same `VT_STORAGE_*` settings
+as `serve` and `run` before you upgrade. It now reads files from object storage,
+and it doesn't start without these settings. This upgrade can take longer than
+usual, because `migrate` reads the start of each stored reads file.
+
+### Maintenance
+
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+
 ## 42.75.0 (2026-12-29)
 
 ### Features
