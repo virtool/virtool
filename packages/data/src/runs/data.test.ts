@@ -7,6 +7,7 @@ import { groups } from "../db/schema/groups";
 import { instruments } from "../db/schema/instruments";
 import { runEntries, runs } from "../db/schema/runs";
 import { legacySamples } from "../db/schema/samples";
+import { uploads } from "../db/schema/uploads";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { addToGroup, seedGroup } from "../groups/test/fixtures";
@@ -50,6 +51,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	await db.delete(legacySamples);
+	await db.delete(uploads);
 	await db.delete(runs);
 	await db.delete(instruments);
 	await db.delete(groups);
@@ -242,6 +244,103 @@ describe("findRuns", () => {
 
 		expect(byFlowcell.items.map((run) => run.origin)).toEqual(["detected"]);
 		expect(byFlowcell.totalCount).toBe(3);
+	});
+});
+
+describe("first seen", () => {
+	const recordedAt = new Date("2026-06-01T12:00:00.000Z");
+
+	async function detect(runNumber: number, createdAt = recordedAt) {
+		const { runId } = await upsertInstrumentAndRun(
+			db,
+			{ ...identity, runNumber },
+			userId,
+		);
+		await db.update(runs).set({ createdAt }).where(eq(runs.id, runId));
+
+		return runId;
+	}
+
+	async function addUpload(
+		runNumber: number,
+		createdAt: Date | null,
+		deletedAt: Date | null = null,
+	) {
+		await db.insert(uploads).values({
+			createdAt,
+			deletedAt,
+			headerFlowcell: identity.flowcell,
+			headerInstrument: identity.instrument,
+			headerLane: 1,
+			headerRunNumber: runNumber,
+			state: "ready",
+			type: "reads",
+			userId,
+		});
+	}
+
+	async function addSample(runId: number, createdAt: Date) {
+		await db.insert(legacySamples).values({
+			created_at: createdAt,
+			library_type: "normal",
+			name: `Sample ${runId} ${createdAt.toISOString()}`,
+			run_id: runId,
+			user_id: userId,
+		});
+	}
+
+	it("dates a run by its oldest upload, deleted or not", async () => {
+		const runId = await detect(1);
+		const uploadedAt = new Date("2026-01-02T03:04:05.000Z");
+		await addUpload(1, new Date("2026-02-01T00:00:00.000Z"));
+		await addUpload(1, uploadedAt, recordedAt);
+		await addUpload(1, null);
+		await addUpload(2, new Date("2025-01-01T00:00:00.000Z"));
+		await addSample(runId, new Date("2026-03-01T00:00:00.000Z"));
+
+		const run = await getRun(db, runId);
+
+		expect(run.firstSeenAt).toEqual(uploadedAt);
+		expect(run.createdAt).toEqual(recordedAt);
+	});
+
+	it("dates a run by a sample older than its uploads", async () => {
+		const runId = await detect(1);
+		const sampledAt = new Date("2025-11-30T23:30:00.000Z");
+		await addSample(runId, sampledAt);
+		await addSample(runId, new Date("2026-04-01T00:00:00.000Z"));
+		await addUpload(1, new Date("2026-02-01T00:00:00.000Z"));
+
+		expect((await getRun(db, runId)).firstSeenAt).toEqual(sampledAt);
+	});
+
+	it("falls back to when the run was recorded", async () => {
+		const runId = await detect(1);
+		await addUpload(1, null);
+
+		expect((await getRun(db, runId)).firstSeenAt).toEqual(recordedAt);
+	});
+
+	it("orders and pages runs by when they were first seen", async () => {
+		const oldest = await detect(1, new Date("2026-06-03T00:00:00.000Z"));
+		const newest = await detect(2, new Date("2026-06-01T00:00:00.000Z"));
+		const middle = await detect(3, new Date("2026-06-02T00:00:00.000Z"));
+		const tied = await detect(4, new Date("2026-06-02T00:00:00.000Z"));
+		await addUpload(1, new Date("2026-01-01T00:00:00.000Z"));
+		await addSample(middle, new Date("2026-03-01T00:00:00.000Z"));
+		await addSample(tied, new Date("2026-03-01T00:00:00.000Z"));
+		await db.update(runs).set({ technicianId: userId });
+
+		const pages = await Promise.all(
+			[1, 2].map((page) => findRuns(db, { page, perPage: 2, term: "" })),
+		);
+		const listed = await listRunsForUser(db, userId);
+
+		const expected = [newest, tied, middle, oldest];
+		expect(pages.flatMap((page) => page.items.map((run) => run.id))).toEqual(
+			expected,
+		);
+		expect(listed.map((run) => run.id)).toEqual(expected);
 	});
 });
 

@@ -40,6 +40,39 @@ describe("<RunDetail />", () => {
 		);
 	});
 
+	it("attributes a detected run to an upload, dated by first seen", async () => {
+		const firstSeenAt = new Date("2025-03-04T05:06:07.000Z");
+		mockGetRun({ ...run, firstSeenAt });
+		mockFindInstruments([instrument]);
+		mockFindRunSamples([]);
+
+		await renderRoute(`/runs/${run.id}`);
+
+		expect(
+			await screen.findByText(/uploaded a file from this run, first seen/),
+		).toBeInTheDocument();
+		expect(document.querySelector("time")).toHaveAttribute(
+			"datetime",
+			firstSeenAt.toISOString(),
+		);
+		expect(screen.queryByText(/^created/)).not.toBeInTheDocument();
+	});
+
+	it("says who created a declared run, and when", async () => {
+		const createdAt = new Date("2025-03-04T05:06:07.000Z");
+		mockGetRun({ ...run, createdAt, origin: "declared" });
+		mockFindInstruments([instrument]);
+		mockFindRunSamples([]);
+
+		await renderRoute(`/runs/${run.id}`);
+
+		expect(await screen.findByText(/^created/)).toBeInTheDocument();
+		expect(document.querySelector("time")).toHaveAttribute(
+			"datetime",
+			createdAt.toISOString(),
+		);
+	});
+
 	it("claims an unclaimed run for a member of an owning group", async () => {
 		mockGetRun(run);
 		mockFindInstruments([{ ...instrument, groups: [group] }]);

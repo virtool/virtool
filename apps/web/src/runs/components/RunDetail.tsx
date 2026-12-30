@@ -56,7 +56,15 @@ export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
 						<EditRun run={run} />
 					</ViewHeaderIcons>
 				</ViewHeaderTitle>
-				<ViewHeaderAttribution time={run.createdAt} user={run.user} />
+				{run.origin === "detected" ? (
+					<ViewHeaderAttribution
+						time={run.firstSeenAt}
+						user={run.user}
+						verb="uploaded a file from this run, first seen"
+					/>
+				) : (
+					<ViewHeaderAttribution time={run.createdAt} user={run.user} />
+				)}
 			</ViewHeader>
 
 			<BoxGroup>

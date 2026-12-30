@@ -27,7 +27,7 @@ function RunItem({ run }: { run: RunMinimal }) {
 			<td>{run.technician && <UserLabel user={run.technician} />}</td>
 			<td>{getRunOriginDisplayName(run.origin)}</td>
 			<td className="whitespace-nowrap">
-				<Time time={run.createdAt} />
+				<Time time={run.firstSeenAt} />
 			</td>
 		</tr>
 	);
@@ -88,7 +88,7 @@ export default function RunList({ page, setSearch, term }: RunListProps) {
 								<th scope="col">Flowcell</th>
 								<th scope="col">Technician</th>
 								<th scope="col">Origin</th>
-								<th scope="col">Created</th>
+								<th scope="col">First Seen</th>
 							</TableHead>
 							<tbody>
 								{data.items.map((run) => (

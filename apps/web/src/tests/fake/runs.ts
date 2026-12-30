@@ -29,6 +29,7 @@ export function createFakeRun(overrides?: Partial<Run>): Run {
 		autoCreate: false,
 		createdAt: faker.date.past(),
 		entries: [],
+		firstSeenAt: faker.date.past(),
 		flowcell: `000000000-${faker.string.alphanumeric({ casing: "upper", length: 5 })}`,
 		group: null,
 		instrument: { id, name, serial },
