@@ -10,9 +10,13 @@ export async function* stream(
 	}
 }
 
-/** A stream carrying `content` as a single UTF-8 chunk. */
-export function streamOf(content: string): AsyncIterable<Uint8Array> {
-	return stream(new TextEncoder().encode(content));
+/** A stream carrying `content` as a single chunk, with strings encoded as UTF-8. */
+export function streamOf(
+	content: string | Uint8Array,
+): AsyncIterable<Uint8Array> {
+	return stream(
+		typeof content === "string" ? new TextEncoder().encode(content) : content,
+	);
 }
 
 /** Drain a read() stream into a single buffer. */

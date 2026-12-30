@@ -12,6 +12,7 @@ import {
 } from "@virtool/data/db/test/fixtures";
 import { upsertInstrumentAndRun } from "@virtool/data/runs/data";
 import { MemoryStorage, type StorageBackend } from "@virtool/storage";
+import { streamOf } from "@virtool/storage/test/fixtures";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { runInfo } from "./bodies/run-info";
@@ -63,12 +64,7 @@ function fastq(runNumber: number, side = 1): Buffer {
 }
 
 async function store(key: string, contents: Uint8Array): Promise<void> {
-	await storage.write(
-		key,
-		(async function* () {
-			yield contents;
-		})(),
-	);
+	await storage.write(key, streamOf(contents));
 }
 
 async function seedUpload(
