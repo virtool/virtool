@@ -12,7 +12,7 @@ import {
 } from "@virtool/data/db/test/fixtures";
 import { upsertInstrumentAndRun } from "@virtool/data/runs/data";
 import { createLogger } from "@virtool/logger";
-import { MemoryStorage } from "@virtool/storage";
+import { MemoryStorage, type StorageBackend } from "@virtool/storage";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { runInfo } from "./bodies/run-info";
@@ -26,7 +26,7 @@ const BZIP2_FASTQ = Buffer.from(
 
 let database: TestDatabase;
 let db: Db;
-let storage: MemoryStorage;
+let storage: StorageBackend;
 let userId: number;
 
 beforeAll(async () => {
@@ -305,10 +305,10 @@ it("stops a stalled read when the migration is interrupted", async () => {
 	await seedUpload(fastq(42));
 	const controller = new AbortController();
 
-	storage.read = async function* (_key, { signal } = {}) {
+	storage.read = async function* (_key, options) {
 		setImmediate(() => controller.abort());
 		await new Promise((_, reject) => {
-			signal?.addEventListener("abort", () => reject(signal.reason));
+			options?.signal?.addEventListener("abort", reject);
 		});
 	};
 
