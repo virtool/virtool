@@ -35,3 +35,19 @@ export function getBlockingGroups(
 		? []
 		: instrument.groups;
 }
+
+/**
+ * Say who can create samples from something an instrument's owners keep to
+ * themselves.
+ *
+ * @param groups - the groups that own the instrument
+ * @param source - what the samples would be created from, such as "this run"
+ */
+export function getSampleRestrictionMessage(
+	groups: GroupMinimal[],
+	source: string,
+): string {
+	const names = groups.map((group) => group.name).join(", ");
+
+	return `Only members of ${names} can create samples from ${source}.`;
+}

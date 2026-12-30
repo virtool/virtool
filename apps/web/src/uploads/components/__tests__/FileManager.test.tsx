@@ -139,11 +139,31 @@ describe("<FileManager>", () => {
 			expect(headers.map((header) => header.textContent)).toEqual([
 				"Select",
 				"Name",
+				"Run",
 				"User",
 				"Created",
 				"Size",
 				"Actions",
 			]);
+		});
+
+		it("should leave out the run column for files that aren't reads", async () => {
+			mockGetAccount(createFakeAccount({ administratorRole: "full" }));
+			mockFindUploads([
+				createFakeFile({ name: "one.fa", type: "subtraction" }),
+			]);
+
+			await renderWithRouter(
+				<FileManager {...props} fileType="subtraction" />,
+				path,
+			);
+
+			expect(
+				await screen.findByRole("columnheader", { name: "Name" }),
+			).toBeInTheDocument();
+			expect(
+				screen.queryByRole("columnheader", { name: "Run" }),
+			).not.toBeInTheDocument();
 		});
 
 		it("should sort by an unsorted column ascending", async () => {

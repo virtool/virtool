@@ -29,6 +29,15 @@ import { UploadBar } from "./UploadBar";
 import UploadItem from "./UploadItem";
 import UploadTableHead from "./UploadTableHead";
 
+/** What a selection action may need to know beyond the ready selected files. */
+export type SelectionContext = {
+	/** The ready files listed on the current page */
+	readyFiles: Upload[];
+
+	/** How many files are selected, ready or not */
+	selectedCount: number;
+};
+
 export type FileManagerProps = {
 	/* The MIME-types and extensions to accept. */
 	accept: Accept;
@@ -47,6 +56,10 @@ export type FileManagerProps = {
 	/* A regular expression to validate file names. */
 	regex?: RegExp;
 
+	/* Renders a remark under the name of a ready file, given the file and the
+	   other ready files listed with it. */
+	renderItemNote?: (upload: Upload, uploads: Upload[]) => ReactNode;
+
 	/* Renders an extra control on each ready file item, given the file and the
 	   other ready files listed with it. */
 	renderItemAction?: (upload: Upload, uploads: Upload[]) => ReactNode;
@@ -57,6 +70,7 @@ export type FileManagerProps = {
 		selected: Upload[],
 		clear: () => void,
 		remove: (uploads: Upload[]) => void,
+		context: SelectionContext,
 	) => ReactNode;
 
 	setPage?: (page: number) => void;
@@ -75,6 +89,7 @@ export function FileManager({
 	page = 1,
 	regex,
 	renderItemAction,
+	renderItemNote,
 	renderSelectionAction,
 	setPage = () => {},
 	setSort = () => {},
@@ -122,6 +137,9 @@ export function FileManager({
 		"remove_file",
 	);
 	const canSelect = canDelete || Boolean(renderSelectionAction);
+
+	// Only read files come from sequencing runs.
+	const showRun = fileType === "reads";
 
 	const title = `${fileType === "reads" ? "Read" : capitalize(fileType)} Files`;
 
@@ -233,6 +251,7 @@ export function FileManager({
 								readySelected,
 								selection.clear,
 								removeFromSelection,
+								{ readyFiles, selectedCount: selection.selected.length },
 							)}
 							{selection.selected.length > 0 && canDelete && (
 								<Button color="red" size="small" onClick={handleDelete}>
@@ -251,6 +270,7 @@ export function FileManager({
 										: undefined
 								}
 								onSort={handleSort}
+								showRun={showRun}
 								sort={sort}
 							/>
 							<tbody>
@@ -264,6 +284,12 @@ export function FileManager({
 										}
 										canDelete={canDelete}
 										canRetry={canUpload}
+										note={
+											item.state === "ready"
+												? renderItemNote?.(item, readyFiles)
+												: undefined
+										}
+										showRun={showRun}
 										checked={selection.isSelected(item)}
 										key={item.id}
 										onSelect={

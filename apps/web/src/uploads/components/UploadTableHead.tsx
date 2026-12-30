@@ -17,6 +17,10 @@ type UploadTableHeadProps = {
 	 * the selection column. */
 	onSelectAll?: () => void;
 
+	/** Whether to show the run column, which narrows the other columns to make
+	 * room for it */
+	showRun?: boolean;
+
 	/** The column the list is sorted by, if any */
 	sort: UploadSortField | undefined;
 };
@@ -33,6 +37,7 @@ export default function UploadTableHead({
 	direction,
 	onSelectAll,
 	onSort,
+	showRun = false,
 	sort,
 }: UploadTableHeadProps) {
 	return (
@@ -56,8 +61,13 @@ export default function UploadTableHead({
 			>
 				Name
 			</SortableHead>
+			{showRun && (
+				<th className="w-40" scope="col">
+					Run
+				</th>
+			)}
 			<SortableHead
-				className="w-48"
+				className={showRun ? "w-44" : "w-48"}
 				direction={direction}
 				field="user"
 				onSort={onSort}
@@ -66,7 +76,7 @@ export default function UploadTableHead({
 				User
 			</SortableHead>
 			<SortableHead
-				className="w-48"
+				className={showRun ? "w-36" : "w-48"}
 				direction={direction}
 				field="createdAt"
 				onSort={onSort}
@@ -75,7 +85,7 @@ export default function UploadTableHead({
 				Created
 			</SortableHead>
 			<SortableHead
-				className="w-48"
+				className={showRun ? "w-24" : "w-48"}
 				direction={direction}
 				field="size"
 				onSort={onSort}

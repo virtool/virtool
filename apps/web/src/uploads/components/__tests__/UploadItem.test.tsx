@@ -30,6 +30,7 @@ describe("<UploadItem />", () => {
 			error: null,
 			id: 1,
 			name: "foo.fa",
+			run: null,
 			size: 10,
 			state: "ready",
 			user: { id: 1, username: "bill", kind: "human" },

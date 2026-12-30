@@ -22,6 +22,7 @@ import { InputSearch } from "@base/Input";
 import Link from "@base/Link";
 import Toolbar from "@base/Toolbar";
 import { useInstrumentGate } from "@runs/hooks";
+import { getSampleRestrictionMessage } from "@runs/utils";
 import type {
 	FetchNextPageOptions,
 	InfiniteData,
@@ -235,9 +236,7 @@ export default function ReadSelector({
 					<h3 className="m-0 break-all font-medium text-sm">{entry.name}</h3>
 					{entry.blockingGroups.length > 0 && (
 						<p className="m-0">
-							Only members of{" "}
-							{entry.blockingGroups.map((group) => group.name).join(", ")} can
-							create samples from this run.
+							{getSampleRestrictionMessage(entry.blockingGroups, "this run")}
 						</p>
 					)}
 				</div>

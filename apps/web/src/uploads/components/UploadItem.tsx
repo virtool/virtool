@@ -2,10 +2,11 @@ import { byteSize } from "@app/format";
 import Badge from "@base/Badge";
 import Checkbox from "@base/Checkbox";
 import { IconButton, IconLink } from "@base/Icon";
+import Link from "@base/Link";
 import { TableActionsCell } from "@base/Table";
 import Time from "@base/Time";
 import UserLabel from "@base/UserLabel";
-import type { UploadState, UserNested } from "@virtool/contracts";
+import type { RunNested, UploadState, UserNested } from "@virtool/contracts";
 import { Download, RotateCw, Trash } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { useDeleteFile, useRetryFileProcessing } from "../queries";
@@ -27,8 +28,16 @@ export type UploadItemProps = {
 
 	id: number;
 	name: string;
+	/** Something to tell the user about the file, shown under its name. */
+	note?: ReactNode;
 	/** Selects the file. Omitting it hides the checkbox. */
 	onSelect?: (event: MouseEvent<HTMLButtonElement>) => void;
+	/** The sequencing run the file came from, or null when none was detected. */
+	run: RunNested | null;
+
+	/** Whether to show the run column. */
+	showRun?: boolean;
+
 	size: number;
 	state: UploadState;
 
@@ -50,7 +59,10 @@ export default function UploadItem({
 	error,
 	id,
 	name,
+	note,
 	onSelect,
+	run,
+	showRun = false,
 	size,
 	state,
 	user,
@@ -85,7 +97,17 @@ export default function UploadItem({
 						<p className="font-normal text-gray-600 text-sm">{error}</p>
 					</>
 				)}
+				{note && <p className="font-normal text-gray-600 text-sm">{note}</p>}
 			</td>
+			{showRun && (
+				<td className="break-all">
+					{run && (
+						<Link params={{ runId: String(run.id) }} to="/runs/$runId">
+							{run.name}
+						</Link>
+					)}
+				</td>
+			)}
 			<td>{user === null ? "Retrieved" : <UserLabel user={user} />}</td>
 			<td className="whitespace-nowrap">
 				<Time time={createdAt} />

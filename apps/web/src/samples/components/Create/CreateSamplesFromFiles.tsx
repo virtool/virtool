@@ -74,6 +74,10 @@ function buildSampleRows(selected: Upload[]): SampleRow[] {
 }
 
 type CreateSamplesFromFilesProps = {
+	/** Whether to withhold the button that opens the dialog, because none of the
+	 * selected files can be used */
+	disallowed?: boolean;
+
 	/** All labels available for selection */
 	labels: Label[];
 
@@ -90,6 +94,7 @@ type CreateSamplesFromFilesProps = {
  * the batch.
  */
 export default function CreateSamplesFromFiles({
+	disallowed = false,
 	labels,
 	onCreated,
 	selected,
@@ -300,7 +305,7 @@ export default function CreateSamplesFromFiles({
 
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
-			{(selected.length > 0 || hasDraft) && (
+			{!disallowed && (selected.length > 0 || hasDraft) && (
 				<Button as={DialogTrigger} color="blue" size="small">
 					Create Samples
 				</Button>

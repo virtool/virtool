@@ -1,14 +1,20 @@
 import { useCheckAdminRoleOrPermission } from "@administration/hooks";
 import { ContainerNarrow } from "@base/Container";
 import { useInstrumentGate } from "@runs/hooks";
-import { FileManager } from "@uploads/components/FileManager";
+import { getSampleRestrictionMessage } from "@runs/utils";
+import {
+	FileManager,
+	type SelectionContext,
+} from "@uploads/components/FileManager";
 import { getReadsForUpload } from "@uploads/pairing";
 import type {
+	GroupMinimal,
 	Label,
 	SortDirection,
 	Upload,
 	UploadSortField,
 } from "@virtool/contracts";
+import { uniqBy } from "es-toolkit";
 import CreateSampleFromFile from "./Create/CreateSampleFromFile";
 import CreateSamplesFromFiles from "./Create/CreateSamplesFromFiles";
 
@@ -33,8 +39,117 @@ export default function SampleFileManager({
 		useCheckAdminRoleOrPermission("create_sample");
 	const { getBlockingGroups } = useInstrumentGate();
 
-	function isBlocked(upload: Upload): boolean {
-		return getBlockingGroups(upload.header?.instrument).length > 0;
+	function getUploadBlockingGroups(upload: Upload): GroupMinimal[] {
+		return getBlockingGroups(upload.header?.instrument);
+	}
+
+	// A file is unusable when it or its mate is blocked, because a sample takes
+	// both. Returns whichever of the two is blocked, preferring the file itself.
+	function findBlockedRead(
+		upload: Upload,
+		uploads: Upload[],
+	): Upload | undefined {
+		return [upload, ...getReadsForUpload(upload, uploads)].find(
+			(read) => getUploadBlockingGroups(read).length > 0,
+		);
+	}
+
+	function renderItemNote(upload: Upload, uploads: Upload[]) {
+		const blocked = findBlockedRead(upload, uploads);
+
+		if (!blocked) {
+			return null;
+		}
+
+		return getSampleRestrictionMessage(
+			getUploadBlockingGroups(blocked),
+			blocked.id === upload.id
+				? "this file"
+				: `this file's mate, ${blocked.name}`,
+		);
+	}
+
+	function renderSelectionAction(
+		selected: Upload[],
+		_clear: () => void,
+		remove: (uploads: Upload[]) => void,
+		{ readyFiles, selectedCount }: SelectionContext,
+	) {
+		const usable: Upload[] = [];
+		const unusable: Upload[] = [];
+		const blockedReads: Upload[] = [];
+
+		for (const upload of selected) {
+			// The mate may be selected on another page, or listed but not selected.
+			const blocked =
+				findBlockedRead(upload, selected) ??
+				findBlockedRead(upload, readyFiles);
+
+			if (blocked) {
+				unusable.push(upload);
+				blockedReads.push(blocked);
+			} else {
+				usable.push(upload);
+			}
+		}
+
+		return (
+			<>
+				{/* Stays mounted so that screen readers announce the text. */}
+				<p className="m-0 text-right" role="status">
+					{unusable.length > 0 &&
+						getSelectionMessage(unusable, blockedReads, selectedCount)}
+				</p>
+				<CreateSamplesFromFiles
+					disallowed={unusable.length > 0 && usable.length === 0}
+					labels={labels}
+					onCreated={remove}
+					selected={usable}
+				/>
+			</>
+		);
+	}
+
+	// Say how many selected files are left out of sample creation, and why.
+	function getSelectionMessage(
+		unusable: Upload[],
+		blockedReads: Upload[],
+		selectedCount: number,
+	): string {
+		const count = unusable.length;
+		const isOne = count === 1;
+
+		let subject = `${count} of ${selectedCount} selected files`;
+
+		if (count === selectedCount) {
+			subject = isOne ? "The selected file" : "None of the selected files";
+		}
+
+		const verb = count === selectedCount && !isOne ? "can" : "can't";
+
+		const hasBlockedMate = unusable.some(
+			(upload) => getUploadBlockingGroups(upload).length === 0,
+		);
+
+		let source = isOne ? "it" : "them";
+
+		if (hasBlockedMate) {
+			source += isOne ? " or its mate" : " or their mates";
+		}
+
+		const owners = blockedReads.map(getUploadBlockingGroups);
+		const groups = uniqBy(owners.flat(), (group) => group.id);
+		const isSharedOwnership = owners.every(
+			(owner) => owner.length === groups.length,
+		);
+
+		// Naming every group as able to use every file would be wrong when the
+		// files' instruments have different owners.
+		const reason = isSharedOwnership
+			? getSampleRestrictionMessage(groups, source)
+			: `Only members of each instrument's owning groups (${groups.map((group) => group.name).join(", ")}) can create samples from ${source}.`;
+
+		return `${subject} ${verb} be used. ${reason}`;
 	}
 
 	return (
@@ -53,7 +168,7 @@ export default function SampleFileManager({
 				renderItemAction={
 					canCreate
 						? (upload, uploads) =>
-								getReadsForUpload(upload, uploads).some(isBlocked) ? null : (
+								findBlockedRead(upload, uploads) ? null : (
 									<CreateSampleFromFile
 										labels={labels}
 										upload={upload}
@@ -62,17 +177,8 @@ export default function SampleFileManager({
 								)
 						: undefined
 				}
-				renderSelectionAction={
-					canCreate
-						? (selected, _clear, remove) => (
-								<CreateSamplesFromFiles
-									labels={labels}
-									onCreated={remove}
-									selected={selected.filter((upload) => !isBlocked(upload))}
-								/>
-							)
-						: undefined
-				}
+				renderItemNote={canCreate ? renderItemNote : undefined}
+				renderSelectionAction={canCreate ? renderSelectionAction : undefined}
 				setPage={setPage}
 				setSort={setSort}
 				sort={sort}
