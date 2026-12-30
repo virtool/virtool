@@ -100,6 +100,9 @@ export type FindSamplesOptions = {
 	workflows: string[];
 	groups: number[];
 
+	/** The run a sample must belong to */
+	runId?: number;
+
 	/** The column and direction to order by, or undefined for newest first. */
 	sort?: SampleSort;
 
@@ -725,6 +728,10 @@ export async function findSamples(
 		narrowing.push(inArray(legacySamples.group_id, options.groups));
 	}
 
+	if (options.runId !== undefined) {
+		narrowing.push(eq(legacySamples.run_id, options.runId));
+	}
+
 	if (options.createdAfter) {
 		narrowing.push(gte(legacySamples.created_at, options.createdAfter));
 	}
@@ -915,10 +922,12 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 			sample: legacySamples,
 			owner: ownerSelect,
 			group: { id: groups.id, name: groups.name, legacyId: groups.legacyId },
+			run: { id: runs.id, name: runs.name },
 		})
 		.from(legacySamples)
 		.innerJoin(users, eq(users.id, legacySamples.user_id))
 		.leftJoin(groups, eq(groups.id, legacySamples.group_id))
+		.leftJoin(runs, eq(runs.id, legacySamples.run_id))
 		.where(eq(legacySamples.id, sampleId))
 		.limit(1);
 
@@ -926,7 +935,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		throw new SampleNotFoundError();
 	}
 
-	const { sample, owner, group: groupRow } = row;
+	const { sample, owner, group: groupRow, run } = row;
 
 	const jobIds = sample.job_id != null ? [sample.job_id] : [];
 	const storageId = sampleStorageId(sampleId, sample.legacy_id);
@@ -964,6 +973,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		paired: reads.length === 2,
 		quality: (sample.quality as Quality | null) ?? null,
 		reads,
+		run,
 		subtractions: sampleSubtractions,
 	};
 }

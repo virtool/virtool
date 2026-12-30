@@ -1,0 +1,18 @@
+---
+
+## virtool: minor
+
+Add a Runs section for sequencing runs and instruments
+
+Click **Runs** in the main navigation bar to see the sequencing runs that
+Virtool found in your read files. A run shows its instrument, run number,
+flowcell, technician, and the samples that you can read. Click **Claim** to
+become the technician of a run that has none, or edit the run to choose someone.
+
+The **Instruments** page lists each instrument. You can change its name and
+model. Administrators can also choose the groups that own it. Only members of
+those groups can create samples from its files or claim its runs. An instrument
+with no groups is open to everyone.
+
+A sample now links to its run. When you create a sample, the read files are
+grouped by run.

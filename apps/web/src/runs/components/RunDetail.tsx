@@ -1,0 +1,102 @@
+import { BoxGroup, BoxGroupTable } from "@base/Box";
+import Button from "@base/Button";
+import UserLabel from "@base/UserLabel";
+import {
+	ViewHeader,
+	ViewHeaderAttribution,
+	ViewHeaderIcons,
+	ViewHeaderTitle,
+} from "@base/View";
+import { useInstrumentGate } from "@runs/hooks";
+import { useClaimRun, useSuspenseRun } from "@runs/queries";
+import { getRunOriginDisplayName } from "@runs/utils";
+import EditRun from "./EditRun";
+import RunSamples from "./RunSamples";
+
+/**
+ * A button that makes the user the technician of a run. It shows only when the
+ * user may claim a run on the instrument.
+ */
+function ClaimRun({ runId, serial }: { runId: number; serial?: string }) {
+	const { getBlockingGroups, isPending } = useInstrumentGate();
+	const mutation = useClaimRun(runId);
+
+	if (isPending || getBlockingGroups(serial).length > 0) {
+		return null;
+	}
+
+	return (
+		<Button
+			disabled={mutation.isPending}
+			onClick={() => mutation.mutate()}
+			size="small"
+		>
+			Claim
+		</Button>
+	);
+}
+
+type RunDetailProps = {
+	/** The page of the run's samples */
+	page: number;
+	runId: number;
+	setPage: (page: number) => void;
+};
+
+/** A sequencing run and the samples made from it. */
+export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
+	const { data: run } = useSuspenseRun(runId);
+
+	return (
+		<>
+			<ViewHeader title={run.name}>
+				<ViewHeaderTitle className="break-all">
+					{run.name}
+					<ViewHeaderIcons>
+						<EditRun run={run} />
+					</ViewHeaderIcons>
+				</ViewHeaderTitle>
+				<ViewHeaderAttribution time={run.createdAt} user={run.user} />
+			</ViewHeader>
+
+			<BoxGroup>
+				<BoxGroupTable>
+					<caption className="sr-only">Run information</caption>
+					<tbody>
+						<tr>
+							<th scope="row">Instrument</th>
+							<td>{run.instrument?.name}</td>
+						</tr>
+						<tr>
+							<th scope="row">Run Number</th>
+							<td>{run.runNumber}</td>
+						</tr>
+						<tr>
+							<th scope="row">Flowcell</th>
+							<td>{run.flowcell}</td>
+						</tr>
+						<tr>
+							<th scope="row">Technician</th>
+							<td>
+								{run.technician ? (
+									<UserLabel user={run.technician} />
+								) : (
+									<span className="flex items-center gap-3">
+										<span className="text-gray-500">None</span>
+										<ClaimRun runId={run.id} serial={run.instrument?.serial} />
+									</span>
+								)}
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">Origin</th>
+							<td>{getRunOriginDisplayName(run.origin)}</td>
+						</tr>
+					</tbody>
+				</BoxGroupTable>
+			</BoxGroup>
+
+			<RunSamples page={page} runId={run.id} setPage={setPage} />
+		</>
+	);
+}

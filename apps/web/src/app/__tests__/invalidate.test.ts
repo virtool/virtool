@@ -8,6 +8,7 @@ import { jobQueryKeys } from "@jobs/keys";
 import { labelQueryKeys } from "@labels/keys";
 import { otuQueryKeys } from "@otus/keys";
 import { referenceQueryKeys } from "@references/keys";
+import { instrumentQueryKeys, runQueryKeys } from "@runs/keys";
 import { samplesQueryKeys } from "@samples/keys";
 import { subtractionQueryKeys } from "@subtraction/keys";
 import { QueryClient, type QueryKey } from "@tanstack/react-query";
@@ -209,6 +210,23 @@ describe("invalidateChange", () => {
 					userQueryKeys.detail(7),
 					samplesQueryKeys.detail(4),
 					referenceQueryKeys.detail(9),
+					instrumentQueryKeys.lists(),
+				],
+			},
+			{
+				change: { domain: "instruments", operation: "update", id: 2 },
+				stale: [runQueryKeys.list([1, 25, ""]), runQueryKeys.detail(6)],
+			},
+			{
+				change: { domain: "runs", operation: "insert", id: 6 },
+				stale: [instrumentQueryKeys.lists()],
+				fresh: [samplesQueryKeys.detail(4)],
+			},
+			{
+				change: { domain: "runs", operation: "update", id: 6 },
+				stale: [
+					samplesQueryKeys.detail(4),
+					fileQueryKeys.infiniteList(["reads"]),
 				],
 			},
 			{
@@ -227,6 +245,7 @@ describe("invalidateChange", () => {
 					jobQueryKeys.list([1, 25]),
 					otuQueryKeys.detail("abc"),
 					referenceQueryKeys.detail(9),
+					runQueryKeys.detail(6),
 					samplesQueryKeys.detail(4),
 					subtractionQueryKeys.shortlist(),
 				],

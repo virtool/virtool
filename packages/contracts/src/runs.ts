@@ -37,6 +37,9 @@ export type Instrument = InstrumentNested & {
 
 	/** The instrument model, such as MiSeq */
 	model: string | null;
+
+	/** The number of runs recorded for the instrument */
+	runCount: number;
 };
 
 /** One sample sheet entry of a declared run. */

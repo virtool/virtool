@@ -12,6 +12,7 @@ import { emailServerFnMocks } from "./server-fn/email";
 import { groupServerFnMocks } from "./server-fn/groups";
 import { hmmServerFnMocks } from "./server-fn/hmm";
 import { indexServerFnMocks } from "./server-fn/indexes";
+import { instrumentServerFnMocks } from "./server-fn/instruments";
 import { jobServerFnMocks } from "./server-fn/jobs";
 import { labelServerFnMocks } from "./server-fn/labels";
 import { genbankServerFnMocks, otuServerFnMocks } from "./server-fn/otus";
@@ -19,6 +20,7 @@ import { recentAuthenticationServerFnMocks } from "./server-fn/recentAuthenticat
 import { recoveryServerFnMocks } from "./server-fn/recovery";
 import { referenceServerFnMocks } from "./server-fn/references";
 import { rootServerFnMocks } from "./server-fn/root";
+import { runServerFnMocks } from "./server-fn/runs";
 import { sampleServerFnMocks } from "./server-fn/samples";
 import { serviceAccountServerFnMocks } from "./server-fn/serviceAccounts";
 import {
@@ -138,6 +140,16 @@ vi.mock("@server/indexes/functions", async () => {
 	return indexServerFnMocks;
 });
 
+vi.mock("@server/instruments/functions", async () => {
+	const { instrumentServerFnMocks } = await import("./server-fn/instruments");
+	return instrumentServerFnMocks;
+});
+
+vi.mock("@server/runs/functions", async () => {
+	const { runServerFnMocks } = await import("./server-fn/runs");
+	return runServerFnMocks;
+});
+
 beforeEach(() => {
 	for (const fn of [
 		groupServerFnMocks.createGroupFn,
@@ -186,6 +198,8 @@ beforeEach(() => {
 		settingsServerFnMocks.getUploadUsageFn,
 		emailServerFnMocks.getEmailSettingsFn,
 		...Object.values(indexServerFnMocks),
+		...Object.values(instrumentServerFnMocks),
+		...Object.values(runServerFnMocks),
 		otuServerFnMocks.findOtusFn,
 		otuServerFnMocks.getOtuFn,
 		otuServerFnMocks.listOtuHistoryFn,

@@ -1,8 +1,13 @@
 import type { InfiniteData } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createFakeAccount } from "@tests/fake/account";
 import { createFakeFile } from "@tests/fake/files";
+import { createFakeGroupMinimal } from "@tests/fake/groups";
+import { createFakeInstrument } from "@tests/fake/runs";
+import { mockFindInstruments } from "@tests/server-fn/instruments";
 import { mockFindUploads } from "@tests/server-fn/uploads";
+import { mockGetAccount } from "@tests/server-fn/users";
 import { renderWithProviders } from "@tests/setup";
 import type { Upload, UploadSearchResult } from "@virtool/contracts";
 import { useState } from "react";
@@ -102,6 +107,68 @@ describe("<ReadSelector>", () => {
 		expect(
 			screen.queryByRole("button", { name: /swap reads/i }),
 		).not.toBeInTheDocument();
+	});
+
+	describe("runs", () => {
+		function createRunFile(name: string, instrument: string, runId: number) {
+			return createFakeFile({
+				header: {
+					flowcell: "000000000-A1B2C",
+					instrument,
+					lane: 1,
+					readSide: null,
+					runNumber: runId,
+				},
+				name,
+				run: { id: runId, name: `Run ${runId}` },
+			});
+		}
+
+		it("groups files by run and pairs them within it", async () => {
+			const files = [
+				createRunFile("leaf_R1.fastq.gz", "M1", 1),
+				createRunFile("leaf_R1.fastq.gz", "M1", 2),
+				createRunFile("leaf_R2.fastq.gz", "M1", 1),
+				createRunFile("leaf_R2.fastq.gz", "M1", 2),
+				createFakeFile({ name: "other.fastq.gz" }),
+			];
+			mockFindUploads(files);
+
+			renderWithProviders(<Harness files={files} />);
+
+			expect(
+				screen
+					.getAllByRole("heading", { level: 3 })
+					.map((heading) => heading.textContent),
+			).toEqual(["Run 1", "Run 2", "No detected run"]);
+			expect(screen.getAllByRole("button", { name: /leaf_R1/ })).toHaveLength(
+				2,
+			);
+		});
+
+		it("disables files from an instrument that the user's groups don't own", async () => {
+			const files = [
+				createRunFile("owned.fastq.gz", "M1", 1),
+				createRunFile("open.fastq.gz", "M2", 2),
+			];
+			mockFindUploads(files);
+			mockGetAccount(createFakeAccount({ groups: [] }));
+			mockFindInstruments([
+				createFakeInstrument({
+					groups: [createFakeGroupMinimal({ name: "Bench" })],
+					serial: "M1",
+				}),
+				createFakeInstrument({ serial: "M2" }),
+			]);
+
+			renderWithProviders(<Harness files={files} />);
+
+			expect(
+				await screen.findByText(/Only members of Bench can/),
+			).toBeInTheDocument();
+			expect(rowButton("owned.fastq.gz")).toBeDisabled();
+			expect(rowButton("open.fastq.gz")).toBeEnabled();
+		});
 	});
 
 	describe("Auto-pair mode", () => {

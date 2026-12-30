@@ -29,6 +29,7 @@ import { Route as AuthenticatedHmmsRouteImport } from './routes/_authenticated/h
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
 import { Route as AuthenticatedJobsRouteImport } from './routes/_authenticated/jobs'
 import { Route as AuthenticatedRefsRouteRouteImport } from './routes/_authenticated/refs/route'
+import { Route as AuthenticatedRunsRouteImport } from './routes/_authenticated/runs'
 import { Route as AuthenticatedSamplesRouteImport } from './routes/_authenticated/samples'
 import { Route as AuthenticatedSubtractionsRouteImport } from './routes/_authenticated/subtractions'
 import { Route as AvatarsUsernameRouteImport } from './routes/avatars.$username'
@@ -57,6 +58,9 @@ import { Route as AuthenticatedJobsJobIdRouteImport } from './routes/_authentica
 import { Route as AuthenticatedRefsIndexRouteImport } from './routes/_authenticated/refs/index'
 import { Route as AuthenticatedRefsRefIdRouteRouteImport } from './routes/_authenticated/refs/$refId/route'
 import { Route as AuthenticatedRefsSettingsRouteImport } from './routes/_authenticated/refs/settings'
+import { Route as AuthenticatedRunsIndexRouteImport } from './routes/_authenticated/runs/index'
+import { Route as AuthenticatedRunsRunIdRouteImport } from './routes/_authenticated/runs/$runId'
+import { Route as AuthenticatedRunsInstrumentsRouteImport } from './routes/_authenticated/runs/instruments'
 import { Route as AuthenticatedSamplesIndexRouteImport } from './routes/_authenticated/samples/index'
 import { Route as AuthenticatedSamplesSampleIdRouteImport } from './routes/_authenticated/samples/$sampleId'
 import { Route as AuthenticatedSamplesCreateRouteImport } from './routes/_authenticated/samples/create'
@@ -202,6 +206,11 @@ const AuthenticatedJobsRoute = AuthenticatedJobsRouteImport.update({
 const AuthenticatedRefsRouteRoute = AuthenticatedRefsRouteRouteImport.update({
   id: '/refs',
   path: '/refs',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedRunsRoute = AuthenticatedRunsRouteImport.update({
+  id: '/runs',
+  path: '/runs',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedSamplesRoute = AuthenticatedSamplesRouteImport.update({
@@ -360,6 +369,22 @@ const AuthenticatedRefsSettingsRoute =
     id: '/settings',
     path: '/settings',
     getParentRoute: () => AuthenticatedRefsRouteRoute,
+  } as any)
+const AuthenticatedRunsIndexRoute = AuthenticatedRunsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedRunsRoute,
+} as any)
+const AuthenticatedRunsRunIdRoute = AuthenticatedRunsRunIdRouteImport.update({
+  id: '/$runId',
+  path: '/$runId',
+  getParentRoute: () => AuthenticatedRunsRoute,
+} as any)
+const AuthenticatedRunsInstrumentsRoute =
+  AuthenticatedRunsInstrumentsRouteImport.update({
+    id: '/instruments',
+    path: '/instruments',
+    getParentRoute: () => AuthenticatedRunsRoute,
   } as any)
 const AuthenticatedSamplesIndexRoute =
   AuthenticatedSamplesIndexRouteImport.update({
@@ -652,6 +677,7 @@ export interface FileRoutesByFullPath {
   '/hmms': typeof AuthenticatedHmmsRouteWithChildren
   '/home': typeof AuthenticatedHomeRoute
   '/jobs': typeof AuthenticatedJobsRouteWithChildren
+  '/runs': typeof AuthenticatedRunsRouteWithChildren
   '/samples': typeof AuthenticatedSamplesRouteWithChildren
   '/subtractions': typeof AuthenticatedSubtractionsRouteWithChildren
   '/avatars/$username': typeof AvatarsUsernameRoute
@@ -675,6 +701,8 @@ export interface FileRoutesByFullPath {
   '/hmms/$hmmId': typeof AuthenticatedHmmsHmmIdRoute
   '/jobs/$jobId': typeof AuthenticatedJobsJobIdRoute
   '/refs/settings': typeof AuthenticatedRefsSettingsRoute
+  '/runs/$runId': typeof AuthenticatedRunsRunIdRoute
+  '/runs/instruments': typeof AuthenticatedRunsInstrumentsRoute
   '/samples/$sampleId': typeof AuthenticatedSamplesSampleIdRouteWithChildren
   '/samples/create': typeof AuthenticatedSamplesCreateRoute
   '/samples/files': typeof AuthenticatedSamplesFilesRoute
@@ -691,6 +719,7 @@ export interface FileRoutesByFullPath {
   '/hmms/': typeof AuthenticatedHmmsIndexRoute
   '/jobs/': typeof AuthenticatedJobsIndexRoute
   '/refs/': typeof AuthenticatedRefsIndexRoute
+  '/runs/': typeof AuthenticatedRunsIndexRoute
   '/samples/': typeof AuthenticatedSamplesIndexRoute
   '/subtractions/': typeof AuthenticatedSubtractionsIndexRoute
   '/administration/service-accounts/$userId': typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
@@ -762,6 +791,8 @@ export interface FileRoutesByTo {
   '/hmms/$hmmId': typeof AuthenticatedHmmsHmmIdRoute
   '/jobs/$jobId': typeof AuthenticatedJobsJobIdRoute
   '/refs/settings': typeof AuthenticatedRefsSettingsRoute
+  '/runs/$runId': typeof AuthenticatedRunsRunIdRoute
+  '/runs/instruments': typeof AuthenticatedRunsInstrumentsRoute
   '/samples/create': typeof AuthenticatedSamplesCreateRoute
   '/samples/files': typeof AuthenticatedSamplesFilesRoute
   '/samples/labels': typeof AuthenticatedSamplesLabelsRoute
@@ -777,6 +808,7 @@ export interface FileRoutesByTo {
   '/hmms': typeof AuthenticatedHmmsIndexRoute
   '/jobs': typeof AuthenticatedJobsIndexRoute
   '/refs': typeof AuthenticatedRefsIndexRoute
+  '/runs': typeof AuthenticatedRunsIndexRoute
   '/samples': typeof AuthenticatedSamplesIndexRoute
   '/subtractions': typeof AuthenticatedSubtractionsIndexRoute
   '/administration/service-accounts/$userId': typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
@@ -831,6 +863,7 @@ export interface FileRoutesById {
   '/_authenticated/hmms': typeof AuthenticatedHmmsRouteWithChildren
   '/_authenticated/home': typeof AuthenticatedHomeRoute
   '/_authenticated/jobs': typeof AuthenticatedJobsRouteWithChildren
+  '/_authenticated/runs': typeof AuthenticatedRunsRouteWithChildren
   '/_authenticated/samples': typeof AuthenticatedSamplesRouteWithChildren
   '/_authenticated/subtractions': typeof AuthenticatedSubtractionsRouteWithChildren
   '/avatars/$username': typeof AvatarsUsernameRoute
@@ -855,6 +888,8 @@ export interface FileRoutesById {
   '/_authenticated/hmms/$hmmId': typeof AuthenticatedHmmsHmmIdRoute
   '/_authenticated/jobs/$jobId': typeof AuthenticatedJobsJobIdRoute
   '/_authenticated/refs/settings': typeof AuthenticatedRefsSettingsRoute
+  '/_authenticated/runs/$runId': typeof AuthenticatedRunsRunIdRoute
+  '/_authenticated/runs/instruments': typeof AuthenticatedRunsInstrumentsRoute
   '/_authenticated/samples/$sampleId': typeof AuthenticatedSamplesSampleIdRouteWithChildren
   '/_authenticated/samples/create': typeof AuthenticatedSamplesCreateRoute
   '/_authenticated/samples/files': typeof AuthenticatedSamplesFilesRoute
@@ -871,6 +906,7 @@ export interface FileRoutesById {
   '/_authenticated/hmms/': typeof AuthenticatedHmmsIndexRoute
   '/_authenticated/jobs/': typeof AuthenticatedJobsIndexRoute
   '/_authenticated/refs/': typeof AuthenticatedRefsIndexRoute
+  '/_authenticated/runs/': typeof AuthenticatedRunsIndexRoute
   '/_authenticated/samples/': typeof AuthenticatedSamplesIndexRoute
   '/_authenticated/subtractions/': typeof AuthenticatedSubtractionsIndexRoute
   '/_authenticated/administration/service-accounts/$userId': typeof AuthenticatedAdministrationServiceAccountsUserIdRoute
@@ -929,6 +965,7 @@ export interface FileRouteTypes {
     | '/hmms'
     | '/home'
     | '/jobs'
+    | '/runs'
     | '/samples'
     | '/subtractions'
     | '/avatars/$username'
@@ -952,6 +989,8 @@ export interface FileRouteTypes {
     | '/hmms/$hmmId'
     | '/jobs/$jobId'
     | '/refs/settings'
+    | '/runs/$runId'
+    | '/runs/instruments'
     | '/samples/$sampleId'
     | '/samples/create'
     | '/samples/files'
@@ -968,6 +1007,7 @@ export interface FileRouteTypes {
     | '/hmms/'
     | '/jobs/'
     | '/refs/'
+    | '/runs/'
     | '/samples/'
     | '/subtractions/'
     | '/administration/service-accounts/$userId'
@@ -1039,6 +1079,8 @@ export interface FileRouteTypes {
     | '/hmms/$hmmId'
     | '/jobs/$jobId'
     | '/refs/settings'
+    | '/runs/$runId'
+    | '/runs/instruments'
     | '/samples/create'
     | '/samples/files'
     | '/samples/labels'
@@ -1054,6 +1096,7 @@ export interface FileRouteTypes {
     | '/hmms'
     | '/jobs'
     | '/refs'
+    | '/runs'
     | '/samples'
     | '/subtractions'
     | '/administration/service-accounts/$userId'
@@ -1107,6 +1150,7 @@ export interface FileRouteTypes {
     | '/_authenticated/hmms'
     | '/_authenticated/home'
     | '/_authenticated/jobs'
+    | '/_authenticated/runs'
     | '/_authenticated/samples'
     | '/_authenticated/subtractions'
     | '/avatars/$username'
@@ -1131,6 +1175,8 @@ export interface FileRouteTypes {
     | '/_authenticated/hmms/$hmmId'
     | '/_authenticated/jobs/$jobId'
     | '/_authenticated/refs/settings'
+    | '/_authenticated/runs/$runId'
+    | '/_authenticated/runs/instruments'
     | '/_authenticated/samples/$sampleId'
     | '/_authenticated/samples/create'
     | '/_authenticated/samples/files'
@@ -1147,6 +1193,7 @@ export interface FileRouteTypes {
     | '/_authenticated/hmms/'
     | '/_authenticated/jobs/'
     | '/_authenticated/refs/'
+    | '/_authenticated/runs/'
     | '/_authenticated/samples/'
     | '/_authenticated/subtractions/'
     | '/_authenticated/administration/service-accounts/$userId'
@@ -1356,6 +1403,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRefsRouteRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/runs': {
+      id: '/_authenticated/runs'
+      path: '/runs'
+      fullPath: '/runs'
+      preLoaderRoute: typeof AuthenticatedRunsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/samples': {
       id: '/_authenticated/samples'
       path: '/samples'
@@ -1551,6 +1605,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/refs/settings'
       preLoaderRoute: typeof AuthenticatedRefsSettingsRouteImport
       parentRoute: typeof AuthenticatedRefsRouteRoute
+    }
+    '/_authenticated/runs/': {
+      id: '/_authenticated/runs/'
+      path: '/'
+      fullPath: '/runs/'
+      preLoaderRoute: typeof AuthenticatedRunsIndexRouteImport
+      parentRoute: typeof AuthenticatedRunsRoute
+    }
+    '/_authenticated/runs/$runId': {
+      id: '/_authenticated/runs/$runId'
+      path: '/$runId'
+      fullPath: '/runs/$runId'
+      preLoaderRoute: typeof AuthenticatedRunsRunIdRouteImport
+      parentRoute: typeof AuthenticatedRunsRoute
+    }
+    '/_authenticated/runs/instruments': {
+      id: '/_authenticated/runs/instruments'
+      path: '/instruments'
+      fullPath: '/runs/instruments'
+      preLoaderRoute: typeof AuthenticatedRunsInstrumentsRouteImport
+      parentRoute: typeof AuthenticatedRunsRoute
     }
     '/_authenticated/samples/': {
       id: '/_authenticated/samples/'
@@ -2064,6 +2139,21 @@ const AuthenticatedJobsRouteChildren: AuthenticatedJobsRouteChildren = {
 const AuthenticatedJobsRouteWithChildren =
   AuthenticatedJobsRoute._addFileChildren(AuthenticatedJobsRouteChildren)
 
+interface AuthenticatedRunsRouteChildren {
+  AuthenticatedRunsRunIdRoute: typeof AuthenticatedRunsRunIdRoute
+  AuthenticatedRunsInstrumentsRoute: typeof AuthenticatedRunsInstrumentsRoute
+  AuthenticatedRunsIndexRoute: typeof AuthenticatedRunsIndexRoute
+}
+
+const AuthenticatedRunsRouteChildren: AuthenticatedRunsRouteChildren = {
+  AuthenticatedRunsRunIdRoute: AuthenticatedRunsRunIdRoute,
+  AuthenticatedRunsInstrumentsRoute: AuthenticatedRunsInstrumentsRoute,
+  AuthenticatedRunsIndexRoute: AuthenticatedRunsIndexRoute,
+}
+
+const AuthenticatedRunsRouteWithChildren =
+  AuthenticatedRunsRoute._addFileChildren(AuthenticatedRunsRouteChildren)
+
 interface AuthenticatedSamplesSampleIdAnalysesRouteChildren {
   AuthenticatedSamplesSampleIdAnalysesAnalysisIdRoute: typeof AuthenticatedSamplesSampleIdAnalysesAnalysisIdRoute
   AuthenticatedSamplesSampleIdAnalysesIndexRoute: typeof AuthenticatedSamplesSampleIdAnalysesIndexRoute
@@ -2160,6 +2250,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedHmmsRoute: typeof AuthenticatedHmmsRouteWithChildren
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedJobsRoute: typeof AuthenticatedJobsRouteWithChildren
+  AuthenticatedRunsRoute: typeof AuthenticatedRunsRouteWithChildren
   AuthenticatedSamplesRoute: typeof AuthenticatedSamplesRouteWithChildren
   AuthenticatedSubtractionsRoute: typeof AuthenticatedSubtractionsRouteWithChildren
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
@@ -2173,6 +2264,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedHmmsRoute: AuthenticatedHmmsRouteWithChildren,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedJobsRoute: AuthenticatedJobsRouteWithChildren,
+  AuthenticatedRunsRoute: AuthenticatedRunsRouteWithChildren,
   AuthenticatedSamplesRoute: AuthenticatedSamplesRouteWithChildren,
   AuthenticatedSubtractionsRoute: AuthenticatedSubtractionsRouteWithChildren,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,

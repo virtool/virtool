@@ -1,0 +1,160 @@
+import {
+	Dialog,
+	DialogContent,
+	DialogFooter,
+	DialogTitle,
+	DialogTrigger,
+} from "@base/Dialog";
+import Field, { FieldError, FieldLabel } from "@base/Field";
+import { IconButton } from "@base/Icon";
+import Input from "@base/Input";
+import LoadingPlaceholder from "@base/LoadingPlaceholder";
+import QueryError from "@base/QueryError";
+import SaveButton from "@base/SaveButton";
+import Select, { SelectButton, SelectContent, SelectItem } from "@base/Select";
+import { useUpdateRun } from "@runs/queries";
+import { useListUsers } from "@users/queries";
+import type { Run, UserNested } from "@virtool/contracts";
+import { ChevronDown, Pencil } from "lucide-react";
+import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+
+/** Stands in for an unset technician, because Radix reserves the empty string. */
+const noTechnician = "none";
+
+/**
+ * The users who can be chosen as technician. The current technician is always
+ * one of them, even when their account is no longer active.
+ */
+function getTechnicianOptions(
+	users: UserNested[],
+	technician: UserNested | null,
+): UserNested[] {
+	const people = users.filter((user) => user.kind === "human");
+
+	return technician && !people.some((user) => user.id === technician.id)
+		? [technician, ...people]
+		: people;
+}
+
+type EditRunFormValues = {
+	name: string;
+	technician: string;
+};
+
+type EditRunFormProps = {
+	onClose: () => void;
+	run: Run;
+	users: UserNested[];
+};
+
+function EditRunForm({ onClose, run, users }: EditRunFormProps) {
+	const mutation = useUpdateRun(run.id);
+	const {
+		control,
+		formState: { dirtyFields, errors },
+		handleSubmit,
+		register,
+	} = useForm<EditRunFormValues>({
+		defaultValues: {
+			name: run.name,
+			technician: run.technician ? String(run.technician.id) : noTechnician,
+		},
+	});
+
+	// Only changed fields are sent, so a save doesn't undo a claim that someone
+	// made while the dialog was open.
+	function onSubmit({ name, technician }: EditRunFormValues) {
+		mutation.mutate(
+			{
+				name: dirtyFields.name ? name : undefined,
+				technicianId: dirtyFields.technician
+					? technician === noTechnician
+						? null
+						: Number(technician)
+					: undefined,
+			},
+			{ onSuccess: onClose },
+		);
+	}
+
+	return (
+		<form onSubmit={handleSubmit(onSubmit)}>
+			<FieldError className="text-left">
+				{mutation.isError && mutation.error.message}
+			</FieldError>
+			<Field>
+				<FieldLabel>Name</FieldLabel>
+				<Input
+					aria-required
+					{...register("name", {
+						validate: (name) =>
+							Boolean(name.trim()) || "A name must be provided",
+					})}
+				/>
+				<FieldError errors={[errors.name]} />
+			</Field>
+			<Controller
+				control={control}
+				name="technician"
+				render={({ field: { onChange, value } }) => (
+					<Field>
+						<FieldLabel>Technician</FieldLabel>
+						<Select onValueChange={onChange} value={value}>
+							<SelectButton className="w-full normal-case" icon={ChevronDown} />
+							<SelectContent>
+								<SelectItem value={noTechnician}>None</SelectItem>
+								{getTechnicianOptions(users, run.technician).map((user) => (
+									<SelectItem
+										className="normal-case"
+										key={user.id}
+										value={String(user.id)}
+									>
+										{user.username}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</Field>
+				)}
+			/>
+			<DialogFooter>
+				<SaveButton disabled={mutation.isPending} />
+			</DialogFooter>
+		</form>
+	);
+}
+
+function EditRunContent({ onClose, run }: Omit<EditRunFormProps, "users">) {
+	const { data: users, isError, isPending } = useListUsers();
+
+	if (isError && !users) {
+		return <QueryError noun="users" />;
+	}
+
+	if (isPending) {
+		return <LoadingPlaceholder />;
+	}
+
+	return <EditRunForm onClose={onClose} run={run} users={users} />;
+}
+
+/** A dialog for changing the name and technician of a run. */
+export default function EditRun({ run }: { run: Run }) {
+	const [open, setOpen] = useState(false);
+
+	return (
+		<Dialog onOpenChange={setOpen} open={open}>
+			<IconButton
+				as={DialogTrigger}
+				color="gray"
+				IconComponent={Pencil}
+				tip="modify"
+			/>
+			<DialogContent>
+				<DialogTitle>Edit Run</DialogTitle>
+				<EditRunContent onClose={() => setOpen(false)} run={run} />
+			</DialogContent>
+		</Dialog>
+	);
+}

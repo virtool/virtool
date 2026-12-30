@@ -1,13 +1,17 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seedUser } from "../auth/test/fixtures";
 import type { Db } from "../db/pg";
+import { takeFirstOrThrow } from "../db/rows";
 import { groups } from "../db/schema/groups";
 import { instruments } from "../db/schema/instruments";
-import { runs } from "../db/schema/runs";
+import { runEntries, runs } from "../db/schema/runs";
+import { legacySamples } from "../db/schema/samples";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { updateInstrument } from "../instruments/data";
+import { resolveSampleActor } from "../samples/data";
 import { collectFrames } from "../test/frames";
 import {
 	type CreateRunValues,
@@ -45,6 +49,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+	await db.delete(legacySamples);
 	await db.delete(runs);
 	await db.delete(instruments);
 	await db.delete(groups);
@@ -171,6 +176,41 @@ describe("upsertInstrumentAndRun", () => {
 
 		expect(second.instrumentId).toBe(first.instrumentId);
 		expect(second.runId).not.toBe(first.runId);
+	});
+});
+
+describe("getRun", () => {
+	it("leaves out an entry's sample when the actor can't read it", async () => {
+		const outsider = await seedUser(db, { username: "bob" });
+		const { id } = await createRun(db, values({ entries: [entry("S1")] }));
+		const { sampleId } = takeFirstOrThrow(
+			await db
+				.insert(legacySamples)
+				.values({
+					created_at: new Date(),
+					library_type: "normal",
+					name: "Leaf",
+					user_id: userId,
+				})
+				.returning({ sampleId: legacySamples.id }),
+		);
+		await db
+			.update(runEntries)
+			.set({ sampleId })
+			.where(eq(runEntries.runId, id));
+
+		const [forOwner, forOutsider] = await Promise.all(
+			[userId, outsider].map(async (actorId) =>
+				getRun(db, id, await resolveSampleActor(db, actorId)),
+			),
+		);
+
+		expect(forOwner?.entries[0]?.sample).toEqual({
+			id: sampleId,
+			name: "Leaf",
+		});
+		expect(forOutsider?.entries).toHaveLength(1);
+		expect(forOutsider?.entries[0]?.sample).toBeNull();
 	});
 });
 

@@ -9,7 +9,7 @@ import { jobQueryKeys } from "@jobs/keys";
 import { labelQueryKeys } from "@labels/keys";
 import { otuQueryKeys } from "@otus/keys";
 import { referenceQueryKeys } from "@references/keys";
-import { runQueryKeys } from "@runs/keys";
+import { instrumentQueryKeys, runQueryKeys } from "@runs/keys";
 import { samplesQueryKeys } from "@samples/keys";
 import { subtractionQueryKeys } from "@subtraction/keys";
 import {
@@ -43,6 +43,7 @@ const domains: Record<SseDomain, DomainCache> = {
 	banners: { keys: bannerQueryKeys, shape: "whole" },
 	groups: { keys: groupQueryKeys, shape: "records" },
 	indexes: { keys: indexQueryKeys, shape: "records" },
+	instruments: { keys: instrumentQueryKeys, shape: "records" },
 	jobs: { keys: jobQueryKeys, shape: "records" },
 	labels: { keys: labelQueryKeys, shape: "records" },
 	otus: { keys: otuQueryKeys, shape: "records" },
@@ -66,6 +67,7 @@ const userEmbedders: QueryKey[] = [
 	jobQueryKeys.all(),
 	otuQueryKeys.all(),
 	referenceQueryKeys.all(),
+	runQueryKeys.all(),
 	samplesQueryKeys.all(),
 	subtractionQueryKeys.all(),
 ];
@@ -102,9 +104,9 @@ function getDeletedKey(domain: DomainCache, change: Change): QueryKey | null {
  *
  * Most are records that embed the changed one, such as a sample's labels or an
  * analysis's reference name. The rest are derived values: a label's sample
- * count, a subtraction's sample count, a reference's OTU count, the changes a
- * reference's next index build would include, and the read files a sample holds
- * until it is deleted.
+ * count, a subtraction's sample count, an instrument's run count, a reference's
+ * OTU count, the changes a reference's next index build would include, and the
+ * read files a sample holds until it is deleted.
  *
  * Add a case when a record starts to embed another domain's data.
  */
@@ -121,7 +123,9 @@ function getDependentKeys(change: Change): QueryKey[] {
 				? []
 				: [
 						accountQueryKeys.all(),
+						instrumentQueryKeys.all(),
 						referenceQueryKeys.all(),
+						runQueryKeys.all(),
 						samplesQueryKeys.all(),
 						userQueryKeys.all(),
 					];
@@ -131,6 +135,8 @@ function getDependentKeys(change: Change): QueryKey[] {
 				otuQueryKeys.all(),
 				referenceQueryKeys.all(),
 			];
+		case "instruments":
+			return created ? [] : [runQueryKeys.all()];
 		case "labels":
 			return created ? [] : [samplesQueryKeys.all()];
 		case "otus":
@@ -139,11 +145,15 @@ function getDependentKeys(change: Change): QueryKey[] {
 			return created
 				? []
 				: [analysesQueryKeys.all(), indexQueryKeys.all(), otuQueryKeys.all()];
+		case "runs":
+			return change.operation === "update"
+				? [fileQueryKeys.lists(), samplesQueryKeys.details()]
+				: [instrumentQueryKeys.lists()];
 		case "samples":
 			return [
 				labelQueryKeys.lists(),
 				subtractionQueryKeys.all(),
-				...(created ? [] : [analysesQueryKeys.all()]),
+				...(created ? [] : [analysesQueryKeys.all(), runQueryKeys.details()]),
 				...(change.operation === "update" ? [] : [fileQueryKeys.lists()]),
 			];
 		case "subtractions":

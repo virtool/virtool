@@ -9,7 +9,9 @@ import {
 	instrumentGroups,
 	instruments,
 } from "../db/schema/instruments";
+import { runs } from "../db/schema/runs";
 import { AppError } from "../errors";
+import { emit } from "../events/emit";
 import { groupMinimalColumns } from "../groups/data";
 
 /** Fields accepted when creating an instrument. */
@@ -71,23 +73,69 @@ async function fetchOwners(
 	return owners;
 }
 
-function toInstrument(row: InstrumentRow, owners: GroupMinimal[]): Instrument {
+async function fetchRunCounts(
+	db: Db,
+	instrumentIds: number[],
+): Promise<Map<number, number>> {
+	if (instrumentIds.length === 0) {
+		return new Map();
+	}
+
+	const rows = await db
+		.select({ instrumentId: runs.instrumentId, value: count() })
+		.from(runs)
+		.where(inArray(runs.instrumentId, instrumentIds))
+		.groupBy(runs.instrumentId);
+
+	return new Map(
+		rows.flatMap(({ instrumentId, value }) =>
+			instrumentId === null ? [] : [[instrumentId, value] as const],
+		),
+	);
+}
+
+function toInstrument(
+	row: InstrumentRow,
+	owners: GroupMinimal[],
+	runCount: number,
+): Instrument {
 	return {
 		id: row.id,
 		createdAt: row.createdAt,
 		groups: owners,
 		model: row.model,
 		name: row.name,
+		runCount,
 		serial: row.serial,
 	};
 }
 
+async function fetchInstrument(
+	db: Db,
+	row: InstrumentRow,
+): Promise<Instrument> {
+	const [owners, runCounts] = await Promise.all([
+		fetchOwners(db, [row.id]),
+		fetchRunCounts(db, [row.id]),
+	]);
+
+	return toInstrument(
+		row,
+		owners.get(row.id) ?? [],
+		runCounts.get(row.id) ?? 0,
+	);
+}
+
 /**
- * Insert an instrument. The model is only a guess from the serial prefix and
- * is never applied over one the caller supplies.
+ * Insert an instrument, or return `undefined` when its serial is already
+ * recorded. The model is only a guess from the serial prefix and is never
+ * applied over one the caller supplies.
  */
-export function insertInstrument(db: Db, values: CreateInstrumentValues) {
-	return db
+export async function insertInstrument(
+	db: Db,
+	values: CreateInstrumentValues,
+): Promise<InstrumentRow | undefined> {
+	const [row] = await db
 		.insert(instruments)
 		.values({
 			createdAt: new Date(),
@@ -100,6 +148,12 @@ export function insertInstrument(db: Db, values: CreateInstrumentValues) {
 		})
 		.onConflictDoNothing({ target: instruments.serial })
 		.returning();
+
+	if (row) {
+		await emit("instruments", row.id, "create");
+	}
+
+	return row;
 }
 
 async function replaceOwners(
@@ -127,12 +181,16 @@ export async function findInstruments(db: Db): Promise<Instrument[]> {
 		.from(instruments)
 		.orderBy(asc(instruments.name));
 
-	const owners = await fetchOwners(
-		db,
-		rows.map((row) => row.id),
-	);
+	const ids = rows.map((row) => row.id);
 
-	return rows.map((row) => toInstrument(row, owners.get(row.id) ?? []));
+	const [owners, runCounts] = await Promise.all([
+		fetchOwners(db, ids),
+		fetchRunCounts(db, ids),
+	]);
+
+	return rows.map((row) =>
+		toInstrument(row, owners.get(row.id) ?? [], runCounts.get(row.id) ?? 0),
+	);
 }
 
 export async function getInstrument(
@@ -148,22 +206,20 @@ export async function getInstrument(
 		throw new InstrumentNotFoundError();
 	}
 
-	const owners = await fetchOwners(db, [row.id]);
-
-	return toInstrument(row, owners.get(row.id) ?? []);
+	return fetchInstrument(db, row);
 }
 
 export async function createInstrument(
 	db: Db,
 	values: CreateInstrumentValues,
 ): Promise<Instrument> {
-	const [row] = await insertInstrument(db, values);
+	const row = await insertInstrument(db, values);
 
 	if (!row) {
 		throw new InstrumentConflictError();
 	}
 
-	return toInstrument(row, []);
+	return toInstrument(row, [], 0);
 }
 
 export async function updateInstrument(
@@ -212,9 +268,9 @@ export async function updateInstrument(
 		throw error;
 	}
 
-	const owners = await fetchOwners(db, [row.id]);
+	await emit("instruments", row.id, "update");
 
-	return toInstrument(row, owners.get(row.id) ?? []);
+	return fetchInstrument(db, row);
 }
 
 export async function deleteInstrument(
@@ -238,6 +294,8 @@ export async function deleteInstrument(
 	if (deleted.length === 0) {
 		throw new InstrumentNotFoundError();
 	}
+
+	await emit("instruments", instrumentId, "delete");
 }
 
 /**

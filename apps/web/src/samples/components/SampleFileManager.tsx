@@ -1,7 +1,14 @@
 import { useCheckAdminRoleOrPermission } from "@administration/hooks";
 import { ContainerNarrow } from "@base/Container";
+import { useInstrumentGate } from "@runs/hooks";
 import { FileManager } from "@uploads/components/FileManager";
-import type { Label, SortDirection, UploadSortField } from "@virtool/contracts";
+import { getReadsForUpload } from "@uploads/pairing";
+import type {
+	Label,
+	SortDirection,
+	Upload,
+	UploadSortField,
+} from "@virtool/contracts";
 import CreateSampleFromFile from "./Create/CreateSampleFromFile";
 import CreateSamplesFromFiles from "./Create/CreateSamplesFromFiles";
 
@@ -24,6 +31,11 @@ export default function SampleFileManager({
 }: SampleFileManagerProps) {
 	const { hasPermission: canCreate } =
 		useCheckAdminRoleOrPermission("create_sample");
+	const { getBlockingGroups } = useInstrumentGate();
+
+	function isBlocked(upload: Upload): boolean {
+		return getBlockingGroups(upload.header?.instrument).length > 0;
+	}
 
 	return (
 		<ContainerNarrow>
@@ -40,13 +52,14 @@ export default function SampleFileManager({
 				regex={/\.f(ast)?q(\.(gz|bz2))?$/}
 				renderItemAction={
 					canCreate
-						? (upload, uploads) => (
-								<CreateSampleFromFile
-									labels={labels}
-									upload={upload}
-									uploads={uploads}
-								/>
-							)
+						? (upload, uploads) =>
+								getReadsForUpload(upload, uploads).some(isBlocked) ? null : (
+									<CreateSampleFromFile
+										labels={labels}
+										upload={upload}
+										uploads={uploads}
+									/>
+								)
 						: undefined
 				}
 				renderSelectionAction={
@@ -55,7 +68,7 @@ export default function SampleFileManager({
 								<CreateSamplesFromFiles
 									labels={labels}
 									onCreated={remove}
-									selected={selected}
+									selected={selected.filter((upload) => !isBlocked(upload))}
 								/>
 							)
 						: undefined

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { GroupMinimal } from "./groups";
 import type { JobNested } from "./jobs";
 import type { LabelNested } from "./labels";
+import type { RunNested } from "./runs";
 import { type SearchResult, SORT_DIRECTIONS } from "./search";
 import type { SubtractionNested } from "./subtractions";
 import type { UserNested } from "./users";
@@ -140,6 +141,9 @@ export type Sample = SampleMinimal & {
 	paired: boolean;
 	quality: Quality | null;
 	reads: Read[];
+
+	/** The sequencing run the reads came from */
+	run: RunNested | null;
 	subtractions: SubtractionNested[];
 };
 

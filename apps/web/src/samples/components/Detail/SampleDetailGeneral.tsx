@@ -1,6 +1,7 @@
 import { toGcContent } from "@app/format";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
 import { ContainerNarrow, ContainerSide } from "@base/Container";
+import Link from "@base/Link";
 import SectionHeader from "@base/SectionHeader";
 import JobItem from "@jobs/components/JobItem";
 import { useFetchJob } from "@jobs/queries";
@@ -55,7 +56,7 @@ export default function SampleDetailGeneral({
 				<section>
 					<SectionHeader>
 						<h2>Metadata</h2>
-						<p>User-defined information about the sample.</p>
+						<p>Information about where the sample came from.</p>
 					</SectionHeader>
 					<BoxGroup>
 						<BoxGroupTable>
@@ -72,6 +73,19 @@ export default function SampleDetailGeneral({
 								<tr>
 									<th scope="row">Locale</th>
 									<td>{data.locale}</td>
+								</tr>
+								<tr>
+									<th scope="row">Run</th>
+									<td>
+										{data.run && (
+											<Link
+												to="/runs/$runId"
+												params={{ runId: String(data.run.id) }}
+											>
+												{data.run.name}
+											</Link>
+										)}
+									</td>
 								</tr>
 							</tbody>
 						</BoxGroupTable>

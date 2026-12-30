@@ -48,6 +48,7 @@ export default function Nav({ administratorRole, username }: NavBarProps) {
 					Jobs
 				</NavLink>
 				<NavLink to="/samples">Samples</NavLink>
+				<NavLink to="/runs">Runs</NavLink>
 				<NavLink to="/refs">References</NavLink>
 				<NavLink to="/hmms">HMMs</NavLink>
 				<NavLink to="/subtractions">Subtractions</NavLink>

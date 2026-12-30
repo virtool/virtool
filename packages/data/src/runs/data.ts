@@ -22,6 +22,7 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { groupMinimalColumns } from "../groups/data";
 import { canCreateFromInstrument, insertInstrument } from "../instruments/data";
+import { type SampleActor, sampleReadableFilter } from "../samples/data";
 import { selectSetUpUsername } from "../users/username";
 
 /** The identity a FASTQ header gives a run. */
@@ -137,14 +138,24 @@ function toRunMinimal({
 	};
 }
 
-async function fetchEntries(db: Db, runId: number): Promise<RunEntry[]> {
+async function fetchEntries(
+	db: Db,
+	runId: number,
+	actor: SampleActor | undefined,
+): Promise<RunEntry[]> {
 	const rows = await db
 		.select({
 			entry: runEntries,
 			sample: { id: legacySamples.id, name: legacySamples.name },
 		})
 		.from(runEntries)
-		.leftJoin(legacySamples, eq(legacySamples.id, runEntries.sampleId))
+		.leftJoin(
+			legacySamples,
+			and(
+				eq(legacySamples.id, runEntries.sampleId),
+				actor && sampleReadableFilter(actor),
+			),
+		)
 		.where(eq(runEntries.runId, runId))
 		.orderBy(runEntries.id);
 
@@ -213,7 +224,15 @@ function collapseEntries(entries: RunEntryValues[]): RunEntryValues[] {
 	return [...bySheetSampleId.values()];
 }
 
-export async function getRun(db: Db, runId: number): Promise<Run> {
+/**
+ * Fetch a run. Given an `actor`, entries leave out samples that the actor may
+ * not read. Pass one whenever the run is sent to a user.
+ */
+export async function getRun(
+	db: Db,
+	runId: number,
+	actor?: SampleActor,
+): Promise<Run> {
 	const [selected] = await selectRuns(db).where(eq(runs.id, runId));
 
 	if (!selected) {
@@ -221,7 +240,7 @@ export async function getRun(db: Db, runId: number): Promise<Run> {
 	}
 
 	const [entries, group] = await Promise.all([
-		fetchEntries(db, runId),
+		fetchEntries(db, runId, actor),
 		selected.run.groupId === null
 			? undefined
 			: db
@@ -338,7 +357,7 @@ export async function upsertInstrumentAndRun(
 	identity: RunIdentity,
 	userId: number,
 ): Promise<{ instrumentId: number; runId: number }> {
-	const [inserted] = await insertInstrument(db, {
+	const inserted = await insertInstrument(db, {
 		serial: identity.instrument,
 	});
 

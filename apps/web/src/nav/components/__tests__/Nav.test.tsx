@@ -23,6 +23,7 @@ describe("<Nav />", () => {
 		);
 		expect(screen.getByRole("link", { name: "Jobs" })).toBeInTheDocument();
 		expect(screen.getByRole("link", { name: "Samples" })).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Runs" })).toBeInTheDocument();
 		expect(
 			screen.getByRole("link", { name: "References" }),
 		).toBeInTheDocument();

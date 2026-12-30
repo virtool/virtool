@@ -327,6 +327,20 @@ describe("findSamples", () => {
 		);
 	});
 
+	it("narrows to the samples of a run", async () => {
+		const { runId } = await upsertInstrumentAndRun(
+			db,
+			{ flowcell: "000000000-ABCDE", instrument: "M00123", runNumber: 42 },
+			ownerId,
+		);
+		const inRun = await seedSample({ name: "In run", run_id: runId });
+		await seedSample({ name: "Elsewhere" });
+
+		const result = await findSamples(db, { ...options, runId }, adminActor);
+
+		expect(result.items.map((sample) => sample.id)).toEqual([inRun]);
+	});
+
 	it("returns every sample for an administrator", async () => {
 		await seedSample({ name: "A" });
 		await seedSample({ name: "B" });
@@ -887,6 +901,10 @@ describe("createSample", () => {
 			);
 
 			expect(await getRunId(sample.id)).toBe(first.runId);
+			expect(sample.run).toEqual({
+				id: first.runId,
+				name: "M00123_42_000000000-ABCDE",
+			});
 		});
 
 		it("attaches no run when the uploads are from different runs", async () => {
