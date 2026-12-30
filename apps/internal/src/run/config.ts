@@ -1,6 +1,11 @@
 import { resolveFileBacked } from "@virtool/env";
 import type { StorageConfig } from "@virtool/storage";
 import { z } from "zod";
+import {
+	buildStorageConfig,
+	optional,
+	STORAGE_ENV_SHAPE,
+} from "../storageConfig";
 
 /** postgres-js pool size when `VT_POSTGRES_POOL_MAX` is unset. */
 const DEFAULT_POSTGRES_POOL_MAX = 10;
@@ -64,142 +69,29 @@ export type TasksConfig = {
 	storage: StorageConfig;
 };
 
-// Deployment tooling routinely injects an empty string for a value it has
-// nothing to put in. Treat that as unset everywhere, so a default applies
-// rather than an empty credential being sent as a literal.
-function optional() {
+/**
+ * A positive integer that counts as unset when it is empty, so the default
+ * applies rather than "" coercing to 0 and failing `.positive()` at startup.
+ */
+function optionalPositiveInt() {
 	return z.preprocess(
 		(value) => (value === "" ? undefined : value),
-		z.string().optional(),
+		z.coerce.number().int().positive().optional(),
 	);
 }
 
 const TasksEnv = z.object({
 	VT_POSTGRES_URL: z.string().url(),
-	// Deployment tooling routinely injects an empty string for a value it has
-	// nothing to put in; treat that as unset so the default applies rather than
-	// coercing "" to 0 and failing the `.positive()` check at startup.
-	VT_POSTGRES_POOL_MAX: z.preprocess(
-		(value) => (value === "" ? undefined : value),
-		z.coerce.number().int().positive().optional(),
-	),
-	VT_TASKS_PROBE_PORT: z.preprocess(
-		(value) => (value === "" ? undefined : value),
-		z.coerce.number().int().positive().optional(),
-	),
-	VT_TASKS_SHUTDOWN_TIMEOUT: z.preprocess(
-		(value) => (value === "" ? undefined : value),
-		z.coerce.number().int().positive().optional(),
-	),
-	VT_TASKS_DRAIN_TIMEOUT: z.preprocess(
-		(value) => (value === "" ? undefined : value),
-		z.coerce.number().int().positive().optional(),
-	),
+	VT_POSTGRES_POOL_MAX: optionalPositiveInt(),
+	VT_TASKS_PROBE_PORT: optionalPositiveInt(),
+	VT_TASKS_SHUTDOWN_TIMEOUT: optionalPositiveInt(),
+	VT_TASKS_DRAIN_TIMEOUT: optionalPositiveInt(),
 	VT_METRICS_TOKEN: optional(),
 	VT_SENTRY_DSN: optional(),
 	VT_ENCRYPTION_KEY: optional(),
 	VT_ENCRYPTION_KEY_PREVIOUS: optional(),
-	VT_STORAGE_BACKEND: z.enum(["s3", "azure"]),
-	VT_STORAGE_S3_BUCKET: optional(),
-	VT_STORAGE_S3_REGION: optional(),
-	VT_STORAGE_S3_ENDPOINT: optional(),
-	VT_STORAGE_S3_ACCESS_KEY_ID: optional(),
-	VT_STORAGE_S3_SECRET_ACCESS_KEY: optional(),
-	VT_STORAGE_AZURE_ACCOUNT: optional(),
-	VT_STORAGE_AZURE_CONTAINER: optional(),
-	VT_STORAGE_AZURE_ACCESS_KEY: optional(),
-	VT_STORAGE_AZURE_ENDPOINT: optional(),
+	...STORAGE_ENV_SHAPE,
 });
-
-type TasksEnvValues = z.infer<typeof TasksEnv>;
-
-function requirePresent(
-	ctx: z.RefinementCtx,
-	key: keyof TasksEnvValues,
-	value: string | undefined,
-	backend: string,
-): boolean {
-	if (value) {
-		return true;
-	}
-
-	ctx.addIssue({
-		code: "custom",
-		path: [key],
-		message: `${key} is required when VT_STORAGE_BACKEND=${backend}`,
-	});
-
-	return false;
-}
-
-function buildStorage(
-	raw: TasksEnvValues,
-	ctx: z.RefinementCtx,
-): StorageConfig {
-	if (raw.VT_STORAGE_BACKEND === "s3") {
-		const accessKeyId = raw.VT_STORAGE_S3_ACCESS_KEY_ID;
-		const secretAccessKey = raw.VT_STORAGE_S3_SECRET_ACCESS_KEY;
-
-		let ok = requirePresent(
-			ctx,
-			"VT_STORAGE_S3_BUCKET",
-			raw.VT_STORAGE_S3_BUCKET,
-			"s3",
-		);
-
-		// Both empty means the AWS credential chain supplies an IAM role. Exactly
-		// one set is always a mistake, and silently ignoring the odd one out would
-		// send the process to production authenticating as the wrong principal.
-		if (Boolean(accessKeyId) !== Boolean(secretAccessKey)) {
-			ctx.addIssue({
-				code: "custom",
-				path: ["VT_STORAGE_S3_ACCESS_KEY_ID"],
-				message:
-					"VT_STORAGE_S3_ACCESS_KEY_ID and VT_STORAGE_S3_SECRET_ACCESS_KEY must be set together, or both left empty to use IAM role credentials",
-			});
-			ok = false;
-		}
-
-		if (!ok) {
-			return z.NEVER;
-		}
-
-		return {
-			kind: "s3",
-			bucket: raw.VT_STORAGE_S3_BUCKET as string,
-			region: raw.VT_STORAGE_S3_REGION,
-			// Left unset for real AWS, which the SDK resolves from the region.
-			endpoint: raw.VT_STORAGE_S3_ENDPOINT,
-			accessKeyId,
-			secretAccessKey,
-		};
-	}
-
-	const hasAccount = requirePresent(
-		ctx,
-		"VT_STORAGE_AZURE_ACCOUNT",
-		raw.VT_STORAGE_AZURE_ACCOUNT,
-		"azure",
-	);
-	const hasContainer = requirePresent(
-		ctx,
-		"VT_STORAGE_AZURE_CONTAINER",
-		raw.VT_STORAGE_AZURE_CONTAINER,
-		"azure",
-	);
-
-	if (!hasAccount || !hasContainer) {
-		return z.NEVER;
-	}
-
-	return {
-		kind: "azure",
-		account: raw.VT_STORAGE_AZURE_ACCOUNT as string,
-		container: raw.VT_STORAGE_AZURE_CONTAINER as string,
-		accessKey: raw.VT_STORAGE_AZURE_ACCESS_KEY,
-		endpoint: raw.VT_STORAGE_AZURE_ENDPOINT,
-	};
-}
 
 /**
  * Reject a drain window the shutdown budget cannot hold.
@@ -243,7 +135,7 @@ const TasksEnvSchema = TasksEnv.transform((raw, ctx) => {
 		sentryDsn: raw.VT_SENTRY_DSN,
 		encryptionKey: raw.VT_ENCRYPTION_KEY,
 		encryptionKeyPrevious: raw.VT_ENCRYPTION_KEY_PREVIOUS,
-		storage: buildStorage(raw, ctx),
+		storage: buildStorageConfig(raw, ctx),
 	};
 });
 

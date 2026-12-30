@@ -7,10 +7,10 @@ import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
-import { createLogger } from "@virtool/logger";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { usernameBackfill } from "./bodies/username-backfill";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 import { restoreRetiredUserSchema } from "./test/retiredSchema";
 
 let database: TestDatabase;
@@ -39,15 +39,7 @@ beforeEach(async () => {
 });
 
 function runAudit() {
-	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal: new AbortController().signal,
-		},
-		usernameBackfill,
-	);
+	return executeDataMigration(createTestOptions(database), usernameBackfill);
 }
 
 async function seedLegacyUser({

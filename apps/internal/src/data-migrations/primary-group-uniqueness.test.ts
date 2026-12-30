@@ -8,10 +8,10 @@ import {
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { seedGroup } from "@virtool/data/groups/test/fixtures";
-import { createLogger } from "@virtool/logger";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { primaryGroupUniqueness } from "./bodies/primary-group-uniqueness";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 
 let database: TestDatabase;
 let db: Db;
@@ -33,12 +33,7 @@ beforeEach(async () => {
 
 function runAudit() {
 	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal: new AbortController().signal,
-		},
+		createTestOptions(database),
 		primaryGroupUniqueness,
 	);
 }

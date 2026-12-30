@@ -7,11 +7,11 @@ import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
-import { createLogger } from "@virtool/logger";
 import { asc, eq, isNotNull } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { uploadClaims } from "./bodies/upload-claims";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 import {
 	restoreRetiredUploadSchema,
 	sampleUploads,
@@ -42,15 +42,7 @@ beforeEach(async () => {
 });
 
 function runAudit() {
-	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal: new AbortController().signal,
-		},
-		uploadClaims,
-	);
+	return executeDataMigration(createTestOptions(database), uploadClaims);
 }
 
 async function seedUpload(name: string, reserved: boolean): Promise<number> {

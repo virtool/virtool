@@ -265,6 +265,16 @@ subject and these codes:
 | `set_up_without_username` | A set-up user has no username.       |
 | `pending_has_username`    | A pending invitation has a username. |
 
+`run_info@1` finds the sequencing run of reads files that were uploaded before
+Virtool detected runs. It reads the start of each stored sample read and unused
+reads upload, so its duration depends on how many there are. It doesn't change a
+run that is already set. A file that is missing, damaged, or not from Illumina
+gets no run and doesn't fail the migration. Virtool logs each missing or damaged
+file. If storage stays unavailable, the attempt is `errored`. Rerun `migrate` to
+continue from the last finished batch. Before you deploy it, make sure that every
+server runs version 42.75.0 or later. Earlier servers don't detect the runs of
+new uploads.
+
 ## Metrics
 
 `serve` exposes `GET /metrics` on port 9950 and `run` on port 9900. Set
@@ -289,11 +299,11 @@ See [the metrics guide](../../docs/metrics.md) to query across services.
 
 Each subcommand reads its variables at startup. Every variable accepts a `_FILE`
 variant, which takes precedence. See [the environment guide](../../docs/env.md)
-for file-backed values and key rotation. `serve` and `run` also need
+for file-backed values and key rotation. `serve`, `run`, and `migrate` also need
 [the shared storage settings](../../docs/storage.md#configuration).
 
-`migrate` reads only `VT_POSTGRES_URL`, `VT_MIGRATIONS_PATH`, and
-`VT_SENTRY_DSN`. `data-migrations` reads only `VT_POSTGRES_URL` and
+`migrate` reads only `VT_POSTGRES_URL`, `VT_MIGRATIONS_PATH`, `VT_SENTRY_DSN`,
+and the storage settings. `data-migrations` reads only `VT_POSTGRES_URL` and
 `VT_SENTRY_DSN`. `auth-remediation` and `upload-sweep` read only `VT_POSTGRES_URL`.
 
 | Variable                       | Type                       | Default            | Use                                                                                                                                                                                                  |

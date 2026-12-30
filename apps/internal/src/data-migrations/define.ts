@@ -1,6 +1,7 @@
 import type { DataMigrationFinding } from "@virtool/data/data-migrations/data";
 import type { PgClient } from "@virtool/data/db/pg";
 import type { Logger } from "@virtool/logger";
+import type { StorageBackend } from "@virtool/storage";
 import type { z } from "zod";
 
 /**
@@ -24,6 +25,7 @@ export type DataMigrationArgs = {
 	/** Observe this in a long body. A body that ignores it delays shutdown. */
 	signal: AbortSignal;
 	report: FindingReporter;
+	storage: StorageBackend;
 };
 
 /** The identity and SQL boundary of a data migration. */

@@ -5,7 +5,6 @@ import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
-import { createLogger } from "@virtool/logger";
 import {
 	afterAll,
 	beforeAll,
@@ -15,10 +14,10 @@ import {
 	it,
 	vi,
 } from "vitest";
-
 import { defineAudit } from "./define";
 import { captureDataMigrationFindings, getDataMigrationReport } from "./report";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 
 const scope = {
 	setTags: vi.fn(),
@@ -53,12 +52,7 @@ beforeEach(async () => {
 /** Run an audit that reports two orphans and one duplicate. */
 function runDirtyAudit() {
 	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal: new AbortController().signal,
-		},
+		createTestOptions(database),
 		defineAudit({
 			key: "dirty",
 			migrationTag: "0024_fixture",

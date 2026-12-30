@@ -7,10 +7,10 @@ import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
-import { createLogger } from "@virtool/logger";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { uploadState } from "./bodies/upload-state";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 
 let database: TestDatabase;
 let db: Db;
@@ -38,15 +38,7 @@ async function applyMigration(tag: string): Promise<void> {
 }
 
 function runBackfill() {
-	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal: new AbortController().signal,
-		},
-		uploadState,
-	);
+	return executeDataMigration(createTestOptions(database), uploadState);
 }
 
 /** Insert an upload as a server from an earlier release does. */
