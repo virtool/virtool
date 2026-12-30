@@ -1,3 +1,10 @@
+## 42.61.18 (2026-12-30)
+
+### Maintenance
+
+- Let reads from object storage be cancelled ([#4350](https://github.com/virtool/virtool/pull/4350))
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+
 ## 42.61.17 (2026-12-29)
 
 ### Maintenance
