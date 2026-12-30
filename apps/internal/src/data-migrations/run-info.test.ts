@@ -300,3 +300,19 @@ it("continues after an interruption without repeating finished batches", async (
 	expect(await getRunNumber(sample)).toBe(43);
 	expect(keys.filter((key) => key.startsWith("uploads/"))).toHaveLength(1);
 });
+
+it("stops a stalled read when the migration is interrupted", async () => {
+	await seedUpload(fastq(42));
+	const controller = new AbortController();
+
+	storage.read = async function* (_key, { signal } = {}) {
+		setImmediate(() => controller.abort());
+		await new Promise((_, reject) => {
+			signal?.addEventListener("abort", () => reject(signal.reason));
+		});
+	};
+
+	expect(await runBackfill(controller.signal)).toMatchObject({
+		status: "errored",
+	});
+});

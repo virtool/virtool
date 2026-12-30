@@ -36,6 +36,11 @@ export type PresignUploadOptions = {
 	expiresIn: number;
 };
 
+/** Options accepted by {@link StorageBackend.read}. */
+export type ReadOptions = {
+	signal?: AbortSignal;
+};
+
 /**
  * Streaming object storage, backed by S3 or Azure Blob.
  *
@@ -46,8 +51,11 @@ export type PresignUploadOptions = {
  * unimplemented.
  */
 export type StorageBackend = {
-	/** Stream the object at `key`. Throws StorageKeyNotFoundError if absent. */
-	read(key: string): AsyncIterable<Uint8Array>;
+	/**
+	 * Stream the object at `key`. Throws StorageKeyNotFoundError if absent.
+	 * Aborting `signal` closes the connection and makes the stream throw.
+	 */
+	read(key: string, options?: ReadOptions): AsyncIterable<Uint8Array>;
 
 	/** Write `data` to `key`, creating or overwriting. Returns bytes written. */
 	write(key: string, data: AsyncIterable<Uint8Array>): Promise<number>;

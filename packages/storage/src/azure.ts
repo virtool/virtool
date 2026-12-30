@@ -1,4 +1,4 @@
-import { Readable } from "node:stream";
+import { addAbortSignal, Readable } from "node:stream";
 import { DefaultAzureCredential } from "@azure/identity";
 import {
 	BlobSASPermissions,
@@ -14,6 +14,7 @@ import { StorageError, StorageKeyNotFoundError } from "./errors";
 import type {
 	PresignDownloadOptions,
 	PresignUploadOptions,
+	ReadOptions,
 	StorageBackend,
 	StorageObjectInfo,
 } from "./types";
@@ -262,18 +263,28 @@ export function createAzureStorage(config: AzureConfig): StorageBackend {
 			getDelegationKey,
 		),
 
-		async *read(key: string): AsyncIterable<Uint8Array> {
+		async *read(
+			key: string,
+			{ signal }: ReadOptions = {},
+		): AsyncIterable<Uint8Array> {
 			let body: NodeJS.ReadableStream | undefined;
 
 			try {
-				body = (await container.getBlobClient(key).download())
-					.readableStreamBody;
+				body = (
+					await container
+						.getBlobClient(key)
+						.download(undefined, undefined, { abortSignal: signal })
+				).readableStreamBody;
 			} catch (error) {
 				rethrow(error, key);
 			}
 
 			if (!body) {
 				throw new StorageKeyNotFoundError(key);
+			}
+
+			if (signal) {
+				addAbortSignal(signal, body as Readable);
 			}
 
 			yield* body as AsyncIterable<Uint8Array>;

@@ -1,4 +1,4 @@
-import { Readable } from "node:stream";
+import { addAbortSignal, Readable } from "node:stream";
 import {
 	DeleteObjectCommand,
 	GetObjectCommand,
@@ -12,6 +12,7 @@ import type { StorageConfig } from "./config";
 import { StorageError, StorageKeyNotFoundError } from "./errors";
 import type {
 	PresignDownloadOptions,
+	ReadOptions,
 	StorageBackend,
 	StorageObjectInfo,
 } from "./types";
@@ -77,12 +78,16 @@ export function createS3Storage(config: S3Config): StorageBackend {
 	const bucket = config.bucket;
 
 	return {
-		async *read(key: string): AsyncIterable<Uint8Array> {
+		async *read(
+			key: string,
+			{ signal }: ReadOptions = {},
+		): AsyncIterable<Uint8Array> {
 			let body: unknown;
 
 			try {
 				const response = await client.send(
 					new GetObjectCommand({ Bucket: bucket, Key: key }),
+					{ abortSignal: signal },
 				);
 				body = response.Body;
 			} catch (error) {
@@ -91,6 +96,11 @@ export function createS3Storage(config: S3Config): StorageBackend {
 
 			if (!body) {
 				throw new StorageKeyNotFoundError(key);
+			}
+
+			// The SDK stops watching the signal once the response headers arrive.
+			if (signal) {
+				addAbortSignal(signal, body as Readable);
 			}
 
 			yield* body as AsyncIterable<Uint8Array>;

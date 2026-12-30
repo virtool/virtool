@@ -55,7 +55,11 @@ export async function readStoredHeader(
 ): Promise<IlluminaHeader | null> {
 	for (let attempt = 0; ; attempt += 1) {
 		try {
-			return await withReadTimeout(readIlluminaHeader(storage, key));
+			return await readIlluminaHeader(
+				storage,
+				key,
+				AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
+			);
 		} catch (err) {
 			if (
 				err instanceof CorruptFileError ||
@@ -77,23 +81,6 @@ export async function readStoredHeader(
 	}
 }
 
-async function withReadTimeout<T>(promise: Promise<T>): Promise<T> {
-	const controller = new AbortController();
-
-	try {
-		return await Promise.race([
-			promise,
-			delay(READ_TIMEOUT_MS, undefined, { signal: controller.signal }).then(
-				() => {
-					throw new Error(`timed out after ${READ_TIMEOUT_MS}ms`);
-				},
-			),
-		]);
-	} finally {
-		controller.abort();
-	}
-}
-
 /**
  * Read the first FASTQ header of the object at `key`, which may be plain text,
  * gzip, or bzip2. Only the start of the object is read.
@@ -105,9 +92,10 @@ async function withReadTimeout<T>(promise: Promise<T>): Promise<T> {
 async function readIlluminaHeader(
 	storage: StorageBackend,
 	key: string,
+	signal: AbortSignal,
 ): Promise<IlluminaHeader | null> {
 	const header = parseIlluminaHeader(
-		getFirstLine(decompressPrefix(await readPrefix(storage, key))),
+		getFirstLine(decompressPrefix(await readPrefix(storage, key, signal))),
 	);
 
 	if (
@@ -124,12 +112,13 @@ async function readIlluminaHeader(
 async function readPrefix(
 	storage: StorageBackend,
 	key: string,
+	signal: AbortSignal,
 ): Promise<Prefix> {
 	const chunks: Uint8Array[] = [];
 	let length = 0;
 	let target = COMPRESSION_MAGIC_LENGTH;
 
-	for await (const chunk of storage.read(key)) {
+	for await (const chunk of storage.read(key, { signal })) {
 		const hadMagic = length >= COMPRESSION_MAGIC_LENGTH;
 
 		chunks.push(chunk);
