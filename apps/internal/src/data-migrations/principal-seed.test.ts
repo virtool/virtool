@@ -13,11 +13,10 @@ import {
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { getSeededPrincipalIds } from "@virtool/data/users/principals";
-import { createLogger } from "@virtool/logger";
-import { MemoryStorage } from "@virtool/storage";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { principalSeed } from "./bodies/principal-seed";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 
 let database: TestDatabase;
 let db: Db;
@@ -37,16 +36,7 @@ beforeEach(async () => {
 });
 
 function runAudit() {
-	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal: new AbortController().signal,
-			storage: new MemoryStorage(),
-		},
-		principalSeed,
-	);
+	return executeDataMigration(createTestOptions(database), principalSeed);
 }
 
 /** Seed a row from an earlier release that holds a password. */

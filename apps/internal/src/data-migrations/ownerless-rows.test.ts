@@ -6,11 +6,10 @@ import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
-import { createLogger } from "@virtool/logger";
-import { MemoryStorage } from "@virtool/storage";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { ownerlessRows } from "./bodies/ownerless-rows";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 
 let database: TestDatabase;
 let db: Db;
@@ -42,16 +41,7 @@ beforeEach(async () => {
 });
 
 function runAudit() {
-	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal: new AbortController().signal,
-			storage: new MemoryStorage(),
-		},
-		ownerlessRows,
-	);
+	return executeDataMigration(createTestOptions(database), ownerlessRows);
 }
 
 /** Seed one sample, subtraction, and banner with this owner. */

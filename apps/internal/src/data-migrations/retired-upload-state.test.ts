@@ -7,12 +7,11 @@ import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
-import { createLogger } from "@virtool/logger";
-import { MemoryStorage } from "@virtool/storage";
 import { asc } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { retiredUploadState } from "./bodies/retired-upload-state";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 import {
 	restoreRetiredUploadSchema,
 	sampleUploads,
@@ -44,13 +43,7 @@ beforeEach(async () => {
 
 async function runAudit() {
 	const finished = await executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal: new AbortController().signal,
-			storage: new MemoryStorage(),
-		},
+		createTestOptions(database),
 		retiredUploadState,
 	);
 

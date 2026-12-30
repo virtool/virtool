@@ -11,12 +11,12 @@ import {
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { upsertInstrumentAndRun } from "@virtool/data/runs/data";
-import { createLogger } from "@virtool/logger";
 import { MemoryStorage, type StorageBackend } from "@virtool/storage";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { runInfo } from "./bodies/run-info";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 
 /** A one-record FASTQ file with an Illumina header, from `bzip2 -9`. */
 const BZIP2_FASTQ = Buffer.from(
@@ -51,13 +51,7 @@ beforeEach(async () => {
 
 function runBackfill(signal = new AbortController().signal) {
 	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal,
-			storage,
-		},
+		createTestOptions(database, { signal, storage }),
 		runInfo,
 	);
 }

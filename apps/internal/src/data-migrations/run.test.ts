@@ -10,8 +10,6 @@ import {
 	createTestDatabase,
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
-import { createLogger, type Logger } from "@virtool/logger";
-import { MemoryStorage } from "@virtool/storage";
 import { eq, isNull } from "drizzle-orm";
 import {
 	afterAll,
@@ -23,16 +21,14 @@ import {
 	vi,
 } from "vitest";
 import { z } from "zod";
-
 import { defineAudit, defineBackfill } from "./define";
 import { executeDataMigration, INTERRUPTED_ERROR } from "./run";
+import { createTestOptions } from "./test/options";
 
 vi.mock("@sentry/node", () => ({ captureException: vi.fn() }));
 
 let database: TestDatabase;
 let db: Db;
-
-const logger: Logger = createLogger({ name: "test", level: "silent" });
 
 beforeAll(async () => {
 	database = await createTestDatabase();
@@ -51,16 +47,7 @@ beforeEach(async () => {
 
 /** Run `definition` with a signal that is never aborted. */
 function run(definition: Parameters<typeof executeDataMigration>[1]) {
-	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger,
-			signal: new AbortController().signal,
-			storage: new MemoryStorage(),
-		},
-		definition,
-	);
+	return executeDataMigration(createTestOptions(database), definition);
 }
 
 describe("audits", () => {
@@ -145,13 +132,7 @@ describe("audits", () => {
 		const controller = new AbortController();
 
 		const finished = await executeDataMigration(
-			{
-				db,
-				client: database.client,
-				logger,
-				signal: controller.signal,
-				storage: new MemoryStorage(),
-			},
+			createTestOptions(database, { signal: controller.signal }),
 			defineAudit({
 				key: "interrupted",
 				migrationTag: "0024_fixture",
@@ -286,13 +267,7 @@ describe("data migrations", () => {
 		const controller = new AbortController();
 
 		const interrupted = await executeDataMigration(
-			{
-				db,
-				client: database.client,
-				logger,
-				signal: controller.signal,
-				storage: new MemoryStorage(),
-			},
+			createTestOptions(database, { signal: controller.signal }),
 			stampSteps({ batchSize: 2, onBatch: () => controller.abort() }),
 		);
 
@@ -312,13 +287,7 @@ describe("data migrations", () => {
 		const controller = new AbortController();
 
 		await executeDataMigration(
-			{
-				db,
-				client: database.client,
-				logger,
-				signal: controller.signal,
-				storage: new MemoryStorage(),
-			},
+			createTestOptions(database, { signal: controller.signal }),
 			stampSteps({ batchSize: 2, onBatch: () => controller.abort() }),
 		);
 

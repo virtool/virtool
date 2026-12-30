@@ -12,11 +12,10 @@ import {
 	type TestDatabase,
 } from "@virtool/data/db/test/fixtures";
 import { seedSettings } from "@virtool/data/settings/test/fixtures";
-import { createLogger } from "@virtool/logger";
-import { MemoryStorage } from "@virtool/storage";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { forcedPasswordReset } from "./bodies/forced-password-reset";
 import { executeDataMigration } from "./run";
+import { createTestOptions } from "./test/options";
 import { restoreRetiredUserSchema } from "./test/retiredSchema";
 
 let database: TestDatabase;
@@ -46,16 +45,7 @@ beforeEach(async () => {
 });
 
 function runBackfill() {
-	return executeDataMigration(
-		{
-			db,
-			client: database.client,
-			logger: createLogger({ name: "test", level: "silent" }),
-			signal: new AbortController().signal,
-			storage: new MemoryStorage(),
-		},
-		forcedPasswordReset,
-	);
+	return executeDataMigration(createTestOptions(database), forcedPasswordReset);
 }
 
 const OLD_PASSWORD = "$argon2id$old-hash";
