@@ -26,6 +26,7 @@ import { useState } from "react";
 import type { Accept } from "react-dropzone";
 import { useDeleteFiles, useListFiles, useUploadPolicy } from "../queries";
 import { upload } from "../uploader";
+import RunGroupHeader from "./RunGroupHeader";
 import { UploadBar } from "./UploadBar";
 import UploadItem from "./UploadItem";
 import UploadTableHead from "./UploadTableHead";
@@ -39,9 +40,18 @@ export type SelectionContext = {
 	selectedCount: number;
 };
 
+type TableLabels = {
+	caption: string;
+	selectAllId: string;
+	selectAllLabel: string;
+};
+
 export type FileManagerProps = {
 	/* The MIME-types and extensions to accept. */
 	accept: Accept;
+
+	/* Controls for the view of the list, shown above it. */
+	controls?: ReactNode;
 
 	/* The direction the sorted column is ordered in. */
 	direction?: SortDirection;
@@ -49,8 +59,8 @@ export type FileManagerProps = {
 	/* The type of file accepted. */
 	fileType: UploadType;
 
-	/* Describes the filter on the list, shown above it. */
-	filter?: ReactNode;
+	/* Breaks the list into a table for each run. Ignored when `runId` is given. */
+	groupByRun?: boolean;
 
 	/* A note shown under the upload prompt, describing the accepted file types. */
 	hint?: ReactNode;
@@ -77,7 +87,7 @@ export type FileManagerProps = {
 		context: SelectionContext,
 	) => ReactNode;
 
-	/* Limits the list to the files of one run. */
+	/* Limits the list to the files of one run, shown under its heading. */
 	runId?: number;
 
 	setPage?: (page: number) => void;
@@ -90,9 +100,10 @@ export type FileManagerProps = {
 
 export function FileManager({
 	accept,
+	controls,
 	direction = "descending",
 	fileType,
-	filter,
+	groupByRun = false,
 	hint,
 	page = 1,
 	regex,
@@ -113,7 +124,15 @@ export function FileManager({
 		data: files,
 		isPending: isPendingFiles,
 		isError: isErrorFiles,
-	} = useListFiles(fileType, page, DEFAULT_PER_PAGE, sort, direction, runId);
+	} = useListFiles(
+		fileType,
+		page,
+		DEFAULT_PER_PAGE,
+		sort,
+		direction,
+		runId,
+		groupByRun && runId === undefined,
+	);
 
 	// The uploads themselves are held, not just their ids, so a selection made on
 	// one page survives paging away from it.
@@ -147,9 +166,6 @@ export function FileManager({
 	);
 	const canSelect = canDelete || Boolean(renderSelectionAction);
 
-	// Only read files come from sequencing runs.
-	const showRun = fileType === "reads";
-
 	const title = `${fileType === "reads" ? "Read" : capitalize(fileType)} Files`;
 
 	// Upload initialization enforces the limit even while the policy is loading.
@@ -181,12 +197,13 @@ export function FileManager({
 		);
 	}
 
-	const readyFiles = files.items.filter((item) => item.state === "ready");
+	const visibleItems = files.items;
+	const readyFiles = visibleItems.filter((item) => item.state === "ready");
 
 	// A file can be selected while it is processing, so take the state of a listed
 	// file from the list.
 	const readySelected = selection.selected
-		.map((item) => files.items.find((file) => file.id === item.id) ?? item)
+		.map((item) => visibleItems.find((file) => file.id === item.id) ?? item)
 		.filter((item) => item.state === "ready");
 
 	function getEmptyDescription(): string {
@@ -201,6 +218,59 @@ export function FileManager({
 
 	function handleSort(field: UploadSortField) {
 		setSort(field, nextSortDirection(field, sort, direction));
+	}
+
+	function renderTable(
+		items: Upload[],
+		{ caption, selectAllId, selectAllLabel }: TableLabels,
+	) {
+		return (
+			<BoxGroupTable className="table-fixed" variant="data">
+				<caption className="sr-only">{caption}</caption>
+				<UploadTableHead
+					checked={selection.getVisibleState(items)}
+					direction={direction}
+					onSelectAll={
+						canSelect ? () => selection.toggleVisible(items) : undefined
+					}
+					onSort={handleSort}
+					selectAllId={selectAllId}
+					selectAllLabel={selectAllLabel}
+					sort={sort}
+				/>
+				<tbody>
+					{items.map((item) => (
+						<UploadItem
+							{...item}
+							action={
+								item.state === "ready"
+									? renderItemAction?.(item, readyFiles)
+									: undefined
+							}
+							canDelete={canDelete}
+							canRetry={canUpload}
+							note={
+								item.state === "ready"
+									? renderItemNote?.(item, readyFiles)
+									: undefined
+							}
+							checked={selection.isSelected(item)}
+							key={item.id}
+							onSelect={
+								canSelect
+									? (event: MouseEvent<HTMLButtonElement>) =>
+											selection.select(item, {
+												shiftKey: event.shiftKey,
+												// Every listed file, so a range can span runs.
+												visibleItems,
+											})
+									: undefined
+							}
+						/>
+					))}
+				</tbody>
+			</BoxGroupTable>
+		);
 	}
 
 	return (
@@ -241,7 +311,7 @@ export function FileManager({
 				</Alert>
 			)}
 
-			{filter}
+			{controls}
 
 			{files.foundCount === 0 ? (
 				<ListEmpty
@@ -276,53 +346,36 @@ export function FileManager({
 								</Button>
 							)}
 						</ListHeader>
-						<BoxGroupTable className="table-fixed" variant="data">
-							<caption className="sr-only">{title}</caption>
-							<UploadTableHead
-								checked={selection.getVisibleState(files.items)}
-								direction={direction}
-								onSelectAll={
-									canSelect
-										? () => selection.toggleVisible(files.items)
-										: undefined
-								}
-								onSort={handleSort}
-								showRun={showRun}
-								sort={sort}
-							/>
-							<tbody>
-								{files.items.map((item) => (
-									<UploadItem
-										{...item}
-										action={
-											item.state === "ready"
-												? renderItemAction?.(item, readyFiles)
-												: undefined
-										}
-										canDelete={canDelete}
-										canRetry={canUpload}
-										note={
-											item.state === "ready"
-												? renderItemNote?.(item, readyFiles)
-												: undefined
-										}
-										showRun={showRun}
-										checked={selection.isSelected(item)}
-										key={item.id}
-										onSelect={
-											canSelect
-												? (event: MouseEvent<HTMLButtonElement>) =>
-														selection.select(item, {
-															shiftKey: event.shiftKey,
-															visibleItems: files.items,
-														})
-												: undefined
-										}
-									/>
-								))}
-							</tbody>
-						</BoxGroupTable>
+						{!files.runGroups &&
+							renderTable(visibleItems, {
+								caption: title,
+								selectAllId: "UploadSelectAll",
+								selectAllLabel: "Select all files",
+							})}
 					</BoxGroup>
+					{files.runGroups?.map((group) => {
+						const source = group.run
+							? `from ${group.run.name}`
+							: "with no run detected";
+
+						return (
+							<section key={group.run?.id ?? "none"}>
+								<RunGroupHeader group={group} />
+								<BoxGroup>
+									{renderTable(
+										visibleItems.filter(
+											(item) => item.run?.id === group.run?.id,
+										),
+										{
+											caption: `${title} ${source}`,
+											selectAllId: `UploadSelectAll${group.run?.id ?? "None"}`,
+											selectAllLabel: `Select all files ${source}`,
+										},
+									)}
+								</BoxGroup>
+							</section>
+						);
+					})}
 				</Pagination>
 			)}
 		</>

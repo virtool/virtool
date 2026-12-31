@@ -90,4 +90,102 @@ describe("the run filter on the sample Files page", () => {
 
 		await waitFor(() => expect(router.state.location.search).toEqual({}));
 	});
+
+	it("shows the heading of the run and no grouping switch", async () => {
+		const findUploads = mockFindUploads(
+			[
+				createFakeFile({
+					name: "leaf.fastq.gz",
+					run: { id: 5, name: "Spring" },
+				}),
+			],
+			[
+				{
+					fileCount: 1,
+					instrument: { id: 3, name: "Hall MiSeq", serial: "M1" },
+					run: { id: 5, name: "Spring" },
+				},
+			],
+		);
+
+		await renderRoute("/samples/files?run=5&groupByRun=true", { account });
+
+		expect(await screen.findByRole("link", { name: "Spring" })).toHaveAttribute(
+			"href",
+			"/runs/5",
+		);
+		expect(
+			screen.queryByRole("switch", { name: "Group by run" }),
+		).not.toBeInTheDocument();
+		expect(findUploads).toHaveBeenLastCalledWith({
+			data: expect.objectContaining({ groupByRun: false, runId: 5 }),
+		});
+	});
+});
+
+describe("the grouping switch on the sample Files page", () => {
+	beforeEach(() => {
+		mockFindInstruments([]);
+		mockFindLabels([]);
+	});
+
+	it("keeps its state in the URL and returns to the first page", async () => {
+		const findUploads = mockFindUploads([createFakeFile()]);
+		findUploads.mockImplementation(async ({ data }) => ({
+			items: [createFakeFile()],
+			foundCount: 60,
+			totalCount: 60,
+			page: data.page,
+			pageCount: 3,
+			perPage: 25,
+			runGroups: null,
+		}));
+
+		const { router } = await renderRoute("/samples/files?page=2&sort=size", {
+			account,
+		});
+
+		function getSearchParams() {
+			return Object.fromEntries(
+				new URLSearchParams(router.state.location.searchStr),
+			);
+		}
+
+		const toggle = await screen.findByRole("switch", { name: "Group by run" });
+		expect(toggle).not.toBeChecked();
+
+		await userEvent.click(toggle);
+		await waitFor(() =>
+			expect(getSearchParams()).toEqual({
+				groupByRun: "true",
+				sort: "size",
+			}),
+		);
+		await waitFor(() =>
+			expect(findUploads).toHaveBeenLastCalledWith({
+				data: expect.objectContaining({
+					groupByRun: true,
+					page: 1,
+					sort: "size",
+				}),
+			}),
+		);
+
+		await userEvent.click(screen.getByRole("button", { name: /^Size/ }));
+		await waitFor(() =>
+			expect(getSearchParams()).toEqual({
+				direction: "ascending",
+				groupByRun: "true",
+				sort: "size",
+			}),
+		);
+
+		await userEvent.click(screen.getByRole("switch", { name: "Group by run" }));
+		await waitFor(() =>
+			expect(getSearchParams()).toEqual({
+				direction: "ascending",
+				sort: "size",
+			}),
+		);
+	});
 });

@@ -7,19 +7,7 @@ import {
 	type RunMinimal,
 	type RunSearchResult,
 } from "@virtool/contracts";
-import {
-	and,
-	count,
-	desc,
-	eq,
-	ilike,
-	inArray,
-	isNotNull,
-	isNull,
-	min,
-	or,
-	sql,
-} from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { isForeignKeyViolation } from "../db/errors";
 import { getPageCount, getPageOffset } from "../db/pagination";
@@ -29,7 +17,6 @@ import { groups } from "../db/schema/groups";
 import { instruments } from "../db/schema/instruments";
 import { type RunRow, runEntries, runs } from "../db/schema/runs";
 import { legacySamples } from "../db/schema/samples";
-import { uploads } from "../db/schema/uploads";
 import { users } from "../db/schema/users";
 import { toSearchPattern } from "../db/search";
 import { AppError } from "../errors";
@@ -37,8 +24,8 @@ import { emit } from "../events/emit";
 import { groupMinimalColumns } from "../groups/data";
 import { canCreateFromInstrument, insertInstrument } from "../instruments/data";
 import { type SampleActor, sampleReadableFilter } from "../samples/data";
-import { whereInstrumentOfUpload, whereRunOfUpload } from "../uploads/data";
 import { selectSetUpUsername } from "../users/username";
+import { selectFirstSeen } from "./uploads";
 
 /** The identity a FASTQ header gives a run. */
 export type RunIdentity = Pick<
@@ -110,45 +97,14 @@ export class RunTechnicianForbiddenError extends AppError {}
 
 const technicians = alias(users, "technicians");
 
-/**
- * Select runs with when each was first seen: the earliest creation date among
- * its row, uploads, and samples.
- *
- * Deleted uploads count, because creating a sample deletes the uploads it takes.
- *
- * The dates are aggregated once for all runs, because no index finds the uploads
- * of a single run.
- */
+/** Select runs with when each was first seen. */
 function selectRuns(db: Db) {
-	// Unqualified in the outer query, so the date columns need distinct names.
-	const uploadDates = db
-		.select({
-			runId: runs.id,
-			firstUploadedAt: min(uploads.createdAt).as("first_uploaded_at"),
-		})
-		.from(uploads)
-		.innerJoin(instruments, whereInstrumentOfUpload())
-		.innerJoin(runs, whereRunOfUpload())
-		.groupBy(runs.id)
-		.as("upload_dates");
-
-	const sampleDates = db
-		.select({
-			runId: legacySamples.run_id,
-			firstSampledAt: min(legacySamples.created_at).as("first_sampled_at"),
-		})
-		.from(legacySamples)
-		.where(isNotNull(legacySamples.run_id))
-		.groupBy(legacySamples.run_id)
-		.as("sample_dates");
+	const firstSeen = selectFirstSeen(db);
 
 	return db
 		.select({
 			run: runs,
-			firstSeenAt:
-				sql`least(${uploadDates.firstUploadedAt}, ${sampleDates.firstSampledAt}, ${runs.createdAt})`
-					.mapWith(runs.createdAt)
-					.as("first_seen_at"),
+			firstSeenAt: firstSeen.firstSeenAt,
 			instrument: {
 				id: instruments.id,
 				name: instruments.name,
@@ -169,8 +125,7 @@ function selectRuns(db: Db) {
 		.leftJoin(instruments, eq(instruments.id, runs.instrumentId))
 		.leftJoin(technicians, eq(technicians.id, runs.technicianId))
 		.innerJoin(users, eq(users.id, runs.userId))
-		.leftJoin(uploadDates, eq(uploadDates.runId, runs.id))
-		.leftJoin(sampleDates, eq(sampleDates.runId, runs.id))
+		.innerJoin(firstSeen, eq(firstSeen.runId, runs.id))
 		.$dynamic();
 }
 

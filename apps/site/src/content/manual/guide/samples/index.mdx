@@ -110,8 +110,11 @@ You must upload read files before you can create a sample.
 1. In the sidebar, click **Files**.
 2. Drag the files to the upload area, or click **Browse Files** and select them.
 
-The **Run** column shows the [run](/docs/guide/runs) that each file came from. Click the
-name to open the run. The column is empty when Virtool found no run.
+To see which [run](/docs/guide/runs) each file came from, turn on **Group by run** above
+the list. The list then has a table for each run, with the newest run first. The heading
+of each table shows the name of the run, its instrument, and its number of files in the
+list. Click the name to open the run. Files are under **No run detected** when Virtool
+found no run.
 
 Virtool accepts FASTQ files that are plain, gzip compressed, or bzip2 compressed. A file
 name must end in `.fq` or `.fastq`, optionally followed by `.gz` or `.bz2`.

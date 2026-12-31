@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createFakeAccount } from "@tests/fake/account";
 import { createFakeFile } from "@tests/fake/files";
@@ -27,9 +27,11 @@ async function renderFiles(files: Upload[]) {
 	await renderWithRouter(
 		<SampleFileManager
 			direction="descending"
+			groupByRun={false}
 			labels={[]}
 			onClearRun={vi.fn()}
 			page={1}
+			setGroupByRun={vi.fn()}
 			setPage={vi.fn()}
 			setSort={vi.fn()}
 		/>,
@@ -159,23 +161,5 @@ describe("<SampleFileManager />", () => {
 		expect(
 			screen.queryByRole("button", { name: "Create Samples" }),
 		).not.toBeInTheDocument();
-	});
-
-	it("links each file to its run", async () => {
-		await renderFiles([
-			createFakeFile({
-				name: "run.fastq.gz",
-				run: { id: 5, name: "M1_7_000000000-A1B2C" },
-			}),
-		]);
-
-		await waitFor(() =>
-			expect(
-				screen.getByRole("link", { name: "M1_7_000000000-A1B2C" }),
-			).toHaveAttribute("href", "/runs/5"),
-		);
-		expect(
-			screen.getByRole("columnheader", { name: "Run" }),
-		).toBeInTheDocument();
 	});
 });

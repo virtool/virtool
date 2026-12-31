@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { RunNested } from "./runs";
+import type { InstrumentNested, RunNested } from "./runs";
 import type { SearchResult } from "./search";
 import type { UserNested } from "./users";
 
@@ -83,10 +83,28 @@ export type Upload = {
 	user: UserNested | null;
 };
 
+/** The uploads in a list that came from one run. */
+export type UploadRunGroup = {
+	/** How many uploads the list holds from the run, on this and other pages */
+	fileCount: number;
+
+	/** The run's instrument, or null when there is no run */
+	instrument: InstrumentNested | null;
+
+	/** The run, or null for uploads whose run was not detected */
+	run: RunNested | null;
+};
+
 /** A page of uploads. */
 export type UploadSearchResult = SearchResult & {
 	/** The uploads on this page */
 	items: Upload[];
+
+	/**
+	 * The runs of the uploads on this page, in order, or null unless the list is
+	 * grouped by run or limited to one
+	 */
+	runGroups: UploadRunGroup[] | null;
 };
 
 /** The application-wide upload size ceiling, in bytes (120 GB). */

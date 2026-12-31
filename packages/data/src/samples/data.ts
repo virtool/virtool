@@ -63,13 +63,12 @@ import { emit } from "../events/emit";
 import { groupMinimalColumns } from "../groups/data";
 import { canCreateFromInstrument } from "../instruments/data";
 import { createJob, getJobs } from "../jobs/data";
+import { whereInstrumentOfUpload, whereRunOfUpload } from "../runs/uploads";
 import { getSettings } from "../settings/data";
 import {
 	lockUnclaimedUploads,
 	purgeDeletedUploads,
 	UploadReservedError,
-	whereInstrumentOfUpload,
-	whereRunOfUpload,
 	whereUploadNotDeleted,
 } from "../uploads/data";
 import { selectSetUpUsername } from "../users/username";

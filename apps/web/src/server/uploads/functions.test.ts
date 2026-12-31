@@ -238,6 +238,20 @@ describe("findUploads", () => {
 		).resolves.toMatchObject({ foundCount: 0, totalCount: 1 });
 	});
 
+	it("groups the list by run when asked", async () => {
+		const userId = await signIn(null);
+		await seedUpload(userId);
+
+		await expect(
+			call("findUploadsFn", { groupByRun: true, page: 1, perPage: 25 }),
+		).resolves.toMatchObject({
+			runGroups: [{ fileCount: 1, instrument: null, run: null }],
+		});
+		await expect(
+			call("findUploadsFn", { page: 1, perPage: 25 }),
+		).resolves.toMatchObject({ runGroups: null });
+	});
+
 	it("rejects a column it does not sort by", async () => {
 		await signIn(null);
 

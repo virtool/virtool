@@ -17,16 +17,20 @@ import type {
 import { uniqBy } from "es-toolkit";
 import CreateSampleFromFile from "./Create/CreateSampleFromFile";
 import CreateSamplesFromFiles from "./Create/CreateSamplesFromFiles";
+import GroupByRunSwitch from "./GroupByRunSwitch";
 import RunFileFilterBar from "./RunFileFilterBar";
 
 type SampleFileManagerProps = {
 	direction: SortDirection;
+	/** Breaks the list into a table for each run, unless it is limited to one */
+	groupByRun: boolean;
 	labels: Label[];
 	/** Shows the files of every run */
 	onClearRun: () => void;
 	page: number;
 	/** Limits the list to the files of one run */
 	runId?: number;
+	setGroupByRun: (groupByRun: boolean) => void;
 	setPage: (page: number) => void;
 	setSort: (sort: UploadSortField, direction: SortDirection) => void;
 	sort?: UploadSortField;
@@ -34,10 +38,12 @@ type SampleFileManagerProps = {
 
 export default function SampleFileManager({
 	direction,
+	groupByRun,
 	labels,
 	onClearRun,
 	page,
 	runId,
+	setGroupByRun,
 	setPage,
 	setSort,
 	sort,
@@ -167,13 +173,19 @@ export default function SampleFileManager({
 					"application/x-bzip2": [".fastq.bz2", ".fq.bz2"],
 					"text/plain": [".fasta", ".fa", ".fastq", ".fq"],
 				}}
-				direction={direction}
-				fileType="reads"
-				filter={
-					runId !== undefined && (
+				controls={
+					runId === undefined ? (
+						<GroupByRunSwitch
+							checked={groupByRun}
+							onCheckedChange={setGroupByRun}
+						/>
+					) : (
 						<RunFileFilterBar onClear={onClearRun} runId={runId} />
 					)
 				}
+				direction={direction}
+				fileType="reads"
+				groupByRun={groupByRun}
 				// Remounts when the run changes, so files outside the new list are
 				// neither left selected nor shown while it loads.
 				key={runId ?? "all"}

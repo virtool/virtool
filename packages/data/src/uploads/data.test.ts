@@ -26,7 +26,7 @@ import { type UploadRow, uploads as uploadsTable } from "../db/schema/uploads";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { createEmitter } from "../events/emit";
-import { upsertInstrumentAndRun } from "../runs/data";
+import { findRuns, upsertInstrumentAndRun } from "../runs/data";
 import {
 	createSubtraction,
 	SubtractionUploadNotFoundError,
@@ -396,6 +396,156 @@ describe("findUploads", () => {
 
 		expect(result.items).toEqual([]);
 		expect(result.foundCount).toBe(0);
+	});
+
+	describe("grouping by run", () => {
+		/** Detect run `runNumber`, and get the header of an upload from it. */
+		async function seedRun(userId: number, runNumber: number) {
+			const identity = { flowcell: "A1B2C", instrument: "M1", runNumber };
+			const { runId } = await upsertInstrumentAndRun(db, identity, userId);
+
+			return {
+				header: {
+					headerFlowcell: "A1B2C",
+					headerInstrument: "M1",
+					headerLane: 1,
+					headerRunNumber: runNumber,
+				},
+				runId,
+			};
+		}
+
+		// Deleted uploads make the second and third runs tie as the first seen, so
+		// the first run is the newest despite its id.
+		async function seedRuns() {
+			const userId = await seedUser(db);
+			const newest = await seedRun(userId, 1);
+			const tiedFirst = await seedRun(userId, 2);
+			const tiedLast = await seedRun(userId, 3);
+			const tied = new Date("2020-01-01T00:00:00Z");
+
+			await seedUpload(userId, {
+				...tiedFirst.header,
+				createdAt: tied,
+				deletedAt: new Date(),
+			});
+			await seedUpload(userId, {
+				...tiedLast.header,
+				createdAt: tied,
+				deletedAt: new Date(),
+			});
+
+			for (const name of ["b", "a", "c"]) {
+				await seedUpload(userId, { name: `none_${name}` });
+				await seedUpload(userId, { ...tiedFirst.header, name: `two_${name}` });
+				await seedUpload(userId, { ...newest.header, name: `one_${name}` });
+				await seedUpload(userId, { ...tiedLast.header, name: `three_${name}` });
+			}
+
+			return { newest, tiedFirst, tiedLast, userId };
+		}
+
+		it("keeps runs together across pages, in the order of the runs list", async () => {
+			const { newest, tiedFirst, tiedLast } = await seedRuns();
+			const options = {
+				groupByRun: true,
+				perPage: 5,
+				sort: { direction: "ascending", field: "name" },
+			} as const;
+
+			const [first, second, third, runList] = await Promise.all([
+				findUploads(db, { ...options, page: 1 }),
+				findUploads(db, { ...options, page: 2 }),
+				findUploads(db, { ...options, page: 3 }),
+				findRuns(db, { page: 1, perPage: 25, term: "" }),
+			]);
+
+			expect(
+				[first, second, third].map(({ items }) =>
+					items.map(({ name }) => name),
+				),
+			).toEqual([
+				["one_a", "one_b", "one_c", "three_a", "three_b"],
+				["three_c", "two_a", "two_b", "two_c", "none_a"],
+				["none_b", "none_c"],
+			]);
+			expect(runList.items.map(({ id }) => id)).toEqual([
+				newest.runId,
+				tiedLast.runId,
+				tiedFirst.runId,
+			]);
+
+			// A run that continues on the next page is repeated with its whole count.
+			expect(
+				[first, second, third].map(({ runGroups }) =>
+					runGroups?.map(({ fileCount, run }) => [run?.id, fileCount]),
+				),
+			).toEqual([
+				[
+					[newest.runId, 3],
+					[tiedLast.runId, 3],
+				],
+				[
+					[tiedLast.runId, 3],
+					[tiedFirst.runId, 3],
+					[undefined, 3],
+				],
+				[[undefined, 3]],
+			]);
+			expect(first.runGroups?.[0]?.instrument).toMatchObject({ serial: "M1" });
+			expect(third.runGroups?.[0]?.instrument).toBeNull();
+		});
+
+		it("counts only the files that the list's filters keep", async () => {
+			const userId = await seedUser(db);
+			const { header, runId } = await seedRun(userId, 1);
+			await seedUpload(userId, header);
+			await seedUpload(userId, header);
+			await seedUpload(userId, { ...header, state: "processing" });
+			const claimed = await seedUpload(userId, header);
+			await seedPendingRead(claimed.id);
+			await seedUpload(await seedUser(db, { username: "bob" }), header);
+
+			const result = await findUploads(db, {
+				groupByRun: true,
+				page: 1,
+				perPage: 1,
+				readyOnly: true,
+				type: "reads",
+				userId,
+			});
+
+			expect(result.runGroups).toMatchObject([
+				{ fileCount: 2, run: { id: runId } },
+			]);
+		});
+
+		it("describes the run of a list limited to one", async () => {
+			const { tiedFirst } = await seedRuns();
+
+			const result = await findUploads(db, {
+				groupByRun: true,
+				page: 1,
+				perPage: 1,
+				runId: tiedFirst.runId,
+			});
+
+			expect(result.runGroups).toMatchObject([
+				{
+					fileCount: 3,
+					instrument: { serial: "M1" },
+					run: { id: tiedFirst.runId },
+				},
+			]);
+		});
+
+		it("leaves the runs out of an ungrouped list", async () => {
+			await seedRuns();
+
+			const result = await findUploads(db, { page: 1, perPage: 25 });
+
+			expect(result.runGroups).toBeNull();
+		});
 	});
 
 	describe("sorting", () => {

@@ -23,8 +23,9 @@ choose the groups that own it. Only members of those groups can create samples
 from its files or claim its runs. An instrument with no groups is open to
 everyone.
 
-The sample **Files** page shows the run of each file. It also says which files
-you can't create samples from, and why.
+On the sample **Files** page, turn on **Group by run** to see the files of each
+run in their own table. The page also says which files you can't create samples
+from, and why.
 
 A sample now links to its run. When you create a sample, the read files are
 grouped by run.

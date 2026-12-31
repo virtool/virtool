@@ -26,6 +26,7 @@ import { cancelUpload, finalizeUpload, initializeUpload } from "./service";
 
 const findUploadsSchema = z
 	.object({
+		groupByRun: z.boolean().optional(),
 		uploadType: z.enum(UPLOAD_TYPES).optional(),
 		page: pageSchema,
 		perPage: perPageSchema,
@@ -56,6 +57,7 @@ export const findUploadsFn = createServerFn({ method: "POST" })
 	.validator(findUploadsSchema)
 	.handler(async ({ data }) =>
 		findUploads(db, {
+			groupByRun: data?.groupByRun,
 			page: data?.page ?? 1,
 			perPage: data?.perPage ?? 25,
 			readyOnly: data?.readyOnly,
