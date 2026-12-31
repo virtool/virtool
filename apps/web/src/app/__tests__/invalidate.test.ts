@@ -215,7 +215,16 @@ describe("invalidateChange", () => {
 			},
 			{
 				change: { domain: "instruments", operation: "update", id: 2 },
-				stale: [runQueryKeys.list([1, 25, ""]), runQueryKeys.detail(6)],
+				stale: [
+					fileQueryKeys.list(["reads", 1, 25]),
+					runQueryKeys.list([1, 25, ""]),
+					runQueryKeys.detail(6),
+				],
+			},
+			{
+				change: { domain: "instruments", operation: "insert", id: 2 },
+				stale: [instrumentQueryKeys.lists()],
+				fresh: [fileQueryKeys.list(["reads", 1, 25]), runQueryKeys.detail(6)],
 			},
 			{
 				change: { domain: "runs", operation: "insert", id: 6 },

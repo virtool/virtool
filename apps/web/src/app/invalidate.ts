@@ -136,7 +136,7 @@ function getDependentKeys(change: Change): QueryKey[] {
 				referenceQueryKeys.all(),
 			];
 		case "instruments":
-			return created ? [] : [runQueryKeys.all()];
+			return created ? [] : [fileQueryKeys.lists(), runQueryKeys.all()];
 		case "labels":
 			return created ? [] : [samplesQueryKeys.all()];
 		case "otus":
