@@ -1,6 +1,7 @@
 import { pluralize } from "@app/format";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
 import EmptyValue from "@base/EmptyValue";
+import Label from "@base/Label";
 import Link from "@base/Link";
 import ListEmpty from "@base/ListEmpty";
 import { TableActionsCell, TableActionsHead, TableHead } from "@base/Table";
@@ -50,7 +51,11 @@ export default function InstrumentList() {
 									</td>
 									<td>
 										{instrument.groups.length > 0 ? (
-											instrument.groups.map((group) => group.name).join(", ")
+											<div className="flex flex-wrap gap-2">
+												{instrument.groups.map((group) => (
+													<Label key={group.id}>{group.name}</Label>
+												))}
+											</div>
 										) : (
 											<EmptyValue>None</EmptyValue>
 										)}

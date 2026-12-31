@@ -57,6 +57,22 @@ describe("<InstrumentList />", () => {
 		);
 	});
 
+	it("shows each owning group separately", async () => {
+		mockFindInstruments([
+			createFakeInstrument({
+				groups: [
+					createFakeGroup({ name: "Bench" }),
+					createFakeGroup({ name: "Core" }),
+				],
+			}),
+		]);
+
+		await renderRoute("/runs/instruments");
+
+		expect(await screen.findByText("Bench")).toBeInTheDocument();
+		expect(screen.getByText("Core")).toBeInTheDocument();
+	});
+
 	it("says when the model is unknown", async () => {
 		mockFindInstruments([createFakeInstrument({ model: null })]);
 
