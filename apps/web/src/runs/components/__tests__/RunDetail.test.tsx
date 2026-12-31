@@ -46,15 +46,13 @@ describe("<RunDetail />", () => {
 	});
 
 	it("shows no link when the run has no unused files", async () => {
-		mockGetRun(run);
+		mockGetRun({ ...run, technician: createFakeUserNested() });
 		mockFindInstruments([instrument]);
 		mockFindRunSamples([]);
 
 		await renderRoute(`/runs/${run.id}`);
 
-		expect(
-			await screen.findByRole("row", { name: "Unused Files None" }),
-		).toBeInTheDocument();
+		expect(await screen.findByText("None")).toBeInTheDocument();
 	});
 
 	it("shows the run and its samples", async () => {
@@ -146,7 +144,7 @@ describe("<RunDetail />", () => {
 		});
 
 		expect(
-			await screen.findByText("Only members of Bench can claim this run."),
+			await screen.findByText("Only members of Bench can claim this run"),
 		).toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: "Claim" }),

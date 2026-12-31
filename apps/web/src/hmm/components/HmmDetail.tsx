@@ -1,5 +1,5 @@
 import Badge from "@base/Badge";
-import { BoxGroup, BoxGroupSection } from "@base/Box";
+import { BoxGroup, BoxGroupField, BoxGroupSection } from "@base/Box";
 import ExternalLink from "@base/ExternalLink";
 import Label from "@base/Label";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
@@ -50,42 +50,30 @@ function HmmDetailView({ hmmId }: { hmmId: number }) {
 			</ViewHeader>
 
 			<BoxGroup>
-				<BoxGroupSection className="flex items-center justify-between">
-					<div>
-						<span className="font-medium">Cluster</span>
-						<p className="m-0 text-gray-500">
-							Unique identifier for this profile
-						</p>
-					</div>
-					<span>{data.cluster}</span>
-				</BoxGroupSection>
-				<BoxGroupSection className="flex items-center justify-between">
-					<div>
-						<span className="font-medium">Names</span>
-						<p className="m-0 text-gray-500">
-							Common names derived from cluster members
-						</p>
-					</div>
-					<div>{names}</div>
-				</BoxGroupSection>
-				<BoxGroupSection className="flex items-center justify-between">
-					<div>
-						<span className="font-medium">Length</span>
-						<p className="m-0 text-gray-500">
-							Number of consensus positions in the model
-						</p>
-					</div>
-					<span>{data.length}</span>
-				</BoxGroupSection>
-				<BoxGroupSection className="flex items-center justify-between">
-					<div>
-						<span className="font-medium">Mean Entropy</span>
-						<p className="m-0 text-gray-500">
-							Average variability per position. Lower is more conserved.
-						</p>
-					</div>
+				<BoxGroupField
+					description="Unique identifier for this profile"
+					label="Cluster"
+				>
+					{data.cluster}
+				</BoxGroupField>
+				<BoxGroupField
+					description="Common names derived from cluster members"
+					label="Names"
+				>
+					{names}
+				</BoxGroupField>
+				<BoxGroupField
+					description="Number of consensus positions in the model"
+					label="Length"
+				>
+					{data.length}
+				</BoxGroupField>
+				<BoxGroupField
+					description="Average variability per position. Lower is more conserved."
+					label="Mean Entropy"
+				>
 					<HmmEntropyIndicator entropy={data.meanEntropy} />
-				</BoxGroupSection>
+				</BoxGroupField>
 			</BoxGroup>
 
 			<section>

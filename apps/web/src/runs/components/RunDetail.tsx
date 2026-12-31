@@ -1,4 +1,4 @@
-import { BoxGroup, BoxGroupTable } from "@base/Box";
+import { BoxGroup, BoxGroupField } from "@base/Box";
 import Button from "@base/Button";
 import EmptyValue from "@base/EmptyValue";
 import Link from "@base/Link";
@@ -12,42 +12,47 @@ import {
 import { useInstrumentGate } from "@runs/hooks";
 import { useClaimRun, useSuspenseRun } from "@runs/queries";
 import { getGroupNames } from "@runs/utils";
+import type { Run } from "@virtool/contracts";
 import EditRun from "./EditRun";
 import RunSamples from "./RunSamples";
 import RunUnusedFiles from "./RunUnusedFiles";
 
 /**
- * A button that makes the user the technician of a run, or the reason that the
- * user may not claim a run on the instrument.
+ * The technician of a run. A run with none has a button that makes the user its
+ * technician, or the reason that the user may not claim it.
  */
-function ClaimRun({ runId, serial }: { runId: number; serial?: string }) {
+function RunTechnician({ run }: { run: Run }) {
 	const { getBlockingGroups, isPending } = useInstrumentGate();
-	const mutation = useClaimRun(runId);
-
-	if (isPending) {
-		return null;
-	}
-
-	const blockingGroups = getBlockingGroups(serial);
-
-	if (blockingGroups.length > 0) {
-		return (
-			<span className="text-gray-600 text-sm">
-				{`Only members of ${getGroupNames(blockingGroups)} can claim this run.`}
-			</span>
-		);
-	}
+	const mutation = useClaimRun(run.id);
+	const blockingGroups = getBlockingGroups(run.instrument?.serial);
+	const isBlocked = blockingGroups.length > 0;
 
 	return (
-		// The negative margin keeps the button from making its row taller.
-		<Button
-			className="-my-1"
-			disabled={mutation.isPending}
-			onClick={() => mutation.mutate()}
-			size="small"
+		<BoxGroupField
+			description={
+				!run.technician && isBlocked
+					? `Only members of ${getGroupNames(blockingGroups)} can claim this run`
+					: "Person who operated the run"
+			}
+			label="Technician"
 		>
-			Claim
-		</Button>
+			{run.technician ? (
+				<UserLabel user={run.technician} />
+			) : (
+				<span className="flex items-center gap-3">
+					<EmptyValue>None</EmptyValue>
+					{!isPending && !isBlocked && (
+						<Button
+							disabled={mutation.isPending}
+							onClick={() => mutation.mutate()}
+							size="small"
+						>
+							Claim
+						</Button>
+					)}
+				</span>
+			)}
+		</BoxGroupField>
 	);
 }
 
@@ -83,48 +88,35 @@ export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
 			</ViewHeader>
 
 			<BoxGroup>
-				<BoxGroupTable>
-					<caption className="sr-only">Run information</caption>
-					<tbody>
-						<tr>
-							<th scope="row">Instrument</th>
-							<td>
-								{run.instrument && (
-									<Link search={{ instrument: [run.instrument.id] }} to="/runs">
-										{run.instrument.name}
-									</Link>
-								)}
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">Run Number</th>
-							<td>{run.runNumber}</td>
-						</tr>
-						<tr>
-							<th scope="row">Flowcell</th>
-							<td>{run.flowcell}</td>
-						</tr>
-						<tr>
-							<th scope="row">Technician</th>
-							<td>
-								{run.technician ? (
-									<UserLabel user={run.technician} />
-								) : (
-									<span className="flex items-center gap-3">
-										<EmptyValue>None</EmptyValue>
-										<ClaimRun runId={run.id} serial={run.instrument?.serial} />
-									</span>
-								)}
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">Unused Files</th>
-							<td>
-								<RunUnusedFiles runId={run.id} />
-							</td>
-						</tr>
-					</tbody>
-				</BoxGroupTable>
+				<BoxGroupField
+					description="Sequencer that produced the run"
+					label="Instrument"
+				>
+					{run.instrument && (
+						<Link search={{ instrument: [run.instrument.id] }} to="/runs">
+							{run.instrument.name}
+						</Link>
+					)}
+				</BoxGroupField>
+				<BoxGroupField
+					description="Number that the instrument gave the run"
+					label="Run Number"
+				>
+					{run.runNumber}
+				</BoxGroupField>
+				<BoxGroupField
+					description="Identifier of the flowcell used for the run"
+					label="Flowcell"
+				>
+					{run.flowcell}
+				</BoxGroupField>
+				<RunTechnician run={run} />
+				<BoxGroupField
+					description="Uploaded files that no sample uses yet"
+					label="Unused Files"
+				>
+					<RunUnusedFiles runId={run.id} />
+				</BoxGroupField>
 			</BoxGroup>
 
 			<RunSamples page={page} runId={run.id} setPage={setPage} />
