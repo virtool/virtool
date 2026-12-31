@@ -21,6 +21,7 @@ export const SseMessageSchema = z.discriminatedUnion("domain", [
 	frame("banners", NumberId),
 	frame("groups", NumberId),
 	frame("indexes", NumberId),
+	frame("instruments", NumberId),
 	frame("jobs", NumberId),
 	frame("labels", NumberId),
 	frame("otus", StringId),

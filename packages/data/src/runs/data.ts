@@ -1,16 +1,17 @@
 import type { IlluminaHeader } from "@virtool/bio/illumina";
-import type {
-	LibraryType,
-	Run,
-	RunEntry,
-	RunMinimal,
-	RunSearchResult,
+import {
+	hasSufficientAdminRole,
+	type LibraryType,
+	type Run,
+	type RunEntry,
+	type RunMinimal,
+	type RunSearchResult,
 } from "@virtool/contracts";
-import { and, count, desc, eq, ilike, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { isForeignKeyViolation } from "../db/errors";
 import { getPageCount, getPageOffset } from "../db/pagination";
-import type { Db } from "../db/pg";
+import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
 import { groups } from "../db/schema/groups";
 import { instruments } from "../db/schema/instruments";
@@ -22,7 +23,9 @@ import { AppError } from "../errors";
 import { emit } from "../events/emit";
 import { groupMinimalColumns } from "../groups/data";
 import { canCreateFromInstrument, insertInstrument } from "../instruments/data";
+import { type SampleActor, sampleReadableFilter } from "../samples/data";
 import { selectSetUpUsername } from "../users/username";
+import { selectFirstSeen } from "./uploads";
 
 /** The identity a FASTQ header gives a run. */
 export type RunIdentity = Pick<
@@ -65,10 +68,15 @@ export type UpdateRunValues = {
 
 /** Options accepted by {@link findRuns}. */
 export type FindRunsOptions = {
+	/** Keep only runs on any of these instruments. Empty keeps every run. */
+	instrumentIds?: number[];
 	page: number;
 	perPage: number;
 
-	/** Matches the run name or flowcell */
+	/** Keep only runs with any of these technicians. Empty keeps every run. */
+	technicianIds?: number[];
+
+	/** Matches the run name, flowcell, or instrument name or serial */
 	term: string;
 };
 
@@ -87,12 +95,19 @@ export class RunAlreadyClaimedError extends AppError {}
 /** Thrown when an owned instrument's run is claimed by a non-member. */
 export class RunClaimForbiddenError extends AppError {}
 
+/** Thrown when a user may not change the technician of a run. */
+export class RunTechnicianForbiddenError extends AppError {}
+
 const technicians = alias(users, "technicians");
 
+/** Select runs with when each was first seen. */
 function selectRuns(db: Db) {
+	const firstSeen = selectFirstSeen(db);
+
 	return db
 		.select({
 			run: runs,
+			firstSeenAt: firstSeen.firstSeenAt,
 			instrument: {
 				id: instruments.id,
 				name: instruments.name,
@@ -113,6 +128,7 @@ function selectRuns(db: Db) {
 		.leftJoin(instruments, eq(instruments.id, runs.instrumentId))
 		.leftJoin(technicians, eq(technicians.id, runs.technicianId))
 		.innerJoin(users, eq(users.id, runs.userId))
+		.innerJoin(firstSeen, eq(firstSeen.runId, runs.id))
 		.$dynamic();
 }
 
@@ -120,6 +136,7 @@ type SelectedRun = Awaited<ReturnType<typeof selectRuns>>[number];
 
 function toRunMinimal({
 	run,
+	firstSeenAt,
 	instrument,
 	technician,
 	user,
@@ -127,6 +144,7 @@ function toRunMinimal({
 	return {
 		id: run.id,
 		createdAt: run.createdAt,
+		firstSeenAt,
 		flowcell: run.flowcell,
 		instrument,
 		name: run.name,
@@ -137,14 +155,24 @@ function toRunMinimal({
 	};
 }
 
-async function fetchEntries(db: Db, runId: number): Promise<RunEntry[]> {
+async function fetchEntries(
+	db: Db,
+	runId: number,
+	actor: SampleActor | undefined,
+): Promise<RunEntry[]> {
 	const rows = await db
 		.select({
 			entry: runEntries,
 			sample: { id: legacySamples.id, name: legacySamples.name },
 		})
 		.from(runEntries)
-		.leftJoin(legacySamples, eq(legacySamples.id, runEntries.sampleId))
+		.leftJoin(
+			legacySamples,
+			and(
+				eq(legacySamples.id, runEntries.sampleId),
+				actor && sampleReadableFilter(actor),
+			),
+		)
 		.where(eq(runEntries.runId, runId))
 		.orderBy(runEntries.id);
 
@@ -189,7 +217,7 @@ async function getRunInstrumentId(
 
 /** A run on an owned instrument may only have a technician from an owning group. */
 async function assertCanBeTechnician(
-	db: Db,
+	db: DbOrTx,
 	userId: number,
 	instrumentId: number | null,
 ): Promise<void> {
@@ -198,6 +226,33 @@ async function assertCanBeTechnician(
 		!(await canCreateFromInstrument(db, userId, instrumentId))
 	) {
 		throw new RunClaimForbiddenError();
+	}
+}
+
+/**
+ * The technician of a run on an owned instrument may only be changed by a member
+ * of an owning group, the current technician, or an administrator.
+ */
+async function assertCanChangeTechnician(
+	db: DbOrTx,
+	actorId: number,
+	{ instrumentId, technicianId }: Pick<RunRow, "instrumentId" | "technicianId">,
+): Promise<void> {
+	if (
+		instrumentId === null ||
+		technicianId === actorId ||
+		(await canCreateFromInstrument(db, actorId, instrumentId))
+	) {
+		return;
+	}
+
+	const [actor] = await db
+		.select({ administratorRole: users.administratorRole })
+		.from(users)
+		.where(eq(users.id, actorId));
+
+	if (!actor || !hasSufficientAdminRole("base", actor.administratorRole)) {
+		throw new RunTechnicianForbiddenError();
 	}
 }
 
@@ -213,7 +268,15 @@ function collapseEntries(entries: RunEntryValues[]): RunEntryValues[] {
 	return [...bySheetSampleId.values()];
 }
 
-export async function getRun(db: Db, runId: number): Promise<Run> {
+/**
+ * Fetch a run. Given an `actor`, entries leave out samples that the actor may
+ * not read. Pass one whenever the run is sent to a user.
+ */
+export async function getRun(
+	db: Db,
+	runId: number,
+	actor?: SampleActor,
+): Promise<Run> {
 	const [selected] = await selectRuns(db).where(eq(runs.id, runId));
 
 	if (!selected) {
@@ -221,7 +284,7 @@ export async function getRun(db: Db, runId: number): Promise<Run> {
 	}
 
 	const [entries, group] = await Promise.all([
-		fetchEntries(db, runId),
+		fetchEntries(db, runId, actor),
 		selected.run.groupId === null
 			? undefined
 			: db
@@ -243,19 +306,42 @@ export async function getRun(db: Db, runId: number): Promise<Run> {
 
 export async function findRuns(
 	db: Db,
-	{ page, perPage, term }: FindRunsOptions,
+	{
+		instrumentIds = [],
+		page,
+		perPage,
+		technicianIds = [],
+		term,
+	}: FindRunsOptions,
 ): Promise<RunSearchResult> {
 	const pattern = toSearchPattern(term);
-	const filter = term
-		? or(ilike(runs.name, pattern), ilike(runs.flowcell, pattern))
-		: undefined;
+	const filter = and(
+		instrumentIds.length > 0
+			? inArray(runs.instrumentId, instrumentIds)
+			: undefined,
+		technicianIds.length > 0
+			? inArray(runs.technicianId, technicianIds)
+			: undefined,
+		term
+			? or(
+					ilike(runs.name, pattern),
+					ilike(runs.flowcell, pattern),
+					ilike(instruments.name, pattern),
+					ilike(instruments.serial, pattern),
+				)
+			: undefined,
+	);
 
 	const [[foundRow], [totalRow], rows] = await Promise.all([
-		db.select({ value: count() }).from(runs).where(filter),
+		db
+			.select({ value: count() })
+			.from(runs)
+			.leftJoin(instruments, eq(instruments.id, runs.instrumentId))
+			.where(filter),
 		db.select({ value: count() }).from(runs),
 		selectRuns(db)
 			.where(filter)
-			.orderBy(desc(runs.createdAt), desc(runs.id))
+			.orderBy(({ firstSeenAt }) => [desc(firstSeenAt), desc(runs.id)])
 			.limit(perPage)
 			.offset(getPageOffset(page, perPage)),
 	]);
@@ -272,14 +358,14 @@ export async function findRuns(
 	};
 }
 
-/** List the runs a user is the technician of, newest first. */
+/** List the runs a user is the technician of, the last one first seen first. */
 export async function listRunsForUser(
 	db: Db,
 	userId: number,
 ): Promise<RunMinimal[]> {
 	const rows = await selectRuns(db)
 		.where(eq(runs.technicianId, userId))
-		.orderBy(desc(runs.createdAt), desc(runs.id));
+		.orderBy(({ firstSeenAt }) => [desc(firstSeenAt), desc(runs.id)]);
 
 	return rows.map(toRunMinimal);
 }
@@ -338,7 +424,7 @@ export async function upsertInstrumentAndRun(
 	identity: RunIdentity,
 	userId: number,
 ): Promise<{ instrumentId: number; runId: number }> {
-	const [inserted] = await insertInstrument(db, {
+	const inserted = await insertInstrument(db, {
 		serial: identity.instrument,
 	});
 
@@ -396,37 +482,53 @@ export async function upsertInstrumentAndRun(
 	return { instrumentId, runId: existing.id };
 }
 
+/**
+ * Update a run on behalf of `actorId`. Any user may change a run, but only some
+ * may change the technician of a run on an owned instrument. The new technician
+ * must be in an owning group, whoever chooses them.
+ */
 export async function updateRun(
 	db: Db,
 	runId: number,
 	values: UpdateRunValues,
+	actorId: number,
 ): Promise<Run> {
 	if (Object.keys(values).length === 0) {
 		return getRun(db, runId);
 	}
 
-	if (typeof values.technicianId === "number") {
-		await assertCanBeTechnician(
-			db,
-			values.technicianId,
-			await getRunInstrumentId(db, runId),
-		);
-	}
-
-	let updated: { id: number }[] = [];
-
 	try {
-		updated = await db
-			.update(runs)
-			.set({ ...values, updatedAt: new Date() })
-			.where(eq(runs.id, runId))
-			.returning({ id: runs.id });
+		await db.transaction(async (tx) => {
+			// The current technician may change the run, so the row stays locked
+			// from the check to the update. A claim or handover can't come between.
+			const [run] = await tx
+				.select({
+					instrumentId: runs.instrumentId,
+					technicianId: runs.technicianId,
+				})
+				.from(runs)
+				.where(eq(runs.id, runId))
+				.for("no key update");
+
+			if (!run) {
+				throw new RunNotFoundError();
+			}
+
+			if (values.technicianId !== undefined) {
+				await assertCanChangeTechnician(tx, actorId, run);
+			}
+
+			if (typeof values.technicianId === "number") {
+				await assertCanBeTechnician(tx, values.technicianId, run.instrumentId);
+			}
+
+			await tx
+				.update(runs)
+				.set({ ...values, updatedAt: new Date() })
+				.where(eq(runs.id, runId));
+		});
 	} catch (error) {
 		mapRunReferenceError(error);
-	}
-
-	if (updated.length === 0) {
-		throw new RunNotFoundError();
 	}
 
 	await emit("runs", runId, "update");

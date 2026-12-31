@@ -4,7 +4,7 @@ import { TableActionsHead, TableHead } from "@base/Table";
 import type { SortDirection, UploadSortField } from "@virtool/contracts";
 
 type UploadTableHeadProps = {
-	/** Whether every, some, or no file on the page is selected */
+	/** Whether every, some, or no file in the table is selected */
 	checked: boolean | "indeterminate";
 
 	/** The direction the sorted column is ordered in */
@@ -13,9 +13,15 @@ type UploadTableHeadProps = {
 	/** Callback to sort by a column, or to reverse the column already sorted by */
 	onSort: (field: UploadSortField) => void;
 
-	/** Callback to select or deselect every file on the page. Omitting it hides
+	/** Callback to select or deselect every file in the table. Omitting it hides
 	 * the selection column. */
 	onSelectAll?: () => void;
+
+	/** The id of the select-all checkbox, unique on the page */
+	selectAllId: string;
+
+	/** The accessible name of the select-all checkbox */
+	selectAllLabel: string;
 
 	/** The column the list is sorted by, if any */
 	sort: UploadSortField | undefined;
@@ -33,6 +39,8 @@ export default function UploadTableHead({
 	direction,
 	onSelectAll,
 	onSort,
+	selectAllId,
+	selectAllLabel,
 	sort,
 }: UploadTableHeadProps) {
 	return (
@@ -41,9 +49,9 @@ export default function UploadTableHead({
 				<th className="w-12" scope="col">
 					<span className="sr-only">Select</span>
 					<Checkbox
-						ariaLabel="Select all files"
+						ariaLabel={selectAllLabel}
 						checked={checked}
-						id="UploadSelectAll"
+						id={selectAllId}
 						onClick={onSelectAll}
 					/>
 				</th>
@@ -83,7 +91,7 @@ export default function UploadTableHead({
 			>
 				Size
 			</SortableHead>
-			<TableActionsHead className="w-32" />
+			<TableActionsHead className="w-40" />
 		</TableHead>
 	);
 }

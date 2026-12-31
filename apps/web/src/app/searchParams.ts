@@ -197,6 +197,15 @@ export function numInRange(
 		: fallback;
 }
 
+/** Coerce the id of a record, discarding anything but a positive integer. */
+export function rowIdOptional(value: unknown): number | undefined {
+	const parsed = toNumber(value);
+
+	return parsed !== undefined && Number.isInteger(parsed) && parsed > 0
+		? parsed
+		: undefined;
+}
+
 export function bool(value: unknown, fallback: boolean): boolean {
 	if (value === true || value === "true") {
 		return true;

@@ -32,18 +32,40 @@ export function useUploadPolicy() {
 	});
 }
 
+/**
+ * Fetch a page of files, limited to those of one run when given `runId`, or
+ * with the files of each run together when `groupByRun` is set.
+ */
 export function useListFiles(
 	type: UploadType,
 	page: number,
 	perPage: number,
 	sort: UploadSortField | undefined,
 	direction: SortDirection,
+	runId?: number,
+	groupByRun = false,
 ) {
 	return useQuery<UploadSearchResult>({
-		queryKey: fileQueryKeys.list([type, page, perPage, sort, direction]),
+		queryKey: fileQueryKeys.list([
+			type,
+			page,
+			perPage,
+			sort,
+			direction,
+			runId,
+			groupByRun,
+		]),
 		queryFn: () =>
 			findUploadsFn({
-				data: { uploadType: type, page, perPage, sort, direction },
+				data: {
+					groupByRun,
+					uploadType: type,
+					page,
+					perPage,
+					runId,
+					sort,
+					direction,
+				},
 			}),
 		placeholderData: keepPreviousData,
 	});

@@ -26,10 +26,12 @@ import { cancelUpload, finalizeUpload, initializeUpload } from "./service";
 
 const findUploadsSchema = z
 	.object({
+		groupByRun: z.boolean().optional(),
 		uploadType: z.enum(UPLOAD_TYPES).optional(),
 		page: pageSchema,
 		perPage: perPageSchema,
 		readyOnly: z.boolean().optional(),
+		runId: rowIdSchema.optional(),
 		user: rowIdSchema.optional(),
 		// A direction without a column has nothing to order by, so the pair is
 		// taken together: no column means the default newest-first ordering.
@@ -55,9 +57,11 @@ export const findUploadsFn = createServerFn({ method: "POST" })
 	.validator(findUploadsSchema)
 	.handler(async ({ data }) =>
 		findUploads(db, {
+			groupByRun: data?.groupByRun,
 			page: data?.page ?? 1,
 			perPage: data?.perPage ?? 25,
 			readyOnly: data?.readyOnly,
+			runId: data?.runId,
 			sort: data?.sort
 				? { direction: data.direction, field: data.sort }
 				: undefined,

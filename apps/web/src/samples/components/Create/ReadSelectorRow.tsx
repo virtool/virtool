@@ -44,14 +44,19 @@ function SlotBadge({ label, muted }: SlotBadgeProps) {
 	);
 }
 
+/** Marks a file or pair that the user may not create a sample from. */
+const disabledClassName =
+	"disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60";
+
 type FileButtonProps = {
+	disabled: boolean;
 	file: Upload;
 	selected: number[];
 	onSelect: (id: number) => void;
 };
 
 /** A single selectable read file. */
-function FileButton({ file, selected, onSelect }: FileButtonProps) {
+function FileButton({ disabled, file, selected, onSelect }: FileButtonProps) {
 	const slot = slotFor(file.id, selected);
 	const isSelected = slot !== null;
 
@@ -59,11 +64,13 @@ function FileButton({ file, selected, onSelect }: FileButtonProps) {
 		<button
 			type="button"
 			aria-pressed={isSelected}
+			disabled={disabled}
 			onClick={() => onSelect(file.id)}
 			className={cn(
 				"flex w-full cursor-pointer items-center gap-3 px-6 py-3 text-left select-none",
 				"border-b border-gray-300 last:border-b-0",
 				"focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600/50",
+				disabledClassName,
 				isSelected && "bg-blue-50",
 			)}
 		>
@@ -103,6 +110,8 @@ function PairLine({ file, hint, selected }: PairLineProps) {
 }
 
 type ReadSelectorRowProps = {
+	/** Whether the user may not create a sample from the row's files */
+	disabled: boolean;
 	/** The row to render */
 	row: ReadRow;
 	/** The current selection, in [LEFT, RIGHT] order */
@@ -118,6 +127,7 @@ type ReadSelectorRowProps = {
  * selected as a unit.
  */
 export default function ReadSelectorRow({
+	disabled,
 	row,
 	selected,
 	onSelectSingle,
@@ -126,6 +136,7 @@ export default function ReadSelectorRow({
 	if (row.kind === "single") {
 		return (
 			<FileButton
+				disabled={disabled}
 				file={row.file}
 				selected={selected}
 				onSelect={onSelectSingle}
@@ -141,11 +152,13 @@ export default function ReadSelectorRow({
 		<button
 			type="button"
 			aria-pressed={pairSelected}
+			disabled={disabled}
 			onClick={() => onSelectPair(left.id, right.id)}
 			className={cn(
 				"flex w-full cursor-pointer items-center gap-3 px-6 py-3 text-left select-none min-w-0",
 				"border-b border-gray-300 last:border-b-0",
 				"focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600/50",
+				disabledClassName,
 				pairSelected && "bg-blue-50",
 			)}
 		>

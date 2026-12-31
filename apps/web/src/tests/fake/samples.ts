@@ -90,6 +90,7 @@ export function createFakeSample(overrides?: Partial<Sample>): Sample {
 		paired: faker.datatype.boolean(),
 		quality: createFakeSampleQuality(),
 		reads: [createFakeSampleRead()],
+		run: null,
 		subtractions: [createFakeSubtractionNested()],
 	};
 

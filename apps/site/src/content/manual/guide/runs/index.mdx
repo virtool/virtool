@@ -1,0 +1,83 @@
+---
+title: "Runs"
+description: "See sequencing runs and manage instruments."
+order: 8
+---
+
+## Overview
+
+A run is one use of a sequencing instrument. Virtool finds the run and the instrument
+when you [upload](/docs/guide/samples#upload-read-files) an Illumina FASTQ file. It
+reads them from the first record in the file.
+
+To open runs, click **Samples** in the main navigation bar, then click **Runs** in the
+sidebar. To open the instruments that the runs came from, click **Instruments** in the
+sidebar.
+
+## Browse runs
+
+The list shows the run that Virtool saw most recently first. Each row shows the
+instrument, flowcell, technician, and **First Seen** date of the run. **First Seen** is
+the date of the oldest upload or sample from the run. It is not the date of the
+sequencing, which the FASTQ file does not record. To find a run, type part of its name,
+its flowcell, or the name or serial number of its instrument in the search box.
+
+To see only the runs of some technicians, click **Users** above the list and select one
+or more users.
+
+Click the name of a run to open it. The page lists the samples from the run that you can
+read, with the library type, labels, and workflow status of each. If you can't read some
+of the samples, it also gives the number that are hidden from you.
+
+The page also gives the number of unused files, which are files from the run that no
+sample uses. Click **Create samples** beside the number to open the
+[Files](/docs/guide/samples#upload-read-files) page with only those files. The link is
+**View files** if you can't create samples from the run. You can't upload files from
+this list. To go back to the run, click **View run** at the top of the list. To see the
+files from every run again, click the run name beside **Run** above the list.
+
+## Set the technician
+
+The technician is the person who operated the run. The only right that the technician
+gets is to change the technician of that run.
+
+- To become the technician of a run that has none, open the run and click **Set me as
+  technician**.
+- To choose a different user, click **modify** beside the name of the run and select a
+  **Technician**. You can change the name of the run in the same dialog.
+
+If groups own the instrument, only their members can be the technician. The page of the
+run names these groups in place of **Set me as technician** if you aren't in one.
+
+Only these users can choose a different technician or remove the technician when groups
+own the instrument:
+
+- Members of the owning groups.
+- The current technician, even if they have left the group.
+- Administrators. They can choose a member, but they can't choose themselves unless they
+  are also a member.
+
+If no groups own the instrument, or the run has no instrument yet, everyone can change
+the technician. Everyone can change the name of any run.
+
+## Manage instruments
+
+The **Instruments** page shows the name, serial number, model, owning groups, and number
+of runs of each instrument. Virtool guesses the model from the serial number.
+
+To see the runs of one instrument, click its number of runs, or click the instrument on
+the page of a run. On the **Runs** page, you can also click **Instruments** above the
+list and select one or more instruments. To remove an instrument from the filter, click
+its name.
+
+To change an instrument:
+
+1. Click **modify** in the row of the instrument.
+2. Change the **Name** or **Model**.
+3. Under **Owning Groups**, select the groups that own the instrument. Only
+   administrators see this field.
+4. Click **Save**.
+
+Only members of the owning groups can create samples from the files of the instrument.
+This rule also applies to administrators. If an instrument has no owning groups,
+everyone can use its files.

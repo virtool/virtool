@@ -4,6 +4,7 @@ import {
 	type SortDirection,
 	type Upload,
 	type UploadHeader,
+	type UploadRunGroup,
 	type UploadSearchResult,
 	type UploadSortField,
 	type UploadState,
@@ -35,6 +36,7 @@ import {
 	type SQL,
 	sql,
 } from "drizzle-orm";
+import { uniqBy } from "es-toolkit";
 import { getPageCount, getPageOffset } from "../db/pagination";
 import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
@@ -50,6 +52,11 @@ import { users as usersTable } from "../db/schema/users";
 import { nowUtc, secondsAgo } from "../db/time";
 import { AppError } from "../errors";
 import { emit } from "../events/emit";
+import {
+	selectFirstSeen,
+	whereInstrumentOfUpload,
+	whereRunOfUpload,
+} from "../runs/uploads";
 import { createTask, isActive as isTaskActive } from "../tasks/data";
 import { selectSetUpUsername } from "../users/username";
 
@@ -359,21 +366,15 @@ async function fetchUser(
 	return row ?? null;
 }
 
-/** Matches the instrument that an upload's header names. */
-export function whereInstrumentOfUpload(): SQL {
-	return eq(instruments.serial, uploadsTable.headerInstrument);
-}
-
-/**
- * Matches the run that an upload's header identifies, given a join on
- * {@link whereInstrumentOfUpload}. At most one run matches.
- */
-export function whereRunOfUpload(): SQL {
-	return and(
-		eq(runs.instrumentId, instruments.id),
-		eq(runs.runNumber, uploadsTable.headerRunNumber),
-		eq(runs.flowcell, uploadsTable.headerFlowcell),
-	) as SQL;
+/** Matches uploads whose header identifies the given run. */
+function whereUploadFromRun(db: DbOrTx, runId: number): SQL {
+	return exists(
+		db
+			.select({ id: runs.id })
+			.from(runs)
+			.innerJoin(instruments, whereInstrumentOfUpload())
+			.where(and(eq(runs.id, runId), whereRunOfUpload())),
+	);
 }
 
 async function fetchRun(
@@ -428,19 +429,54 @@ function buildOrderBy(sort: UploadSort | undefined) {
 
 /** Options accepted by {@link findUploads}. */
 export type FindUploadsOptions = {
+	/**
+	 * Order by run before `sort`, in the order of the runs list, with files that
+	 * have no run last. Ignored when `runId` is given.
+	 */
+	groupByRun?: boolean;
 	page: number;
 	perPage: number;
 
 	/** Leave out uploads that are processing or failed */
 	readyOnly?: boolean;
+
+	/** Keep only uploads from this run */
+	runId?: number;
 	sort?: UploadSort;
 	type?: UploadType;
 	userId?: number;
 };
 
+/** Reduce listed uploads, in order, to one entry for each run among them. */
+function toRunGroups(
+	rows: {
+		instrument: UploadRunGroup["instrument"];
+		run: RunNested | null;
+		runFileCount: number;
+	}[],
+): UploadRunGroup[] {
+	return uniqBy(rows, ({ run }) => run?.id).map(
+		({ instrument, run, runFileCount }) => ({
+			fileCount: runFileCount,
+			// The header can name a known instrument without identifying a run.
+			instrument: run && instrument,
+			run,
+		}),
+	);
+}
+
 export async function findUploads(
 	db: DbOrTx,
-	{ page, perPage, readyOnly, sort, type, userId }: FindUploadsOptions,
+	{
+		groupByRun = false,
+		page,
+		perPage,
+		readyOnly,
+		runId,
+		sort,
+		type,
+		userId,
+	}: FindUploadsOptions,
 ): Promise<UploadSearchResult> {
 	// A visible upload is finalized, not deleted, and not claimed by a sample.
 	const baseFilters = [
@@ -459,6 +495,53 @@ export async function findUploads(
 	if (readyOnly) {
 		filters.push(eq(uploadsTable.state, "ready"));
 	}
+	if (runId !== undefined) {
+		filters.push(whereUploadFromRun(db, runId));
+	}
+
+	const isGrouped = groupByRun && runId === undefined;
+
+	const listQuery = db
+		.select({
+			upload: uploadsTable,
+			user: {
+				id: usersTable.id,
+				username: selectSetUpUsername(usersTable.username),
+				kind: usersTable.kind,
+			},
+			run: { id: runs.id, name: runs.name },
+			instrument: {
+				id: instruments.id,
+				name: instruments.name,
+				serial: instruments.serial,
+			},
+			// Window functions run before the limit, so this counts every page.
+			runFileCount: isGrouped
+				? sql<number>`count(*) over (partition by ${runs.id})`.mapWith(Number)
+				: sql<number>`0`,
+		})
+		.from(uploadsTable)
+		.leftJoin(usersTable, eq(usersTable.id, uploadsTable.userId))
+		.leftJoin(instruments, whereInstrumentOfUpload())
+		.leftJoin(runs, whereRunOfUpload())
+		.where(and(...filters))
+		.limit(perPage)
+		.offset(getPageOffset(page, perPage))
+		.$dynamic();
+
+	if (isGrouped) {
+		const firstSeen = selectFirstSeen(db);
+
+		listQuery
+			.leftJoin(firstSeen, eq(firstSeen.runId, runs.id))
+			.orderBy(
+				sql`${firstSeen.firstSeenAt} desc nulls last`,
+				sql`${runs.id} desc nulls last`,
+				...buildOrderBy(sort),
+			);
+	} else {
+		listQuery.orderBy(...buildOrderBy(sort));
+	}
 
 	const [[foundRow], [totalRow], rows] = await Promise.all([
 		db
@@ -469,24 +552,7 @@ export async function findUploads(
 			.select({ value: count() })
 			.from(uploadsTable)
 			.where(and(...baseFilters)),
-		db
-			.select({
-				upload: uploadsTable,
-				user: {
-					id: usersTable.id,
-					username: selectSetUpUsername(usersTable.username),
-					kind: usersTable.kind,
-				},
-				run: { id: runs.id, name: runs.name },
-			})
-			.from(uploadsTable)
-			.leftJoin(usersTable, eq(usersTable.id, uploadsTable.userId))
-			.leftJoin(instruments, whereInstrumentOfUpload())
-			.leftJoin(runs, whereRunOfUpload())
-			.where(and(...filters))
-			.orderBy(...buildOrderBy(sort))
-			.limit(perPage)
-			.offset(getPageOffset(page, perPage)),
+		listQuery,
 	]);
 
 	const foundCount = foundRow?.value ?? 0;
@@ -500,6 +566,7 @@ export async function findUploads(
 		page,
 		pageCount: getPageCount(foundCount, perPage),
 		perPage,
+		runGroups: isGrouped ? toRunGroups(rows) : null,
 	};
 }
 

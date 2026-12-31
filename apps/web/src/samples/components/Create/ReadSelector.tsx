@@ -21,14 +21,27 @@ import Icon from "@base/Icon";
 import { InputSearch } from "@base/Input";
 import Link from "@base/Link";
 import Toolbar from "@base/Toolbar";
+import { useInstrumentGate } from "@runs/hooks";
+import { getSampleRestrictionMessage } from "@runs/utils";
 import type {
 	FetchNextPageOptions,
 	InfiniteData,
 	InfiniteQueryObserverResult,
 } from "@tanstack/react-query/";
 import { useValidateFiles } from "@uploads/hooks";
-import { buildReadRows, detectMate, type ReadRow } from "@uploads/pairing";
-import type { Upload, UploadSearchResult } from "@virtool/contracts";
+import {
+	buildReadRows,
+	detectMate,
+	getReadRowKey,
+	getReadRowReads,
+	groupReadsByRun,
+	type ReadRow,
+} from "@uploads/pairing";
+import type {
+	GroupMinimal,
+	Upload,
+	UploadSearchResult,
+} from "@virtool/contracts";
 import { ChevronDown, Files, TriangleAlert, Undo } from "lucide-react";
 import { useCallback, useState } from "react";
 import ReadPairBadge from "./ReadPairBadge";
@@ -57,6 +70,11 @@ const selectorModes: {
 			"Every file is listed on its own. Click to pick up to two files, then swap their order if needed.",
 	},
 ];
+
+/** An entry in the list: the heading of a run, or a row under it. */
+type ListEntry =
+	| { kind: "run"; blockingGroups: GroupMinimal[]; key: string; name: string }
+	| { kind: "row"; key: string; row: ReadRow };
 
 type ReadSelectorProps = {
 	/** Samples uploads on current page */
@@ -114,6 +132,8 @@ export default function ReadSelector({
 
 	const handleCleared = useCallback(() => setWasCleared(true), []);
 
+	const { getBlockingGroups } = useInstrumentGate();
+
 	useValidateFiles("reads", selected, onSelect, handleCleared);
 
 	const totalCount = data.pages[0]?.totalCount;
@@ -124,10 +144,38 @@ export default function ReadSelector({
 		(file) => !loweredFilter || file.name.toLowerCase().includes(loweredFilter),
 	);
 
-	const rows: ReadRow[] =
-		mode === "auto"
-			? buildReadRows(files)
-			: files.map((file) => ({ kind: "single", file }));
+	// Files are paired within their run, so files with the same name from two runs
+	// don't make each other ambiguous.
+	const runs = groupReadsByRun(files);
+	const showRuns = runs.some(({ run }) => run !== null);
+
+	const entries: ListEntry[] = runs.flatMap(({ files, run }) => {
+		const runKey = run ? String(run.id) : "none";
+		const rows: ReadRow[] =
+			mode === "auto"
+				? buildReadRows(files)
+				: files.map((file) => ({ kind: "single", file }));
+
+		const rowEntries: ListEntry[] = rows.map((row) => ({
+			kind: "row",
+			key: `${runKey}:${row.kind}:${getReadRowKey(row)}`,
+			row,
+		}));
+
+		return showRuns
+			? [
+					{
+						kind: "run",
+						blockingGroups: run
+							? getBlockingGroups(files[0]?.header?.instrument)
+							: [],
+						key: `run:${runKey}`,
+						name: run?.name ?? "No run detected",
+					},
+					...rowEntries,
+				]
+			: rowEntries;
+	});
 
 	// Auto-pair: clicking a row replaces the whole selection with that row's
 	// file(s); clicking the already-selected row clears it.
@@ -177,14 +225,31 @@ export default function ReadSelector({
 	const onSelectSingle = mode === "auto" ? replaceSingle : toggleFile;
 
 	function renderRow(item: unknown) {
-		const row = item as ReadRow;
-		const key =
-			row.kind === "pair" ? `pair:${row.key}` : `single:${row.file.id}`;
+		const entry = item as ListEntry;
+
+		if (entry.kind === "run") {
+			return (
+				<div
+					className="border-gray-300 border-b bg-gray-50 px-6 py-2 text-gray-600 text-sm"
+					key={entry.key}
+				>
+					<h3 className="m-0 break-all font-medium text-sm">{entry.name}</h3>
+					{entry.blockingGroups.length > 0 && (
+						<p className="m-0">
+							{getSampleRestrictionMessage(entry.blockingGroups, "this run")}
+						</p>
+					)}
+				</div>
+			);
+		}
 
 		return (
 			<ReadSelectorRow
-				key={key}
-				row={row}
+				disabled={getReadRowReads(entry.row).some(
+					(file) => getBlockingGroups(file.header?.instrument).length > 0,
+				)}
+				key={entry.key}
+				row={entry.row}
 				selected={selected}
 				onSelectSingle={onSelectSingle}
 				onSelectPair={replacePair}
@@ -298,7 +363,7 @@ export default function ReadSelector({
 								fetchNextPage={fetchNextPage}
 								isFetchingNextPage={isFetchingNextPage}
 								isPending={isPending}
-								items={rows}
+								items={entries}
 								renderRow={renderRow}
 							/>
 

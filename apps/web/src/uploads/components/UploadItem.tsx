@@ -27,6 +27,8 @@ export type UploadItemProps = {
 
 	id: number;
 	name: string;
+	/** Something to tell the user about the file, shown under its name. */
+	note?: ReactNode;
 	/** Selects the file. Omitting it hides the checkbox. */
 	onSelect?: (event: MouseEvent<HTMLButtonElement>) => void;
 	size: number;
@@ -50,6 +52,7 @@ export default function UploadItem({
 	error,
 	id,
 	name,
+	note,
 	onSelect,
 	size,
 	state,
@@ -85,8 +88,13 @@ export default function UploadItem({
 						<p className="font-normal text-gray-600 text-sm">{error}</p>
 					</>
 				)}
+				{note && (
+					<p className="m-0 font-normal text-gray-600 text-sm">{note}</p>
+				)}
 			</td>
-			<td>{user === null ? "Retrieved" : <UserLabel user={user} />}</td>
+			<td className="wrap-anywhere">
+				{user === null ? "Retrieved" : <UserLabel user={user} />}
+			</td>
 			<td className="whitespace-nowrap">
 				<Time time={createdAt} />
 			</td>

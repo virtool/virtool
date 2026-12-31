@@ -72,7 +72,7 @@ export function mockSearchUsers(users: SetUpUser[]): Mock {
 /** Sets up listUsers to resolve with the given users, reduced to id and username. */
 export function mockListUsers(users: UserNested[]): Mock {
 	userServerFnMocks.listUsersFn.mockResolvedValue(
-		users.map(({ username, id }) => ({ username, id })),
+		users.map(({ id, kind, username }) => ({ id, kind, username })),
 	);
 	return userServerFnMocks.listUsersFn;
 }

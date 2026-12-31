@@ -1,5 +1,5 @@
 import type { GroupMinimal } from "./groups";
-import type { LibraryType } from "./samples";
+import type { LibraryType, SampleSearchResult } from "./samples";
 import type { SearchResult } from "./search";
 import type { UserNested } from "./users";
 
@@ -37,6 +37,9 @@ export type Instrument = InstrumentNested & {
 
 	/** The instrument model, such as MiSeq */
 	model: string | null;
+
+	/** The number of runs recorded for the instrument */
+	runCount: number;
 };
 
 /** One sample sheet entry of a declared run. */
@@ -80,8 +83,14 @@ export type RunNested = {
 
 /** A run reduced to the fields shown in lists. */
 export type RunMinimal = RunNested & {
-	/** When the run was recorded */
+	/** When the run was recorded, which for a declared run is when it was declared */
 	createdAt: Date;
+
+	/**
+	 * When Virtool first saw the run: the earliest of `createdAt` and the
+	 * creation dates of its uploads and samples
+	 */
+	firstSeenAt: Date;
 
 	/** The flowcell id, unknown until a file from the run arrives */
 	flowcell: string | null;
@@ -98,7 +107,7 @@ export type RunMinimal = RunNested & {
 	/** The user who operated the run, for attribution only */
 	technician: UserNested | null;
 
-	/** The user who declared the run or uploaded its first file */
+	/** The user who declared the run, or whose file it was detected from */
 	user: UserNested;
 };
 
@@ -124,4 +133,10 @@ export type Run = RunMinimal & {
 export type RunSearchResult = SearchResult & {
 	/** The runs on this page */
 	items: RunMinimal[];
+};
+
+/** A page of the samples of a run that the caller may read. */
+export type RunSampleSearchResult = SampleSearchResult & {
+	/** The number of samples from the run, on any page, that the caller may not read */
+	unreadableCount: number;
 };

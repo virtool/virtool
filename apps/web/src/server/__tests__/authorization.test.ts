@@ -117,6 +117,13 @@ const MODULES = [
 		)) as SplitServerFnModule,
 	},
 	{
+		path: "../instruments/functions.ts",
+		fns: await import("../instruments/functions"),
+		handlers: (await import(
+			"../instruments/functions.ts?tss-serverfn-split"
+		)) as SplitServerFnModule,
+	},
+	{
 		path: "../jobs/functions.ts",
 		fns: await import("../jobs/functions"),
 		handlers: (await import(
@@ -170,6 +177,13 @@ const MODULES = [
 		fns: await import("../root/functions"),
 		handlers: (await import(
 			"../root/functions.ts?tss-serverfn-split"
+		)) as SplitServerFnModule,
+	},
+	{
+		path: "../runs/functions.ts",
+		fns: await import("../runs/functions"),
+		handlers: (await import(
+			"../runs/functions.ts?tss-serverfn-split"
 		)) as SplitServerFnModule,
 	},
 	{

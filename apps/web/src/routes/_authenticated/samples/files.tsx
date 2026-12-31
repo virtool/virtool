@@ -1,3 +1,4 @@
+import { bool, rowIdOptional } from "@app/searchParams";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import QueryError from "@base/QueryError";
 import { useFetchLabels } from "@labels/queries";
@@ -10,10 +11,22 @@ import {
 	uploadsSearch,
 } from "@uploads/search";
 
+type SampleFilesSearch = UploadsSearch & {
+	/** Whether to group the list by run, absent when it isn't */
+	groupByRun?: true;
+
+	/** The id of the run the list is limited to */
+	run?: number;
+};
+
 function validateSampleFilesSearch(
-	input: Partial<UploadsSearch> & SearchSchemaInput,
-): UploadsSearch {
-	return uploadsSearch(input);
+	input: Partial<SampleFilesSearch> & SearchSchemaInput,
+): SampleFilesSearch {
+	return {
+		...uploadsSearch(input),
+		groupByRun: bool(input.groupByRun, false) || undefined,
+		run: rowIdOptional(input.run),
+	};
 }
 
 export const Route = createFileRoute("/_authenticated/samples/files")({
@@ -40,8 +53,18 @@ function SampleFilesRoute() {
 	return (
 		<SampleFileManager
 			direction={search.direction}
+			groupByRun={search.groupByRun ?? false}
 			labels={labels}
+			onClearRun={() =>
+				navigate({ search: { ...search, page: 1, run: undefined } })
+			}
 			page={search.page}
+			runId={search.run}
+			setGroupByRun={(groupByRun) =>
+				navigate({
+					search: { ...search, groupByRun: groupByRun || undefined, page: 1 },
+				})
+			}
 			setPage={(page) => navigate({ search: { ...search, page } })}
 			setSort={(sort, direction) =>
 				navigate({ search: { ...search, direction, page: 1, sort } })

@@ -17,6 +17,7 @@ function makeData(files: Upload[]): InfiniteData<UploadSearchResult> {
 				page: 1,
 				pageCount: 1,
 				perPage: 25,
+				runGroups: null,
 				totalCount: files.length,
 				items: files,
 			},

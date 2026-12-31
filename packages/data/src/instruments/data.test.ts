@@ -17,6 +17,7 @@ import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { upsertInstrumentAndRun } from "../runs/data";
+import { collectFrames } from "../test/frames";
 import { getBackendPid, waitForLockWait } from "../test/locks";
 import {
 	canCreateFromInstrument,
@@ -198,6 +199,45 @@ describe("updateInstrument", () => {
 		await expect(
 			updateInstrument(db, 987654, { name: undefined }),
 		).rejects.toBeInstanceOf(InstrumentNotFoundError);
+	});
+});
+
+describe("instrument events", () => {
+	it("announces a create, an update, and a delete", async () => {
+		let id = 0;
+
+		const frames = await collectFrames(database.client, async () => {
+			({ id } = await createInstrument(db, { serial: "M01234" }));
+			await updateInstrument(db, id, { groups: [] });
+			await deleteInstrument(db, id);
+		});
+
+		expect(frames).toEqual([
+			{ domain: "instruments", resource_id: id, operation: "create" },
+			{ domain: "instruments", resource_id: id, operation: "update" },
+			{ domain: "instruments", resource_id: id, operation: "delete" },
+		]);
+	});
+});
+
+describe("findInstruments", () => {
+	it("counts the runs of each instrument", async () => {
+		const userId = await seedUser(db);
+		await createInstrument(db, { serial: "A00001" });
+		for (const runNumber of [7, 8]) {
+			await upsertInstrumentAndRun(
+				db,
+				{ flowcell: "000000000-A1B2C", instrument: "M01234", runNumber },
+				userId,
+			);
+		}
+
+		const found = await findInstruments(db);
+
+		expect(found.map(({ runCount, serial }) => [serial, runCount])).toEqual([
+			["A00001", 0],
+			["M01234", 2],
+		]);
 	});
 });
 

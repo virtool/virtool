@@ -1,4 +1,4 @@
-import type { Upload } from "@virtool/contracts";
+import type { Upload, UploadRunGroup } from "@virtool/contracts";
 import { type Mock, vi } from "vitest";
 
 /**
@@ -20,8 +20,14 @@ export const uploadServerFnMocks = {
 	retryUploadProcessingFn: vi.fn(),
 };
 
-/** Sets up findUploads to resolve with a single page of the given uploads. */
-export function mockFindUploads(files: Upload[]): Mock {
+/**
+ * Sets up findUploads to resolve with a single page of the given uploads. Give
+ * `runGroups` for a list that is grouped by run.
+ */
+export function mockFindUploads(
+	files: Upload[],
+	runGroups: UploadRunGroup[] | null = null,
+): Mock {
 	uploadServerFnMocks.findUploadsFn.mockResolvedValue({
 		items: files,
 		foundCount: files.length,
@@ -29,6 +35,7 @@ export function mockFindUploads(files: Upload[]): Mock {
 		page: 1,
 		pageCount: 1,
 		perPage: 25,
+		runGroups,
 	});
 	return uploadServerFnMocks.findUploadsFn;
 }

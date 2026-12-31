@@ -63,13 +63,12 @@ import { emit } from "../events/emit";
 import { groupMinimalColumns } from "../groups/data";
 import { canCreateFromInstrument } from "../instruments/data";
 import { createJob, getJobs } from "../jobs/data";
+import { whereInstrumentOfUpload, whereRunOfUpload } from "../runs/uploads";
 import { getSettings } from "../settings/data";
 import {
 	lockUnclaimedUploads,
 	purgeDeletedUploads,
 	UploadReservedError,
-	whereInstrumentOfUpload,
-	whereRunOfUpload,
 	whereUploadNotDeleted,
 } from "../uploads/data";
 import { selectSetUpUsername } from "../users/username";
@@ -99,6 +98,9 @@ export type FindSamplesOptions = {
 	users: number[];
 	workflows: string[];
 	groups: number[];
+
+	/** The run a sample must belong to */
+	runId?: number;
 
 	/** The column and direction to order by, or undefined for newest first. */
 	sort?: SampleSort;
@@ -725,6 +727,10 @@ export async function findSamples(
 		narrowing.push(inArray(legacySamples.group_id, options.groups));
 	}
 
+	if (options.runId !== undefined) {
+		narrowing.push(eq(legacySamples.run_id, options.runId));
+	}
+
 	if (options.createdAfter) {
 		narrowing.push(gte(legacySamples.created_at, options.createdAfter));
 	}
@@ -799,6 +805,36 @@ export async function findSamples(
 			),
 		),
 	};
+}
+
+/**
+ * Count the samples of a run that `actor` may not read.
+ *
+ * Only the number may reach the actor, because everything else about these
+ * samples is hidden from them.
+ */
+export async function countUnreadableRunSamples(
+	db: Db,
+	runId: number,
+	actor: SampleActor,
+): Promise<number> {
+	const readable = sampleReadableFilter(actor);
+
+	if (!readable) {
+		return 0;
+	}
+
+	// Subtract instead of negating the filter, which is null, not false, for some
+	// samples without a group. One statement keeps both counts on one snapshot.
+	const [row] = await db
+		.select({
+			total: count(),
+			readable: sql`count(*) filter (where ${readable})`.mapWith(Number),
+		})
+		.from(legacySamples)
+		.where(eq(legacySamples.run_id, runId));
+
+	return row ? row.total - row.readable : 0;
 }
 
 /**
@@ -915,10 +951,12 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 			sample: legacySamples,
 			owner: ownerSelect,
 			group: { id: groups.id, name: groups.name, legacyId: groups.legacyId },
+			run: { id: runs.id, name: runs.name },
 		})
 		.from(legacySamples)
 		.innerJoin(users, eq(users.id, legacySamples.user_id))
 		.leftJoin(groups, eq(groups.id, legacySamples.group_id))
+		.leftJoin(runs, eq(runs.id, legacySamples.run_id))
 		.where(eq(legacySamples.id, sampleId))
 		.limit(1);
 
@@ -926,7 +964,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		throw new SampleNotFoundError();
 	}
 
-	const { sample, owner, group: groupRow } = row;
+	const { sample, owner, group: groupRow, run } = row;
 
 	const jobIds = sample.job_id != null ? [sample.job_id] : [];
 	const storageId = sampleStorageId(sampleId, sample.legacy_id);
@@ -964,6 +1002,7 @@ export async function getSample(db: Db, sampleId: number): Promise<Sample> {
 		paired: reads.length === 2,
 		quality: (sample.quality as Quality | null) ?? null,
 		reads,
+		run,
 		subtractions: sampleSubtractions,
 	};
 }

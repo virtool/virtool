@@ -47,7 +47,9 @@ export default function Nav({ administratorRole, username }: NavBarProps) {
 				<NavLink to="/jobs" search={{ state: "running" }}>
 					Jobs
 				</NavLink>
-				<NavLink to="/samples">Samples</NavLink>
+				<NavLink to="/samples" activePaths={["/runs"]}>
+					Samples
+				</NavLink>
 				<NavLink to="/refs">References</NavLink>
 				<NavLink to="/hmms">HMMs</NavLink>
 				<NavLink to="/subtractions">Subtractions</NavLink>

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createFakeAccount } from "@tests/fake/account";
 import { createFakeFile } from "@tests/fake/files";
@@ -428,5 +428,196 @@ describe("<FileManager>", () => {
 				screen.queryByRole("button", { name: "Delete" }),
 			).not.toBeInTheDocument();
 		});
+	});
+
+	describe("runs", () => {
+		const instrument = { id: 3, name: "Hall MiSeq", serial: "M1" };
+		const spring = { id: 5, name: "Spring" };
+		const autumn = { id: 4, name: "Autumn" };
+
+		const files = [
+			createFakeFile({ name: "spring_1.fq.gz", run: spring }),
+			createFakeFile({ name: "spring_2.fq.gz", run: spring }),
+			createFakeFile({ name: "autumn_1.fq.gz", run: autumn }),
+			createFakeFile({ name: "autumn_2.fq.gz", run: autumn }),
+			createFakeFile({ name: "other.fq.gz" }),
+		];
+
+		beforeEach(() => {
+			mockGetAccount(createFakeAccount({ administratorRole: "full" }));
+			mockFindUploads(files, [
+				{ fileCount: 30, instrument, run: spring },
+				{ fileCount: 2, instrument, run: autumn },
+				{ fileCount: 1, instrument: null, run: null },
+			]);
+		});
+
+		function getCheckedFiles() {
+			return files
+				.filter(
+					({ name }) =>
+						screen
+							.getByRole("checkbox", { name: `Select ${name}` })
+							.getAttribute("aria-checked") === "true",
+				)
+				.map(({ name }) => name);
+		}
+
+		it("should show a table and heading for each run", async () => {
+			await renderWithRouter(<FileManager {...props} groupByRun />, path);
+
+			const link = await screen.findByRole("link", { name: "Spring" });
+			expect(link).toHaveAttribute("href", "/runs/5");
+
+			const headings = screen.getAllByRole("heading", { level: 2 });
+			expect(
+				headings.map((heading) => heading.parentElement?.textContent),
+			).toEqual([
+				"SpringHall MiSeq30 files",
+				"AutumnHall MiSeq2 files",
+				"No run detected1 file",
+			]);
+
+			const table = screen.getByRole("table", {
+				name: "Read Files from Autumn",
+			});
+			expect(within(table).getByText("autumn_1.fq.gz")).toBeInTheDocument();
+			expect(
+				within(table).queryByText("spring_1.fq.gz"),
+			).not.toBeInTheDocument();
+			expect(
+				within(
+					screen.getByRole("table", {
+						name: "Read Files with no run detected",
+					}),
+				).getByText("other.fq.gz"),
+			).toBeInTheDocument();
+		});
+
+		it("should select all files of one run into a shared selection", async () => {
+			await renderWithRouter(<FileManager {...props} groupByRun />, path);
+
+			await userEvent.click(
+				await screen.findByRole("checkbox", {
+					name: "Select all files from Autumn",
+				}),
+			);
+			expect(getCheckedFiles()).toEqual(["autumn_1.fq.gz", "autumn_2.fq.gz"]);
+
+			await userEvent.click(
+				screen.getByRole("checkbox", {
+					name: "Select all files with no run detected",
+				}),
+			);
+			expect(screen.getByText("3 selected")).toBeInTheDocument();
+			expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1);
+			expect(
+				screen.getByRole("checkbox", { name: "Select all files from Spring" }),
+			).not.toBeChecked();
+		});
+
+		it("should extend a shift-click selection across runs", async () => {
+			const user = userEvent.setup();
+			await renderWithRouter(<FileManager {...props} groupByRun />, path);
+
+			await user.click(
+				await screen.findByRole("checkbox", { name: "Select spring_2.fq.gz" }),
+			);
+			await user.keyboard("{Shift>}");
+			await user.click(
+				screen.getByRole("checkbox", { name: "Select autumn_2.fq.gz" }),
+			);
+			await user.keyboard("{/Shift}");
+
+			expect(getCheckedFiles()).toEqual([
+				"spring_2.fq.gz",
+				"autumn_1.fq.gz",
+				"autumn_2.fq.gz",
+			]);
+		});
+
+		it("should pass every ready file on the page to the row renderers", async () => {
+			const renderItemNote = vi.fn();
+
+			await renderWithRouter(
+				<FileManager {...props} groupByRun renderItemNote={renderItemNote} />,
+				path,
+			);
+			await screen.findByRole("link", { name: "Spring" });
+
+			expect(renderItemNote).toHaveBeenCalledWith(files[2], files, true);
+			expect(renderItemNote).toHaveBeenCalledWith(files[4], files, false);
+		});
+
+		it("should show the remark about a run once in its heading", async () => {
+			await renderWithRouter(
+				<FileManager
+					{...props}
+					groupByRun
+					renderRunNote={(upload) =>
+						upload.run?.id === autumn.id ? "Autumn is closed" : null
+					}
+				/>,
+				path,
+			);
+
+			expect(
+				(await screen.findByText("Autumn is closed")).closest("header"),
+			).toHaveTextContent("AutumnHall MiSeq2 filesAutumn is closed");
+		});
+
+		it("should show the files of one run in one table with a link to the run", async () => {
+			mockFindUploads(files.slice(0, 2));
+
+			await renderWithRouter(
+				<FileManager
+					{...props}
+					renderRunNote={() => "Spring is closed"}
+					runId={spring.id}
+				/>,
+				path,
+			);
+
+			expect(
+				await screen.findByRole("link", { name: "View run" }),
+			).toHaveAttribute("href", "/runs/5");
+			expect(
+				screen.getByRole("table", { name: "Read Files" }),
+			).toBeInTheDocument();
+			expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+			expect(screen.getByText("Spring is closed")).toBeInTheDocument();
+		});
+
+		it("should link to the run when it has no unused files", async () => {
+			mockFindUploads([]);
+
+			await renderWithRouter(
+				<FileManager {...props} runId={spring.id} />,
+				path,
+			);
+
+			expect(
+				await screen.findByRole("link", { name: "View run" }),
+			).toHaveAttribute("href", "/runs/5");
+			expect(screen.getByText("No files found")).toBeInTheDocument();
+		});
+
+		it.each(["full", null] as const)(
+			"should not offer uploads in the list of one run to the role %s",
+			async (administratorRole) => {
+				mockGetAccount(createFakeAccount({ administratorRole }));
+
+				await renderWithRouter(
+					<FileManager {...props} runId={spring.id} />,
+					path,
+				);
+
+				await screen.findByRole("link", { name: "View run" });
+				expect(screen.queryByLabelText("Upload file")).not.toBeInTheDocument();
+				expect(
+					screen.queryByText("You do not have permission to upload files."),
+				).not.toBeInTheDocument();
+			},
+		);
 	});
 });

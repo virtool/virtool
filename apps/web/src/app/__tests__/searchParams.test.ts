@@ -6,6 +6,7 @@ import {
 	numInRange,
 	oneOfArray,
 	parseSearch,
+	rowIdOptional,
 	str,
 	stringArray,
 	stringifySearch,
@@ -97,6 +98,15 @@ describe("coercion", () => {
 		expect(num("two", 1)).toBe(1);
 		expect(numInRange("0.5", 0, 1, 0)).toBe(0.5);
 		expect(numInRange("2", 0, 1, 0)).toBe(0);
+	});
+
+	it("should discard anything but a positive integer as a row id", () => {
+		expect(rowIdOptional("5")).toBe(5);
+		expect(rowIdOptional(5)).toBe(5);
+
+		for (const value of ["0", "-1", "1.5", "abc", "", undefined]) {
+			expect(rowIdOptional(value)).toBeUndefined();
+		}
 	});
 
 	it("should coerce booleans", () => {

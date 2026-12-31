@@ -1,4 +1,4 @@
-import type { Upload } from "@virtool/contracts";
+import type { RunNested, Upload } from "@virtool/contracts";
 
 /**
  * A row in the read selector list: either a single file or a detected mate
@@ -178,6 +178,44 @@ export function buildReadRows(files: Upload[]): ReadRow[] {
 	}
 
 	return rows;
+}
+
+/** The read uploads that came from one sequencing run. */
+export type RunReads = {
+	files: Upload[];
+
+	/** The run, or null for files with no detected run */
+	run: RunNested | null;
+};
+
+/**
+ * Groups read uploads by their detected run. The groups and the files in them
+ * follow the order of the input list, except that files with no run come last.
+ *
+ * @param files - the read uploads to group
+ */
+export function groupReadsByRun(files: Upload[]): RunReads[] {
+	const groups = new Map<number, RunReads>();
+	const withoutRun: Upload[] = [];
+
+	for (const file of files) {
+		if (file.run === null) {
+			withoutRun.push(file);
+			continue;
+		}
+
+		const group = groups.get(file.run.id);
+
+		if (group) {
+			group.files.push(file);
+		} else {
+			groups.set(file.run.id, { files: [file], run: file.run });
+		}
+	}
+
+	return withoutRun.length > 0
+		? [...groups.values(), { files: withoutRun, run: null }]
+		: [...groups.values()];
 }
 
 /**
