@@ -30,6 +30,16 @@ describe("<RunList />", () => {
 		);
 	});
 
+	it("says when a run has no technician", async () => {
+		mockFindRuns([createFakeRun({ technician: null })]);
+
+		await renderRoute("/runs");
+
+		expect(
+			await screen.findByRole("cell", { name: "None" }),
+		).toBeInTheDocument();
+	});
+
 	it("puts the search term in the url", async () => {
 		mockFindRuns([]);
 		const { router } = await renderRoute("/runs");

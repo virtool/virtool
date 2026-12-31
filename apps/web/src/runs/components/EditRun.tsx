@@ -5,14 +5,15 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@base/Dialog";
-import Field, { FieldError, FieldLabel } from "@base/Field";
+import Field, { FieldDescription, FieldError, FieldLabel } from "@base/Field";
 import { IconButton } from "@base/Icon";
 import Input from "@base/Input";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import QueryError from "@base/QueryError";
 import SaveButton from "@base/SaveButton";
 import Select, { SelectButton, SelectContent, SelectItem } from "@base/Select";
-import { useUpdateRun } from "@runs/queries";
+import { useFetchInstruments, useUpdateRun } from "@runs/queries";
+import { getGroupNames } from "@runs/utils";
 import { useListUsers } from "@users/queries";
 import type { Run, UserNested } from "@virtool/contracts";
 import { ChevronDown, Pencil } from "lucide-react";
@@ -50,6 +51,9 @@ type EditRunFormProps = {
 
 function EditRunForm({ onClose, run, users }: EditRunFormProps) {
 	const mutation = useUpdateRun(run.id);
+	const { data: instruments } = useFetchInstruments();
+	const owners =
+		instruments?.find((item) => item.id === run.instrument?.id)?.groups ?? [];
 	const {
 		control,
 		formState: { dirtyFields, errors },
@@ -115,6 +119,11 @@ function EditRunForm({ onClose, run, users }: EditRunFormProps) {
 								))}
 							</SelectContent>
 						</Select>
+						{owners.length > 0 && (
+							<FieldDescription>
+								{`Only members of ${getGroupNames(owners)} can be the technician, because they own the instrument.`}
+							</FieldDescription>
+						)}
 					</Field>
 				)}
 			/>

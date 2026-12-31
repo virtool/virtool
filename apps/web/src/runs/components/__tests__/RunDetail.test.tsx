@@ -1,8 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createFakeAccount } from "@tests/fake/account";
 import { createFakeFile } from "@tests/fake/files";
 import { createFakeGroupMinimal } from "@tests/fake/groups";
+import { createFakeLabelNested } from "@tests/fake/labels";
 import { createFakeInstrument, createFakeRun } from "@tests/fake/runs";
 import { createFakeSampleMinimal } from "@tests/fake/samples";
 import { createFakeUserNested } from "@tests/fake/user";
@@ -56,7 +57,11 @@ describe("<RunDetail />", () => {
 	});
 
 	it("shows the run and its samples", async () => {
-		const sample = createFakeSampleMinimal({ name: "Leaf" });
+		const sample = createFakeSampleMinimal({
+			labels: [{ ...createFakeLabelNested(), name: "Greenhouse" }],
+			libraryType: "amplicon",
+			name: "Leaf",
+		});
 		mockGetRun(run);
 		mockFindInstruments([instrument]);
 		mockFindRunSamples([sample]);
@@ -75,6 +80,11 @@ describe("<RunDetail />", () => {
 			"href",
 			`/samples/${sample.id}`,
 		);
+
+		const row = screen.getByRole("row", { name: /Leaf/ });
+		expect(within(row).getByText("Amplicon")).toBeInTheDocument();
+		expect(within(row).getByText("Greenhouse")).toBeInTheDocument();
+		expect(within(row).getByText("Pathoscope")).toBeInTheDocument();
 	});
 
 	it("attributes a detected run to an upload, dated by first seen", async () => {
@@ -126,22 +136,39 @@ describe("<RunDetail />", () => {
 		);
 	});
 
-	it("hides the claim button from users outside the owning groups", async () => {
+	it("says why users outside the owning groups can't claim the run", async () => {
 		mockGetRun(run);
-		const findInstruments = mockFindInstruments([
-			{ ...instrument, groups: [group] },
-		]);
+		mockFindInstruments([{ ...instrument, groups: [group] }]);
 		mockFindRunSamples([]);
 
 		await renderRoute(`/runs/${run.id}`, {
 			account: createFakeAccount({ administratorRole: "full", groups: [] }),
 		});
 
-		expect(await screen.findByText("No samples")).toBeInTheDocument();
-		await waitFor(() => expect(findInstruments).toHaveResolved());
+		expect(
+			await screen.findByText("Only members of Bench can claim this run."),
+		).toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: "Claim" }),
 		).not.toBeInTheDocument();
+	});
+
+	it("says who can be technician of a run on an owned instrument", async () => {
+		mockGetRun(run);
+		mockFindInstruments([{ ...instrument, groups: [group] }]);
+		mockFindRunSamples([]);
+		mockListUsers([]);
+
+		await renderRoute(`/runs/${run.id}`);
+		await userEvent.click(
+			await screen.findByRole("button", { name: "modify" }),
+		);
+
+		expect(
+			await screen.findByRole("combobox", { name: "Technician" }),
+		).toHaveAccessibleDescription(
+			"Only members of Bench can be the technician, because they own the instrument.",
+		);
 	});
 
 	it("sets the technician without sending the unchanged name", async () => {

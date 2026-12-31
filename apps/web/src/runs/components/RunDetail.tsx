@@ -1,5 +1,6 @@
 import { BoxGroup, BoxGroupTable } from "@base/Box";
 import Button from "@base/Button";
+import EmptyValue from "@base/EmptyValue";
 import Link from "@base/Link";
 import UserLabel from "@base/UserLabel";
 import {
@@ -10,21 +11,31 @@ import {
 } from "@base/View";
 import { useInstrumentGate } from "@runs/hooks";
 import { useClaimRun, useSuspenseRun } from "@runs/queries";
-import { getRunOriginDisplayName } from "@runs/utils";
+import { getGroupNames, getRunOriginDisplayName } from "@runs/utils";
 import EditRun from "./EditRun";
 import RunSamples from "./RunSamples";
 import RunUnusedFiles from "./RunUnusedFiles";
 
 /**
- * A button that makes the user the technician of a run. It shows only when the
- * user may claim a run on the instrument.
+ * A button that makes the user the technician of a run, or the reason that the
+ * user may not claim a run on the instrument.
  */
 function ClaimRun({ runId, serial }: { runId: number; serial?: string }) {
 	const { getBlockingGroups, isPending } = useInstrumentGate();
 	const mutation = useClaimRun(runId);
 
-	if (isPending || getBlockingGroups(serial).length > 0) {
+	if (isPending) {
 		return null;
+	}
+
+	const blockingGroups = getBlockingGroups(serial);
+
+	if (blockingGroups.length > 0) {
+		return (
+			<span className="text-gray-600 text-sm">
+				{`Only members of ${getGroupNames(blockingGroups)} can claim this run.`}
+			</span>
+		);
 	}
 
 	return (
@@ -98,7 +109,7 @@ export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
 									<UserLabel user={run.technician} />
 								) : (
 									<span className="flex items-center gap-3">
-										<span className="text-gray-500">None</span>
+										<EmptyValue>None</EmptyValue>
 										<ClaimRun runId={run.id} serial={run.instrument?.serial} />
 									</span>
 								)}

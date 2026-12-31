@@ -1,5 +1,6 @@
 import { DEFAULT_PER_PAGE } from "@app/pagination";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
+import EmptyValue from "@base/EmptyValue";
 import Link from "@base/Link";
 import ListEmpty from "@base/ListEmpty";
 import Pagination from "@base/Pagination";
@@ -25,7 +26,13 @@ function RunItem({ run }: { run: RunMinimal }) {
 			<td>{run.instrument?.name}</td>
 			<td>{run.runNumber}</td>
 			<td>{run.flowcell}</td>
-			<td>{run.technician && <UserLabel user={run.technician} />}</td>
+			<td>
+				{run.technician ? (
+					<UserLabel user={run.technician} />
+				) : (
+					<EmptyValue>None</EmptyValue>
+				)}
+			</td>
 			<td>{getRunOriginDisplayName(run.origin)}</td>
 			<td className="whitespace-nowrap">
 				<Time time={run.firstSeenAt} />

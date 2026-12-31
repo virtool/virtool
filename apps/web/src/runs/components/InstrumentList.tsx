@@ -1,5 +1,6 @@
 import { pluralize } from "@app/format";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
+import EmptyValue from "@base/EmptyValue";
 import Link from "@base/Link";
 import ListEmpty from "@base/ListEmpty";
 import { TableActionsCell, TableActionsHead, TableHead } from "@base/Table";
@@ -44,12 +45,14 @@ export default function InstrumentList() {
 								<tr key={instrument.id}>
 									<td className="font-medium">{instrument.name}</td>
 									<td>{instrument.serial}</td>
-									<td>{instrument.model}</td>
+									<td>
+										{instrument.model || <EmptyValue>Unknown</EmptyValue>}
+									</td>
 									<td>
 										{instrument.groups.length > 0 ? (
 											instrument.groups.map((group) => group.name).join(", ")
 										) : (
-											<span className="text-gray-500">None</span>
+											<EmptyValue>None</EmptyValue>
 										)}
 									</td>
 									<td>

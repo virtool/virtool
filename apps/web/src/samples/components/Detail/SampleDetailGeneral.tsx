@@ -1,6 +1,7 @@
 import { toGcContent } from "@app/format";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
 import { ContainerNarrow, ContainerSide } from "@base/Container";
+import EmptyValue from "@base/EmptyValue";
 import Link from "@base/Link";
 import SectionHeader from "@base/SectionHeader";
 import JobItem from "@jobs/components/JobItem";
@@ -77,13 +78,15 @@ export default function SampleDetailGeneral({
 								<tr>
 									<th scope="row">Run</th>
 									<td>
-										{data.run && (
+										{data.run ? (
 											<Link
 												to="/runs/$runId"
 												params={{ runId: String(data.run.id) }}
 											>
 												{data.run.name}
 											</Link>
+										) : (
+											<EmptyValue>Not detected</EmptyValue>
 										)}
 									</td>
 								</tr>

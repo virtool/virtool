@@ -36,6 +36,11 @@ export function getBlockingGroups(
 		: instrument.groups;
 }
 
+/** List the names of groups for use in a sentence. */
+export function getGroupNames(groups: GroupMinimal[]): string {
+	return groups.map((group) => group.name).join(", ");
+}
+
 /**
  * Say who can create samples from something an instrument's owners keep to
  * themselves.
@@ -47,7 +52,5 @@ export function getSampleRestrictionMessage(
 	groups: GroupMinimal[],
 	source: string,
 ): string {
-	const names = groups.map((group) => group.name).join(", ");
-
-	return `Only members of ${names} can create samples from ${source}.`;
+	return `Only members of ${getGroupNames(groups)} can create samples from ${source}.`;
 }

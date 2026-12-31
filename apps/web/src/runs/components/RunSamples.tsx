@@ -10,6 +10,9 @@ import { TableHead } from "@base/Table";
 import Time from "@base/Time";
 import UserLabel from "@base/UserLabel";
 import { useListRunSamples } from "@runs/queries";
+import SampleLabel from "@samples/components/Label/SampleLabel";
+import SampleLibraryTypeLabel from "@samples/components/Label/SampleLibraryTypeLabel";
+import WorkflowTags from "@samples/components/WorkflowTags";
 import { FlaskConical } from "lucide-react";
 
 type RunSamplesProps = {
@@ -57,19 +60,40 @@ export default function RunSamples({ page, runId, setPage }: RunSamplesProps) {
 						<caption className="sr-only">Samples</caption>
 						<TableHead>
 							<th scope="col">Name</th>
+							<th scope="col">Library Type</th>
+							<th scope="col">Labels</th>
+							<th scope="col">Workflows</th>
 							<th scope="col">Created</th>
 							<th scope="col">User</th>
 						</TableHead>
 						<tbody>
 							{data.items.map((sample) => (
 								<tr key={sample.id}>
-									<td className="break-all font-medium">
+									<td className="min-w-32! break-words font-medium">
 										<Link
 											params={{ sampleId: String(sample.id) }}
 											to="/samples/$sampleId"
 										>
 											{sample.name}
 										</Link>
+									</td>
+									<td className="whitespace-nowrap">
+										<SampleLibraryTypeLabel libraryType={sample.libraryType} />
+									</td>
+									<td>
+										<span className="flex flex-wrap gap-1">
+											{sample.labels.map((label) => (
+												<SampleLabel {...label} key={label.id} size="sm" />
+											))}
+										</span>
+									</td>
+									<td>
+										{sample.ready && (
+											<WorkflowTags
+												id={sample.id}
+												workflows={sample.workflows}
+											/>
+										)}
 									</td>
 									<td className="whitespace-nowrap">
 										<Time time={sample.createdAt} />

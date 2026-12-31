@@ -1,5 +1,6 @@
 import { pluralize } from "@app/format";
 import { DEFAULT_PER_PAGE } from "@app/pagination";
+import EmptyValue from "@base/EmptyValue";
 import Link from "@base/Link";
 import { useListFiles } from "@uploads/queries";
 
@@ -16,13 +17,11 @@ export default function RunUnusedFiles({ runId }: { runId: number }) {
 	);
 
 	if (!data) {
-		return isError ? (
-			<span className="text-gray-500">Could not load files</span>
-		) : null;
+		return isError ? <EmptyValue>Could not load files</EmptyValue> : null;
 	}
 
 	if (data.foundCount === 0) {
-		return <span className="text-gray-500">None</span>;
+		return <EmptyValue>None</EmptyValue>;
 	}
 
 	return (

@@ -57,6 +57,16 @@ describe("<InstrumentList />", () => {
 		);
 	});
 
+	it("says when the model is unknown", async () => {
+		mockFindInstruments([createFakeInstrument({ model: null })]);
+
+		await renderRoute("/runs/instruments");
+
+		expect(
+			await screen.findByRole("cell", { name: "Unknown" }),
+		).toBeInTheDocument();
+	});
+
 	it("doesn't let other users change the owning groups", async () => {
 		const instrument = createFakeInstrument({ model: "MiSeq", name: "Hall" });
 		mockFindInstruments([instrument]);
