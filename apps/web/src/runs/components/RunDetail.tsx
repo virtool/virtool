@@ -27,7 +27,7 @@ function RunTechnician({ run }: { run: Run }) {
 	const isBlocked = blockingGroups.length > 0;
 
 	return (
-		<BoxGroupField description="Person who operated the run" label="Technician">
+		<BoxGroupField label="Technician">
 			{run.technician ? (
 				<UserLabel user={run.technician} />
 			) : (
@@ -80,17 +80,13 @@ export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
 			</ViewHeader>
 
 			<BoxGroup>
-				<BoxGroupField
-					description="Sequencer that produced the run"
-					label="Instrument"
-				>
+				<BoxGroupField label="Instrument">
 					{run.instrument && (
 						<Link search={{ instrument: [run.instrument.id] }} to="/runs">
 							{run.instrument.name}
 						</Link>
 					)}
 				</BoxGroupField>
-				<BoxGroupField label="Run Number">{run.runNumber}</BoxGroupField>
 				<BoxGroupField label="Flowcell">{run.flowcell}</BoxGroupField>
 				<RunTechnician run={run} />
 			</BoxGroup>

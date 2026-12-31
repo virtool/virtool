@@ -28,7 +28,6 @@ function RunItem({ run }: { run: RunMinimal }) {
 				</Link>
 			</td>
 			<td>{run.instrument?.name}</td>
-			<td>{run.runNumber}</td>
 			<td>{run.flowcell}</td>
 			<td>
 				{run.technician ? (
@@ -131,7 +130,6 @@ export default function RunList({
 							<TableHead>
 								<th scope="col">Name</th>
 								<th scope="col">Instrument</th>
-								<th scope="col">Run Number</th>
 								<th scope="col">Flowcell</th>
 								<th scope="col">Technician</th>
 								<th scope="col">First Seen</th>

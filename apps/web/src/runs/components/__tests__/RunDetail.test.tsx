@@ -252,7 +252,6 @@ describe("<RunDetail />", () => {
 				"None. Only members of Bench can be the technician.",
 			),
 		).toBeInTheDocument();
-		expect(screen.getByText("Person who operated the run")).toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: "Set me as technician" }),
 		).not.toBeInTheDocument();
