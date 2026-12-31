@@ -31,7 +31,9 @@ describe("<InstrumentList />", () => {
 
 		expect(await screen.findByText(instrument.serial)).toBeInTheDocument();
 		expect(screen.getByText("Core")).toBeInTheDocument();
-		expect(screen.getByText("12")).toBeInTheDocument();
+		expect(
+			screen.getByRole("link", { name: "12 runs from Hall" }),
+		).toHaveAttribute("href", `/runs?instrument=${instrument.id}`);
 
 		await userEvent.click(screen.getByRole("button", { name: "Edit Hall" }));
 		const model = await screen.findByRole("textbox", { name: "Model" });

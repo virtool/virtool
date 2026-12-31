@@ -245,6 +245,48 @@ describe("findRuns", () => {
 		expect(byFlowcell.items.map((run) => run.origin)).toEqual(["detected"]);
 		expect(byFlowcell.totalCount).toBe(3);
 	});
+
+	it("matches the name or serial of the instrument", async () => {
+		await createRun(db, values({ name: "Spring" }));
+		const { instrumentId, runId } = await upsertInstrumentAndRun(
+			db,
+			identity,
+			userId,
+		);
+		await updateInstrument(db, instrumentId, { name: "Hall" });
+		// The detected name starts with the serial, which would match on its own.
+		await updateRun(db, runId, { name: "Autumn" });
+
+		for (const term of ["hall", "m012"]) {
+			const found = await findRuns(db, { page: 1, perPage: 25, term });
+
+			expect(found.items.map((run) => run.id)).toEqual([runId]);
+			expect(found.foundCount).toBe(1);
+		}
+	});
+
+	it("filters by instrument, together with the term", async () => {
+		await createRun(db, values({ name: "Spring" }));
+		const { instrumentId, runId } = await upsertInstrumentAndRun(
+			db,
+			identity,
+			userId,
+		);
+		await upsertInstrumentAndRun(
+			db,
+			{ ...identity, instrument: "M09999" },
+			userId,
+		);
+		const options = { instrumentId, page: 1, perPage: 25 };
+
+		const found = await findRuns(db, { ...options, term: "" });
+
+		expect(found.items.map((run) => run.id)).toEqual([runId]);
+		expect(found).toMatchObject({ foundCount: 1, totalCount: 3 });
+		expect(
+			(await findRuns(db, { ...options, term: "M09999" })).foundCount,
+		).toBe(0);
+	});
 });
 
 describe("first seen", () => {

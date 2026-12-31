@@ -1,4 +1,4 @@
-import { num } from "@app/searchParams";
+import { rowIdOptional } from "@app/searchParams";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import QueryError from "@base/QueryError";
 import { useFetchLabels } from "@labels/queries";
@@ -19,12 +19,7 @@ type SampleFilesSearch = UploadsSearch & {
 function validateSampleFilesSearch(
 	input: Partial<SampleFilesSearch> & SearchSchemaInput,
 ): SampleFilesSearch {
-	const run = num(input.run, 0);
-
-	return {
-		...uploadsSearch(input),
-		run: Number.isInteger(run) && run > 0 ? run : undefined,
-	};
+	return { ...uploadsSearch(input), run: rowIdOptional(input.run) };
 }
 
 export const Route = createFileRoute("/_authenticated/samples/files")({

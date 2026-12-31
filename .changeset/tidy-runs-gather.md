@@ -12,10 +12,11 @@ become the technician of a run that has none, or edit the run to choose someone.
 A run also shows how many of its files no sample uses yet. Click the number to
 see only those files on the sample **Files** page.
 
-The **Instruments** page lists each instrument. You can change its name and
-model. Administrators can also choose the groups that own it. Only members of
-those groups can create samples from its files or claim its runs. An instrument
-with no groups is open to everyone.
+The **Instruments** page lists each instrument. Click its number of runs to see
+only those runs. You can change its name and model. Administrators can also
+choose the groups that own it. Only members of those groups can create samples
+from its files or claim its runs. An instrument with no groups is open to
+everyone.
 
 The sample **Files** page shows the run of each file. It also says which files
 you can't create samples from, and why.

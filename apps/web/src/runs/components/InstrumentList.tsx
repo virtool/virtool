@@ -1,4 +1,6 @@
+import { pluralize } from "@app/format";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
+import Link from "@base/Link";
 import ListEmpty from "@base/ListEmpty";
 import { TableActionsCell, TableActionsHead, TableHead } from "@base/Table";
 import { ViewHeader, ViewHeaderTitle, ViewHeaderTitleBadge } from "@base/View";
@@ -50,7 +52,19 @@ export default function InstrumentList() {
 											<span className="text-gray-500">None</span>
 										)}
 									</td>
-									<td>{instrument.runCount}</td>
+									<td>
+										{instrument.runCount > 0 ? (
+											<Link
+												aria-label={`${pluralize(instrument.runCount, "run")} from ${instrument.name}`}
+												search={{ instrument: instrument.id }}
+												to="/runs"
+											>
+												{instrument.runCount}
+											</Link>
+										) : (
+											0
+										)}
+									</td>
 									<TableActionsCell>
 										<EditInstrument instrument={instrument} />
 									</TableActionsCell>

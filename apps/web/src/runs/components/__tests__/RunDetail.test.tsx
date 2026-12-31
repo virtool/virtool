@@ -66,7 +66,10 @@ describe("<RunDetail />", () => {
 		expect(
 			await screen.findByRole("heading", { name: /Spring/ }),
 		).toBeInTheDocument();
-		expect(screen.getByText("Hall MiSeq")).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Hall MiSeq" })).toHaveAttribute(
+			"href",
+			`/runs?instrument=${instrument.id}`,
+		);
 		expect(screen.getByText("Detected")).toBeInTheDocument();
 		expect(await screen.findByRole("link", { name: "Leaf" })).toHaveAttribute(
 			"href",

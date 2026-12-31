@@ -79,10 +79,12 @@ export type UpdateRunValues = {
 
 /** Options accepted by {@link findRuns}. */
 export type FindRunsOptions = {
+	/** Keep only runs on this instrument */
+	instrumentId?: number;
 	page: number;
 	perPage: number;
 
-	/** Matches the run name or flowcell */
+	/** Matches the run name, flowcell, or instrument name or serial */
 	term: string;
 };
 
@@ -314,15 +316,29 @@ export async function getRun(
 
 export async function findRuns(
 	db: Db,
-	{ page, perPage, term }: FindRunsOptions,
+	{ instrumentId, page, perPage, term }: FindRunsOptions,
 ): Promise<RunSearchResult> {
 	const pattern = toSearchPattern(term);
-	const filter = term
-		? or(ilike(runs.name, pattern), ilike(runs.flowcell, pattern))
-		: undefined;
+	const filter = and(
+		instrumentId === undefined
+			? undefined
+			: eq(runs.instrumentId, instrumentId),
+		term
+			? or(
+					ilike(runs.name, pattern),
+					ilike(runs.flowcell, pattern),
+					ilike(instruments.name, pattern),
+					ilike(instruments.serial, pattern),
+				)
+			: undefined,
+	);
 
 	const [[foundRow], [totalRow], rows] = await Promise.all([
-		db.select({ value: count() }).from(runs).where(filter),
+		db
+			.select({ value: count() })
+			.from(runs)
+			.leftJoin(instruments, eq(instruments.id, runs.instrumentId))
+			.where(filter),
 		db.select({ value: count() }).from(runs),
 		selectRuns(db)
 			.where(filter)

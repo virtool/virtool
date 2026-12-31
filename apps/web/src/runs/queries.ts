@@ -28,16 +28,26 @@ import type {
 } from "@virtool/contracts";
 
 /** Query options for a page of run search results. */
-export function runsQueryOptions(page: number, perPage: number, term: string) {
+export function runsQueryOptions(
+	page: number,
+	perPage: number,
+	term: string,
+	instrumentId?: number,
+) {
 	return queryOptions<RunSearchResult, Error>({
-		queryKey: runQueryKeys.list([page, perPage, term]),
-		queryFn: () => findRunsFn({ data: { page, perPage, term } }),
+		queryKey: runQueryKeys.list([page, perPage, term, instrumentId]),
+		queryFn: () => findRunsFn({ data: { instrumentId, page, perPage, term } }),
 	});
 }
 
 /** Fetch a page of run search results, suspending until it resolves. */
-export function useSuspenseRuns(page: number, perPage: number, term: string) {
-	return useSuspenseQuery(runsQueryOptions(page, perPage, term));
+export function useSuspenseRuns(
+	page: number,
+	perPage: number,
+	term: string,
+	instrumentId?: number,
+) {
+	return useSuspenseQuery(runsQueryOptions(page, perPage, term, instrumentId));
 }
 
 /** Query options for a single run. */

@@ -12,6 +12,7 @@ import { useSuspenseRuns } from "@runs/queries";
 import { getRunOriginDisplayName } from "@runs/utils";
 import type { RunMinimal } from "@virtool/contracts";
 import { Dna, SearchX } from "lucide-react";
+import InstrumentRunFilter from "./InstrumentRunFilter";
 
 function RunItem({ run }: { run: RunMinimal }) {
 	return (
@@ -34,17 +35,35 @@ function RunItem({ run }: { run: RunMinimal }) {
 }
 
 type RunListProps = {
+	/** Limits the list to the runs on one instrument */
+	instrumentId?: number;
 	page: number;
 	setSearch: (
-		next: { page?: number; term?: string },
+		next: { instrument?: number; page?: number; term?: string },
 		options?: { replace?: boolean },
 	) => void;
 	term: string;
 };
 
 /** A searchable, paginated table of sequencing runs. */
-export default function RunList({ page, setSearch, term }: RunListProps) {
-	const { data } = useSuspenseRuns(page, DEFAULT_PER_PAGE, term);
+export default function RunList({
+	instrumentId,
+	page,
+	setSearch,
+	term,
+}: RunListProps) {
+	const { data } = useSuspenseRuns(page, DEFAULT_PER_PAGE, term, instrumentId);
+	const isFiltered = Boolean(term) || instrumentId !== undefined;
+
+	function getEmptyDescription(): string {
+		if (term) {
+			return "No runs match the current search.";
+		}
+
+		return isFiltered
+			? "There are no runs from this instrument."
+			: "Runs show here when you upload Illumina read files.";
+	}
 
 	return (
 		<>
@@ -57,19 +76,22 @@ export default function RunList({ page, setSearch, term }: RunListProps) {
 			<SearchToolbar
 				aria-label="Search runs"
 				onChange={(term) => setSearch({ page: 1, term }, { replace: true })}
-				placeholder="Name or flowcell"
+				placeholder="Name, flowcell, or instrument"
 				value={term}
 			/>
 
+			{instrumentId !== undefined && (
+				<InstrumentRunFilter
+					instrumentId={instrumentId}
+					onClear={() => setSearch({ instrument: undefined, page: 1 })}
+				/>
+			)}
+
 			{data.items.length === 0 ? (
 				<ListEmpty
-					description={
-						term
-							? "No runs match the current search."
-							: "Runs show here when you upload Illumina read files."
-					}
-					icon={term ? SearchX : Dna}
-					title={term ? "No matching runs" : "No runs"}
+					description={getEmptyDescription()}
+					icon={isFiltered ? SearchX : Dna}
+					title={isFiltered ? "No matching runs" : "No runs"}
 				/>
 			) : (
 				<Pagination

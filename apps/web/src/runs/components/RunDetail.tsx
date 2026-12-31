@@ -1,5 +1,6 @@
 import { BoxGroup, BoxGroupTable } from "@base/Box";
 import Button from "@base/Button";
+import Link from "@base/Link";
 import UserLabel from "@base/UserLabel";
 import {
 	ViewHeader,
@@ -74,7 +75,13 @@ export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
 					<tbody>
 						<tr>
 							<th scope="row">Instrument</th>
-							<td>{run.instrument?.name}</td>
+							<td>
+								{run.instrument && (
+									<Link search={{ instrument: run.instrument.id }} to="/runs">
+										{run.instrument.name}
+									</Link>
+								)}
+							</td>
 						</tr>
 						<tr>
 							<th scope="row">Run Number</th>

@@ -1,7 +1,6 @@
 import { getErrorStatus } from "@app/queryErrors";
-import Alert from "@base/Alert";
-import Button from "@base/Button";
 import Link from "@base/Link";
+import ListFilterNotice from "@base/ListFilterNotice";
 import { useFetchRun } from "@runs/queries";
 
 type RunFileFilterProps = {
@@ -31,11 +30,8 @@ export default function RunFileFilter({ onClear, runId }: RunFileFilterProps) {
 	}
 
 	return (
-		<Alert className="justify-between" level>
-			<span className="break-all">{renderMessage()}</span>
-			<Button className="shrink-0" onClick={onClear} size="small">
-				Show all files
-			</Button>
-		</Alert>
+		<ListFilterNotice clearLabel="Show all files" onClear={onClear}>
+			{renderMessage()}
+		</ListFilterNotice>
 	);
 }

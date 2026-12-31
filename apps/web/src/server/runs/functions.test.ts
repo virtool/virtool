@@ -121,6 +121,22 @@ describe("claimRun", () => {
 	});
 });
 
+describe("findRuns", () => {
+	it("limits the list to the requested instrument", async () => {
+		const userId = await signIn(db, getRequest, { administratorRole: null });
+		await upsertInstrumentAndRun(db, identity, userId);
+
+		await expect(
+			call("findRunsFn", {
+				instrumentId: 987654,
+				page: 1,
+				perPage: 25,
+				term: "",
+			}),
+		).resolves.toMatchObject({ foundCount: 0, totalCount: 1 });
+	});
+});
+
 describe("getRun", () => {
 	it("maps a missing run to a 404", async () => {
 		await signIn(db, getRequest, { administratorRole: null });
