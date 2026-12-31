@@ -66,7 +66,7 @@ export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
 	return (
 		<>
 			<ViewHeader title={run.name}>
-				<ViewHeaderTitle className="break-all">
+				<ViewHeaderTitle className="wrap-anywhere">
 					{run.name}
 					<ViewHeaderIcons>
 						<EditRun run={run} />

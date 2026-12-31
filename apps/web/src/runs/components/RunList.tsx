@@ -22,7 +22,7 @@ import RunsFilterBar from "./RunsFilterBar";
 function RunItem({ run }: { run: RunMinimal }) {
 	return (
 		<tr>
-			<td className="break-all font-medium">
+			<td className="wrap-anywhere font-medium">
 				<Link params={{ runId: String(run.id) }} to="/runs/$runId">
 					{run.name}
 				</Link>
