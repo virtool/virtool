@@ -18,6 +18,7 @@ import { uniqBy } from "es-toolkit";
 import CreateSampleFromFile from "./Create/CreateSampleFromFile";
 import CreateSamplesFromFiles from "./Create/CreateSamplesFromFiles";
 import GroupByRunSwitch from "./GroupByRunSwitch";
+import RestrictionNote from "./RestrictionNote";
 import RunFileFilterBar from "./RunFileFilterBar";
 
 type SampleFileManagerProps = {
@@ -35,6 +36,24 @@ type SampleFileManagerProps = {
 	setSort: (sort: UploadSortField, direction: SortDirection) => void;
 	sort?: UploadSortField;
 };
+
+/** Say who can use a file, in few enough words to fit under its name. */
+function getMembersOnlyLabel(groups: GroupMinimal[]): string {
+	const [group, ...others] = groups;
+
+	return others.length === 0 && group
+		? `${group.name} members only`
+		: `Members of ${groups.length} groups only`;
+}
+
+/** Say how many selected files can't be used, beside the number selected. */
+function getUnusableLabel(count: number, selectedCount: number): string {
+	if (count < selectedCount) {
+		return `${count} can't be used`;
+	}
+
+	return count === 1 ? "Can't be used" : "None can be used";
+}
 
 export default function SampleFileManager({
 	direction,
@@ -67,19 +86,54 @@ export default function SampleFileManager({
 		);
 	}
 
-	function renderItemNote(upload: Upload, uploads: Upload[]) {
+	function renderItemNote(
+		upload: Upload,
+		uploads: Upload[],
+		hasRunNote: boolean,
+	) {
 		const blocked = findBlockedRead(upload, uploads);
 
 		if (!blocked) {
 			return null;
 		}
 
-		return getSampleRestrictionMessage(
-			getUploadBlockingGroups(blocked),
-			blocked.id === upload.id
-				? "this file"
-				: `this file's mate, ${blocked.name}`,
+		const groups = getUploadBlockingGroups(blocked);
+		const members = getMembersOnlyLabel(groups);
+
+		if (blocked.id !== upload.id) {
+			return (
+				<RestrictionNote
+					message={getSampleRestrictionMessage(
+						groups,
+						`this file's mate, ${blocked.name}`,
+					)}
+				>
+					Mate: {members}
+				</RestrictionNote>
+			);
+		}
+
+		// The note of the run already says it for all of the run's files.
+		if (hasRunNote) {
+			return null;
+		}
+
+		return (
+			<RestrictionNote
+				message={getSampleRestrictionMessage(groups, "this file")}
+			>
+				{members}
+			</RestrictionNote>
 		);
+	}
+
+	// The files of a run share its instrument, so any of them stands for the run.
+	function renderRunNote(upload: Upload) {
+		const groups = getUploadBlockingGroups(upload);
+
+		return groups.length > 0
+			? getSampleRestrictionMessage(groups, "this run")
+			: null;
 	}
 
 	function renderSelectionAction(
@@ -106,13 +160,25 @@ export default function SampleFileManager({
 			}
 		}
 
+		const message =
+			unusable.length > 0
+				? getSelectionMessage(unusable, blockedReads, selectedCount)
+				: "";
+
 		return (
 			<>
 				{/* Stays mounted so that screen readers announce the text. */}
-				<p className="m-0 text-right" role="status">
-					{unusable.length > 0 &&
-						getSelectionMessage(unusable, blockedReads, selectedCount)}
+				<p className="sr-only" role="status">
+					{message}
 				</p>
+				{/* Short, because a sentence would wrap and push the list down. */}
+				{message && (
+					<span className="mr-2 whitespace-nowrap">
+						<RestrictionNote message={message}>
+							{getUnusableLabel(unusable.length, selectedCount)}
+						</RestrictionNote>
+					</span>
+				)}
 				<CreateSamplesFromFiles
 					disallowed={unusable.length > 0 && usable.length === 0}
 					labels={labels}
@@ -179,12 +245,15 @@ export default function SampleFileManager({
 							checked={groupByRun}
 							onCheckedChange={setGroupByRun}
 						/>
-					) : (
-						<RunFileFilterBar onClear={onClearRun} runId={runId} />
-					)
+					) : undefined
 				}
 				direction={direction}
 				fileType="reads"
+				filters={
+					runId !== undefined && (
+						<RunFileFilterBar onClear={onClearRun} runId={runId} />
+					)
+				}
 				groupByRun={groupByRun}
 				// Remounts when the run changes, so files outside the new list are
 				// neither left selected nor shown while it loads.
@@ -205,6 +274,7 @@ export default function SampleFileManager({
 						: undefined
 				}
 				renderItemNote={canCreate ? renderItemNote : undefined}
+				renderRunNote={canCreate ? renderRunNote : undefined}
 				renderSelectionAction={canCreate ? renderSelectionAction : undefined}
 				runId={runId}
 				setPage={setPage}

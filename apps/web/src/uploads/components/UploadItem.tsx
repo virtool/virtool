@@ -88,7 +88,9 @@ export default function UploadItem({
 						<p className="font-normal text-gray-600 text-sm">{error}</p>
 					</>
 				)}
-				{note && <p className="font-normal text-gray-600 text-sm">{note}</p>}
+				{note && (
+					<p className="m-0 font-normal text-gray-600 text-sm">{note}</p>
+				)}
 			</td>
 			<td className="wrap-anywhere">
 				{user === null ? "Retrieved" : <UserLabel user={user} />}

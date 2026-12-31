@@ -102,7 +102,7 @@ export type UploadSearchResult = SearchResult & {
 
 	/**
 	 * The runs of the uploads on this page, in order, or null unless the list is
-	 * grouped by run or limited to one
+	 * grouped by run
 	 */
 	runGroups: UploadRunGroup[] | null;
 };

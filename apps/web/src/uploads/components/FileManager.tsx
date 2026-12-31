@@ -3,8 +3,9 @@ import { checkAdminRoleOrPermissionsFromAccount } from "@administration/utils";
 import { byteSize, pluralize } from "@app/format";
 import { DEFAULT_PER_PAGE } from "@app/pagination";
 import Alert from "@base/Alert";
-import { BoxGroup, BoxGroupTable } from "@base/Box";
+import { BoxGroup, BoxGroupSection, BoxGroupTable } from "@base/Box";
 import Button from "@base/Button";
+import Link from "@base/Link";
 import ListEmpty from "@base/ListEmpty";
 import ListHeader from "@base/ListHeader";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
@@ -16,6 +17,7 @@ import { ViewHeader, ViewHeaderTitle, ViewHeaderTitleBadge } from "@base/View";
 import type {
 	SortDirection,
 	Upload,
+	UploadRunGroup,
 	UploadSortField,
 	UploadType,
 } from "@virtool/contracts";
@@ -50,7 +52,7 @@ export type FileManagerProps = {
 	/* The MIME-types and extensions to accept. */
 	accept: Accept;
 
-	/* Controls for the view of the list, shown above it. */
+	/* Controls for the view of the list, shown at the end of its toolbar. */
 	controls?: ReactNode;
 
 	/* The direction the sorted column is ordered in. */
@@ -58,6 +60,9 @@ export type FileManagerProps = {
 
 	/* The type of file accepted. */
 	fileType: UploadType;
+
+	/* The active filters of the list, shown above it. */
+	filters?: ReactNode;
 
 	/* Breaks the list into a table for each run. Ignored when `runId` is given. */
 	groupByRun?: boolean;
@@ -71,12 +76,21 @@ export type FileManagerProps = {
 	regex?: RegExp;
 
 	/* Renders a remark under the name of a ready file, given the file and the
-	   other ready files listed with it. */
-	renderItemNote?: (upload: Upload, uploads: Upload[]) => ReactNode;
+	   other ready files listed with it. `hasRunNote` tells whether the result of
+	   `renderRunNote` for the file's run is already shown above the file. */
+	renderItemNote?: (
+		upload: Upload,
+		uploads: Upload[],
+		hasRunNote: boolean,
+	) => ReactNode;
 
 	/* Renders an extra control on each ready file item, given the file and the
 	   other ready files listed with it. */
 	renderItemAction?: (upload: Upload, uploads: Upload[]) => ReactNode;
+
+	/* Renders a remark about a whole run, given one of its files. It is shown once
+	   above the run's files when the list is grouped by run or limited to one. */
+	renderRunNote?: (upload: Upload) => ReactNode;
 
 	/* Renders a control acting on the ready files in the selection. The renderer stays mounted
 	   while the list is mounted so it can preserve an in-progress action. */
@@ -87,7 +101,8 @@ export type FileManagerProps = {
 		context: SelectionContext,
 	) => ReactNode;
 
-	/* Limits the list to the files of one run, shown under its heading. */
+	/* Limits the list to the files of one run. Nothing can be uploaded from it,
+	   because a new file might not belong to the run. */
 	runId?: number;
 
 	setPage?: (page: number) => void;
@@ -103,12 +118,14 @@ export function FileManager({
 	controls,
 	direction = "descending",
 	fileType,
+	filters,
 	groupByRun = false,
 	hint,
 	page = 1,
 	regex,
 	renderItemAction,
 	renderItemNote,
+	renderRunNote,
 	renderSelectionAction,
 	runId,
 	setPage = () => {},
@@ -251,7 +268,12 @@ export function FileManager({
 							canRetry={canUpload}
 							note={
 								item.state === "ready"
-									? renderItemNote?.(item, readyFiles)
+									? renderItemNote?.(
+											item,
+											readyFiles,
+											item.run !== null &&
+												(files?.runGroups != null || runId !== undefined),
+										)
 									: undefined
 							}
 							checked={selection.isSelected(item)}
@@ -273,6 +295,64 @@ export function FileManager({
 		);
 	}
 
+	function renderRunGroup(group: UploadRunGroup) {
+		const items = visibleItems.filter((item) => item.run?.id === group.run?.id);
+		const source = group.run
+			? `from ${group.run.name}`
+			: "with no run detected";
+
+		return (
+			<section key={group.run?.id ?? "none"}>
+				<RunGroupHeader
+					group={group}
+					note={group.run && items[0] && renderRunNote?.(items[0])}
+				/>
+				{renderTable(items, {
+					caption: `${title} ${source}`,
+					selectAllId: `UploadSelectAll${group.run?.id ?? "None"}`,
+					selectAllLabel: `Select all files ${source}`,
+				})}
+			</section>
+		);
+	}
+
+	const runNote =
+		runId !== undefined && visibleItems[0] && renderRunNote?.(visibleItems[0]);
+
+	// It sticks to the top of the content scroll area, which starts below the
+	// nav. The z-index only has to beat the rows that scroll under it, so it stays
+	// below the named layers of dialogs and menus.
+	const toolbar = (
+		<ListHeader
+			className="sticky top-0 z-1"
+			label={
+				<span className="flex items-center gap-4 whitespace-nowrap">
+					{selection.selected.length
+						? `${selection.selected.length} selected`
+						: pluralize(files.foundCount, "file")}
+					{runId !== undefined && (
+						<Link params={{ runId: String(runId) }} to="/runs/$runId">
+							View run
+						</Link>
+					)}
+				</span>
+			}
+		>
+			{renderSelectionAction?.(
+				readySelected,
+				selection.clear,
+				removeFromSelection,
+				{ readyFiles, selectedCount: selection.selected.length },
+			)}
+			{selection.selected.length > 0 && canDelete && (
+				<Button color="red" size="small" onClick={handleDelete}>
+					Delete
+				</Button>
+			)}
+			{controls}
+		</ListHeader>
+	);
+
 	return (
 		<>
 			<ViewHeader title={title}>
@@ -282,7 +362,7 @@ export function FileManager({
 				</ViewHeaderTitle>
 			</ViewHeader>
 
-			{canUpload ? (
+			{runId !== undefined ? null : canUpload ? (
 				<>
 					<UploadBar
 						accept={accept}
@@ -311,11 +391,12 @@ export function FileManager({
 				</Alert>
 			)}
 
-			{controls}
+			{filters}
 
 			{files.foundCount === 0 ? (
 				<ListEmpty
 					description={getEmptyDescription()}
+					header={controls || runId !== undefined ? toolbar : undefined}
 					icon={FileUp}
 					title="No files found"
 				/>
@@ -327,55 +408,23 @@ export function FileManager({
 					onPageChange={setPage}
 				>
 					<BoxGroup>
-						<ListHeader
-							label={
-								selection.selected.length
-									? `${selection.selected.length} selected`
-									: pluralize(files.foundCount, "file")
-							}
-						>
-							{renderSelectionAction?.(
-								readySelected,
-								selection.clear,
-								removeFromSelection,
-								{ readyFiles, selectedCount: selection.selected.length },
+						{toolbar}
+						{/* A control that is tabbed to stops below the sticky toolbar. */}
+						<div className="[&_a]:scroll-mt-20 [&_button]:scroll-mt-20">
+							{runNote && (
+								<BoxGroupSection className="border-b py-2 text-gray-600 text-sm">
+									{runNote}
+								</BoxGroupSection>
 							)}
-							{selection.selected.length > 0 && canDelete && (
-								<Button color="red" size="small" onClick={handleDelete}>
-									Delete
-								</Button>
-							)}
-						</ListHeader>
-						{!files.runGroups &&
-							renderTable(visibleItems, {
-								caption: title,
-								selectAllId: "UploadSelectAll",
-								selectAllLabel: "Select all files",
-							})}
+							{files.runGroups
+								? files.runGroups.map(renderRunGroup)
+								: renderTable(visibleItems, {
+										caption: title,
+										selectAllId: "UploadSelectAll",
+										selectAllLabel: "Select all files",
+									})}
+						</div>
 					</BoxGroup>
-					{files.runGroups?.map((group) => {
-						const source = group.run
-							? `from ${group.run.name}`
-							: "with no run detected";
-
-						return (
-							<section key={group.run?.id ?? "none"}>
-								<RunGroupHeader group={group} />
-								<BoxGroup>
-									{renderTable(
-										visibleItems.filter(
-											(item) => item.run?.id === group.run?.id,
-										),
-										{
-											caption: `${title} ${source}`,
-											selectAllId: `UploadSelectAll${group.run?.id ?? "None"}`,
-											selectAllLabel: `Select all files ${source}`,
-										},
-									)}
-								</BoxGroup>
-							</section>
-						);
-					})}
 				</Pagination>
 			)}
 		</>

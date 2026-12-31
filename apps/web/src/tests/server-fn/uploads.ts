@@ -22,7 +22,7 @@ export const uploadServerFnMocks = {
 
 /**
  * Sets up findUploads to resolve with a single page of the given uploads. Give
- * `runGroups` for a list that is grouped by run or limited to one.
+ * `runGroups` for a list that is grouped by run.
  */
 export function mockFindUploads(
 	files: Upload[],

@@ -110,11 +110,11 @@ You must upload read files before you can create a sample.
 1. In the sidebar, click **Files**.
 2. Drag the files to the upload area, or click **Browse Files** and select them.
 
-To see which [run](/docs/guide/runs) each file came from, turn on **Group by run** above
-the list. The list then has a table for each run, with the newest run first. The heading
-of each table shows the name of the run, its instrument, and its number of files in the
-list. Click the name to open the run. Files are under **No run detected** when Virtool
-found no run.
+To see which [run](/docs/guide/runs) each file came from, turn on **Group by run** at
+the top of the list. The list then has a table for each run, with the newest run first.
+The heading of each table shows the name of the run, its instrument, and its number of
+files in the list. Click the name to open the run. Files are under **No run detected**
+when Virtool found no run.
 
 Virtool accepts FASTQ files that are plain, gzip compressed, or bzip2 compressed. A file
 name must end in `.fq` or `.fastq`, optionally followed by `.gz` or `.bz2`.
@@ -221,8 +221,10 @@ To create one sample from one file, click **Create sample** in the row of the fi
 Virtool finds the mate of the file, the sample uses both files.
 
 You can't create a sample from a file if its instrument is owned by groups that you
-aren't in. The same is true for the mate of that file. The row of each of these files
-names the groups.
+aren't in. The same is true for the mate of that file. A note under the name of each of
+these files says who can use it. Point to the note to see the reason. When the list is
+grouped by run or limited to one run, a note above the files of the run names the groups
+instead.
 
 To create many samples at the same time:
 
@@ -232,8 +234,9 @@ To create many samples at the same time:
    Virtool makes one sample for each file or pair of files. Each sample gets a name from
    its files.
 
-   Virtool leaves out the files that you can't use, and shows how many. If you can't use
-   any of the selected files, the **Create Samples** button does not show.
+   Virtool leaves out the files that you can't use, and shows how many at the top of the
+   list. Point to the number to see the reason. If you can't use any of the selected
+   files, the **Create Samples** button does not show.
 
 3. Change the sample names if necessary. To change many names at the same time, use the
    rename tools above the list:

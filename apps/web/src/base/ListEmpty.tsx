@@ -1,4 +1,4 @@
-import Box from "@base/Box";
+import Box, { BoxGroup, BoxGroupSection } from "@base/Box";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -15,6 +15,9 @@ type ListEmptyProps = {
 
 	/** Optional secondary line explaining why the list is empty. */
 	description?: ReactNode;
+
+	/** A bar attached above the empty state, such as a `ListHeader`. */
+	header?: ReactNode;
 
 	/** The muted icon shown above the title. */
 	icon: LucideIcon;
@@ -33,19 +36,29 @@ type ListEmptyProps = {
 export default function ListEmpty({
 	children,
 	description,
+	header,
 	icon: Icon,
 	title,
 }: ListEmptyProps) {
-	return (
-		<Box>
-			<Empty className="h-72">
-				<EmptyMedia className="text-gray-400">
-					<Icon size={40} strokeWidth={1.5} />
-				</EmptyMedia>
-				<EmptyTitle>{title}</EmptyTitle>
-				{description && <EmptyDescription>{description}</EmptyDescription>}
-				{children && <EmptyContent>{children}</EmptyContent>}
-			</Empty>
-		</Box>
+	const empty = (
+		<Empty className="h-72">
+			<EmptyMedia className="text-gray-400">
+				<Icon size={40} strokeWidth={1.5} />
+			</EmptyMedia>
+			<EmptyTitle>{title}</EmptyTitle>
+			{description && <EmptyDescription>{description}</EmptyDescription>}
+			{children && <EmptyContent>{children}</EmptyContent>}
+		</Empty>
 	);
+
+	if (header) {
+		return (
+			<BoxGroup>
+				{header}
+				<BoxGroupSection className="p-4">{empty}</BoxGroupSection>
+			</BoxGroup>
+		);
+	}
+
+	return <Box>{empty}</Box>;
 }

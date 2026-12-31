@@ -499,7 +499,7 @@ export async function findUploads(
 		filters.push(whereUploadFromRun(db, runId));
 	}
 
-	const hasRunGroups = groupByRun || runId !== undefined;
+	const isGrouped = groupByRun && runId === undefined;
 
 	const listQuery = db
 		.select({
@@ -516,7 +516,7 @@ export async function findUploads(
 				serial: instruments.serial,
 			},
 			// Window functions run before the limit, so this counts every page.
-			runFileCount: hasRunGroups
+			runFileCount: isGrouped
 				? sql<number>`count(*) over (partition by ${runs.id})`.mapWith(Number)
 				: sql<number>`0`,
 		})
@@ -529,7 +529,7 @@ export async function findUploads(
 		.offset(getPageOffset(page, perPage))
 		.$dynamic();
 
-	if (groupByRun && runId === undefined) {
+	if (isGrouped) {
 		const firstSeen = selectFirstSeen(db);
 
 		listQuery
@@ -566,7 +566,7 @@ export async function findUploads(
 		page,
 		pageCount: getPageCount(foundCount, perPage),
 		perPage,
-		runGroups: hasRunGroups ? toRunGroups(rows) : null,
+		runGroups: isGrouped ? toRunGroups(rows) : null,
 	};
 }
 

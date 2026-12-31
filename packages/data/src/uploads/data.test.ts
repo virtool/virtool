@@ -520,7 +520,7 @@ describe("findUploads", () => {
 			]);
 		});
 
-		it("describes the run of a list limited to one", async () => {
+		it("ignores grouping in a list limited to one run", async () => {
 			const { tiedFirst } = await seedRuns();
 
 			const result = await findUploads(db, {
@@ -530,13 +530,8 @@ describe("findUploads", () => {
 				runId: tiedFirst.runId,
 			});
 
-			expect(result.runGroups).toMatchObject([
-				{
-					fileCount: 3,
-					instrument: { serial: "M1" },
-					run: { id: tiedFirst.runId },
-				},
-			]);
+			expect(result.foundCount).toBe(3);
+			expect(result.runGroups).toBeNull();
 		});
 
 		it("leaves the runs out of an ungrouped list", async () => {

@@ -545,7 +545,79 @@ describe("<FileManager>", () => {
 			);
 			await screen.findByRole("link", { name: "Spring" });
 
-			expect(renderItemNote).toHaveBeenCalledWith(files[2], files);
+			expect(renderItemNote).toHaveBeenCalledWith(files[2], files, true);
+			expect(renderItemNote).toHaveBeenCalledWith(files[4], files, false);
 		});
+
+		it("should show the remark about a run once in its heading", async () => {
+			await renderWithRouter(
+				<FileManager
+					{...props}
+					groupByRun
+					renderRunNote={(upload) =>
+						upload.run?.id === autumn.id ? "Autumn is closed" : null
+					}
+				/>,
+				path,
+			);
+
+			expect(
+				(await screen.findByText("Autumn is closed")).closest("header"),
+			).toHaveTextContent("AutumnHall MiSeq2 filesAutumn is closed");
+		});
+
+		it("should show the files of one run in one table with a link to the run", async () => {
+			mockFindUploads(files.slice(0, 2));
+
+			await renderWithRouter(
+				<FileManager
+					{...props}
+					renderRunNote={() => "Spring is closed"}
+					runId={spring.id}
+				/>,
+				path,
+			);
+
+			expect(
+				await screen.findByRole("link", { name: "View run" }),
+			).toHaveAttribute("href", "/runs/5");
+			expect(
+				screen.getByRole("table", { name: "Read Files" }),
+			).toBeInTheDocument();
+			expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+			expect(screen.getByText("Spring is closed")).toBeInTheDocument();
+		});
+
+		it("should link to the run when it has no unused files", async () => {
+			mockFindUploads([]);
+
+			await renderWithRouter(
+				<FileManager {...props} runId={spring.id} />,
+				path,
+			);
+
+			expect(
+				await screen.findByRole("link", { name: "View run" }),
+			).toHaveAttribute("href", "/runs/5");
+			expect(screen.getByText("No files found")).toBeInTheDocument();
+		});
+
+		it.each(["full", null] as const)(
+			"should not offer uploads in the list of one run to the role %s",
+			async (administratorRole) => {
+				mockGetAccount(createFakeAccount({ administratorRole }));
+
+				await renderWithRouter(
+					<FileManager {...props} runId={spring.id} />,
+					path,
+				);
+
+				await screen.findByRole("link", { name: "View run" });
+				expect(screen.queryByLabelText("Upload file")).not.toBeInTheDocument();
+				expect(
+					screen.queryByText("You do not have permission to upload files."),
+				).not.toBeInTheDocument();
+			},
+		);
 	});
 });

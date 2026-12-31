@@ -91,29 +91,20 @@ describe("the run filter on the sample Files page", () => {
 		await waitFor(() => expect(router.state.location.search).toEqual({}));
 	});
 
-	it("shows the heading of the run and no grouping switch", async () => {
-		const findUploads = mockFindUploads(
-			[
-				createFakeFile({
-					name: "leaf.fastq.gz",
-					run: { id: 5, name: "Spring" },
-				}),
-			],
-			[
-				{
-					fileCount: 1,
-					instrument: { id: 3, name: "Hall MiSeq", serial: "M1" },
-					run: { id: 5, name: "Spring" },
-				},
-			],
-		);
+	it("names the run once, links to it, and shows no grouping switch", async () => {
+		const findUploads = mockFindUploads([
+			createFakeFile({
+				name: "leaf.fastq.gz",
+				run: { id: 5, name: "Spring" },
+			}),
+		]);
 
 		await renderRoute("/samples/files?run=5&groupByRun=true", { account });
 
-		expect(await screen.findByRole("link", { name: "Spring" })).toHaveAttribute(
-			"href",
-			"/runs/5",
-		);
+		expect(
+			await screen.findByRole("link", { name: "View run" }),
+		).toHaveAttribute("href", "/runs/5");
+		expect(await screen.findAllByText("Spring")).toHaveLength(1);
 		expect(
 			screen.queryByRole("switch", { name: "Group by run" }),
 		).not.toBeInTheDocument();
@@ -187,5 +178,48 @@ describe("the grouping switch on the sample Files page", () => {
 				sort: "size",
 			}),
 		);
+	});
+
+	it("can be turned off when the list is empty", async () => {
+		mockFindUploads([], []);
+
+		const { router } = await renderRoute("/samples/files?groupByRun=true", {
+			account,
+		});
+
+		await userEvent.click(
+			await screen.findByRole("switch", { name: "Group by run" }),
+		);
+
+		await waitFor(() => expect(router.state.location.search).toEqual({}));
+	});
+
+	it("keeps focus and the selection when the list is regrouped", async () => {
+		const file = createFakeFile({ name: "leaf.fastq.gz" });
+		const findUploads = mockFindUploads([file]);
+		findUploads.mockImplementation(async ({ data }) => ({
+			items: [file],
+			foundCount: 1,
+			totalCount: 1,
+			page: 1,
+			pageCount: 1,
+			perPage: 25,
+			runGroups: data.groupByRun
+				? [{ fileCount: 1, instrument: null, run: null }]
+				: null,
+		}));
+
+		await renderRoute("/samples/files", { account });
+
+		await userEvent.click(
+			await screen.findByRole("checkbox", { name: "Select leaf.fastq.gz" }),
+		);
+		await userEvent.click(screen.getByRole("switch", { name: "Group by run" }));
+
+		expect(
+			await screen.findByRole("heading", { name: "No run detected" }),
+		).toBeInTheDocument();
+		expect(screen.getByRole("switch", { name: "Group by run" })).toHaveFocus();
+		expect(screen.getByText("1 selected")).toBeInTheDocument();
 	});
 });

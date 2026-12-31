@@ -12,7 +12,7 @@ export default function GroupByRunSwitch({
 	onCheckedChange,
 }: GroupByRunSwitchProps) {
 	return (
-		<Field className="mb-3 gap-2" orientation="horizontal">
+		<Field className="ml-2 gap-2 whitespace-nowrap" orientation="horizontal">
 			<Switch checked={checked} onCheckedChange={onCheckedChange} />
 			<FieldLabel className="cursor-pointer font-normal text-gray-700 text-sm">
 				Group by run
