@@ -135,6 +135,20 @@ describe("findRuns", () => {
 			}),
 		).resolves.toMatchObject({ foundCount: 0, totalCount: 1 });
 	});
+
+	it("limits the list to the requested technicians", async () => {
+		const userId = await signIn(db, getRequest, { administratorRole: null });
+		await upsertInstrumentAndRun(db, identity, userId);
+
+		await expect(
+			call("findRunsFn", {
+				page: 1,
+				perPage: 25,
+				technicianIds: [userId],
+				term: "",
+			}),
+		).resolves.toMatchObject({ foundCount: 0, totalCount: 1 });
+	});
 });
 
 describe("getRun", () => {

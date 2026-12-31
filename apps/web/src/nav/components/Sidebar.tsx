@@ -4,7 +4,7 @@ import { hasSufficientAdminRole } from "@virtool/contracts";
 import {
 	FolderOpen,
 	List,
-	Microscope,
+	PcCase,
 	PersonRunning,
 	Settings,
 	Tag,
@@ -58,7 +58,7 @@ export default function Sidebar({ administratorRole }: SidebarProps) {
 				<SidebarLink
 					title="Instruments"
 					link="/runs/instruments"
-					icon={Microscope}
+					icon={PcCase}
 				/>
 				<SidebarLink title="Labels" link="/samples/labels" icon={Tag} />
 				{fullAdministrator ? (

@@ -48,10 +48,17 @@ type RunListProps = {
 	instrumentIds: number[];
 	page: number;
 	setSearch: (
-		next: { instrument?: number[]; page?: number; term?: string },
+		next: {
+			instrument?: number[];
+			page?: number;
+			term?: string;
+			users?: number[];
+		},
 		options?: { replace?: boolean },
 	) => void;
 	term: string;
+	/** Limits the list to the runs of any of these technicians, if not empty */
+	userIds: number[];
 };
 
 /** A searchable, paginated table of sequencing runs. */
@@ -60,14 +67,22 @@ export default function RunList({
 	page,
 	setSearch,
 	term,
+	userIds,
 }: RunListProps) {
-	const { data } = useSuspenseRuns(page, DEFAULT_PER_PAGE, term, instrumentIds);
+	const { data } = useSuspenseRuns(
+		page,
+		DEFAULT_PER_PAGE,
+		term,
+		instrumentIds,
+		userIds,
+	);
 	const [termReset, setTermReset] = useState<{ value: string }>();
-	const isFiltered = Boolean(term) || instrumentIds.length > 0;
+	const isFiltered =
+		Boolean(term) || instrumentIds.length > 0 || userIds.length > 0;
 
 	function clearFilters() {
 		setTermReset({ value: "" });
-		setSearch({ instrument: [], page: 1, term: "" });
+		setSearch({ instrument: [], page: 1, term: "", users: [] });
 	}
 
 	return (
@@ -90,13 +105,18 @@ export default function RunList({
 					setTermReset({ value: "" });
 					setSearch({ page: 1, term: "" });
 				}}
+				onClearUsers={() => setSearch({ page: 1, users: [] })}
 				onToggleInstrument={(instrumentId) =>
 					setSearch({
 						instrument: xor(instrumentIds, [instrumentId]),
 						page: 1,
 					})
 				}
+				onToggleUser={(userId) =>
+					setSearch({ page: 1, users: xor(userIds, [userId]) })
+				}
 				selectedInstruments={instrumentIds}
+				selectedUsers={userIds}
 				term={term}
 			/>
 

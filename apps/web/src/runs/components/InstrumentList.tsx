@@ -7,7 +7,7 @@ import ListEmpty from "@base/ListEmpty";
 import { TableActionsCell, TableActionsHead, TableHead } from "@base/Table";
 import { ViewHeader, ViewHeaderTitle, ViewHeaderTitleBadge } from "@base/View";
 import { useSuspenseInstruments } from "@runs/queries";
-import { Microscope } from "lucide-react";
+import { PcCase } from "lucide-react";
 import EditInstrument from "./EditInstrument";
 
 /** A table of the instruments that Virtool found in uploaded read files. */
@@ -26,7 +26,7 @@ export default function InstrumentList() {
 			{instruments.length === 0 ? (
 				<ListEmpty
 					description="Instruments show here when you upload Illumina read files."
-					icon={Microscope}
+					icon={PcCase}
 					title="No instruments"
 				/>
 			) : (

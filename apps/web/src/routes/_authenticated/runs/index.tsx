@@ -9,6 +9,8 @@ type RunsSearch = Paginated & {
 	/** The ids of the instruments the list is limited to */
 	instrument: number[];
 	term: string;
+	/** The ids of the technicians the list is limited to */
+	users: number[];
 };
 
 function validateRunsSearch(
@@ -18,26 +20,30 @@ function validateRunsSearch(
 		...paginated(input),
 		instrument: numberArray(input.instrument, []),
 		term: str(input.term, ""),
+		users: numberArray(input.users, []),
 	};
 }
 
 export const Route = createFileRoute("/_authenticated/runs/")({
 	validateSearch: validateRunsSearch,
 	search: {
-		middlewares: [stripSearchParams({ instrument: [], page: 1, term: "" })],
+		middlewares: [
+			stripSearchParams({ instrument: [], page: 1, term: "", users: [] }),
+		],
 	},
-	loaderDeps: ({ search: { instrument, page, term } }) => ({
+	loaderDeps: ({ search: { instrument, page, term, users } }) => ({
 		instrument,
 		page,
 		term,
+		users,
 	}),
 	loader: async ({
 		context: { queryClient },
-		deps: { instrument, page, term },
+		deps: { instrument, page, term, users },
 	}) => {
 		const { runsQueryOptions } = await import("@runs/queries");
 		await queryClient.ensureQueryData(
-			runsQueryOptions(page, DEFAULT_PER_PAGE, term, instrument),
+			runsQueryOptions(page, DEFAULT_PER_PAGE, term, instrument, users),
 		);
 	},
 	component: RunsRoute,
@@ -58,6 +64,7 @@ function RunsRoute() {
 				})
 			}
 			term={search.term}
+			userIds={search.users}
 		/>
 	);
 }

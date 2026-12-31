@@ -73,6 +73,9 @@ export type FindRunsOptions = {
 	page: number;
 	perPage: number;
 
+	/** Keep only runs with any of these technicians. Empty keeps every run. */
+	technicianIds?: number[];
+
 	/** Matches the run name, flowcell, or instrument name or serial */
 	term: string;
 };
@@ -303,12 +306,21 @@ export async function getRun(
 
 export async function findRuns(
 	db: Db,
-	{ instrumentIds = [], page, perPage, term }: FindRunsOptions,
+	{
+		instrumentIds = [],
+		page,
+		perPage,
+		technicianIds = [],
+		term,
+	}: FindRunsOptions,
 ): Promise<RunSearchResult> {
 	const pattern = toSearchPattern(term);
 	const filter = and(
 		instrumentIds.length > 0
 			? inArray(runs.instrumentId, instrumentIds)
+			: undefined,
+		technicianIds.length > 0
+			? inArray(runs.technicianId, technicianIds)
 			: undefined,
 		term
 			? or(

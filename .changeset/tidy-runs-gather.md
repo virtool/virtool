@@ -10,7 +10,8 @@ instrument, flowcell, technician, and the samples that you can read. Click
 **Set me as technician** to become the technician of a run that has none, or
 edit the run to choose someone. If you can't be the technician, the run names
 the groups whose members can. If a run has samples that you can't read, it shows
-how many.
+how many. Filter the list by instrument, or by user to see the runs that they are
+the technician of.
 
 If groups own the instrument, only their members, the current technician, and
 administrators can change the technician of its runs. The technician must be a

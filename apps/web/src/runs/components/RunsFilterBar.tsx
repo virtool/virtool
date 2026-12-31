@@ -1,6 +1,8 @@
 import { FilterBar, FilterChip, FilterGroup } from "@base/Filter";
 import { useFetchInstruments } from "@runs/queries";
-import { Microscope, Search } from "lucide-react";
+import UserFilterGroup from "@users/components/UserFilterGroup";
+import { useListUsers } from "@users/queries";
+import { PcCase, Search } from "lucide-react";
 import InstrumentFilterPopover from "./InstrumentFilterPopover";
 
 type RunsFilterBarProps = {
@@ -10,11 +12,20 @@ type RunsFilterBarProps = {
 	/** Clears the search term. */
 	onClearTerm: () => void;
 
+	/** Deselects every user. */
+	onClearUsers: () => void;
+
 	/** Toggles a single instrument. */
 	onToggleInstrument: (instrumentId: number) => void;
 
+	/** Toggles a single user. */
+	onToggleUser: (userId: number) => void;
+
 	/** The ids of the selected instruments. */
 	selectedInstruments: number[];
+
+	/** The ids of the users selected as technicians. */
+	selectedUsers: number[];
 
 	/** The active search term. */
 	term: string;
@@ -26,11 +37,19 @@ type RunsFilterBarProps = {
 export default function RunsFilterBar({
 	onClearInstruments,
 	onClearTerm,
+	onClearUsers,
 	onToggleInstrument,
+	onToggleUser,
 	selectedInstruments,
+	selectedUsers,
 	term,
 }: RunsFilterBarProps) {
 	const { data: instruments, isError, isPending } = useFetchInstruments();
+	const {
+		data: users,
+		isError: isUsersError,
+		isPending: isUsersPending,
+	} = useListUsers();
 	const namesById = new Map(
 		instruments?.map((instrument) => [instrument.id, instrument.name]),
 	);
@@ -45,7 +64,7 @@ export default function RunsFilterBar({
 				</FilterGroup>
 			)}
 			<FilterGroup
-				icon={<Microscope size={14} />}
+				icon={<PcCase size={14} />}
 				popover={
 					<InstrumentFilterPopover
 						instruments={instruments}
@@ -78,6 +97,14 @@ export default function RunsFilterBar({
 					);
 				})}
 			</FilterGroup>
+			<UserFilterGroup
+				isError={isUsersError}
+				isPending={isUsersPending}
+				onClear={onClearUsers}
+				onToggle={onToggleUser}
+				selected={selectedUsers}
+				users={users}
+			/>
 		</FilterBar>
 	);
 }

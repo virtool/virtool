@@ -311,6 +311,38 @@ describe("findRuns", () => {
 				.foundCount,
 		).toBe(3);
 	});
+
+	it("filters by any of the technicians, together with the instrument", async () => {
+		const first = await seedUser(db, { username: "first" });
+		const second = await seedUser(db, { username: "second" });
+		await createRun(db, values({ name: "None" }));
+		await createRun(db, values({ name: "First", technicianId: first }));
+		await createRun(db, values({ name: "Second", technicianId: second }));
+		const { instrumentId, runId } = await upsertInstrumentAndRun(
+			db,
+			identity,
+			userId,
+		);
+		await claimRun(db, runId, first);
+		const options = { page: 1, perPage: 25, term: "" };
+
+		const one = await findRuns(db, { ...options, technicianIds: [second] });
+
+		expect(one.items.map((run) => run.name)).toEqual(["Second"]);
+		expect(one).toMatchObject({ foundCount: 1, totalCount: 4 });
+		expect(
+			(await findRuns(db, { ...options, technicianIds: [first, second] }))
+				.foundCount,
+		).toBe(3);
+
+		const both = await findRuns(db, {
+			...options,
+			instrumentIds: [instrumentId],
+			technicianIds: [first],
+		});
+
+		expect(both.items.map((run) => run.id)).toEqual([runId]);
+	});
 });
 
 describe("first seen", () => {

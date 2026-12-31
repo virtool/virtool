@@ -4,6 +4,7 @@ import { createFakeInstrument, createFakeRun } from "@tests/fake/runs";
 import { createFakeUserNested } from "@tests/fake/user";
 import { mockFindInstruments } from "@tests/server-fn/instruments";
 import { mockFindRuns } from "@tests/server-fn/runs";
+import { mockListUsers } from "@tests/server-fn/users";
 import { renderRoute } from "@tests/setup";
 import { describe, expect, it } from "vitest";
 
@@ -56,10 +57,12 @@ describe("<RunList />", () => {
 		expect(screen.queryByText("2 runs")).not.toBeInTheDocument();
 	});
 
-	it("clears the search and the instruments when nothing matches", async () => {
+	it("clears the search and every filter when nothing matches", async () => {
 		mockFindInstruments([createFakeInstrument({ id: 3, name: "Hall" })]);
 		const findRuns = mockFindRuns([], 1);
-		const { router } = await renderRoute("/runs?instrument=3&page=2&term=zzz");
+		const { router } = await renderRoute(
+			"/runs?instrument=3&page=2&term=zzz&users=5",
+		);
 
 		expect(await screen.findByText("No matching runs")).toBeInTheDocument();
 
@@ -76,7 +79,13 @@ describe("<RunList />", () => {
 			"",
 		);
 		expect(findRuns).toHaveBeenLastCalledWith({
-			data: { instrumentIds: [], page: 1, perPage: 25, term: "" },
+			data: {
+				instrumentIds: [],
+				page: 1,
+				perPage: 25,
+				technicianIds: [],
+				term: "",
+			},
 		});
 	});
 
@@ -124,7 +133,13 @@ describe("<RunList />", () => {
 
 		await waitFor(() =>
 			expect(findRuns).toHaveBeenLastCalledWith({
-				data: { instrumentIds: [3, 4], page: 1, perPage: 25, term: "" },
+				data: {
+					instrumentIds: [3, 4],
+					page: 1,
+					perPage: 25,
+					technicianIds: [],
+					term: "",
+				},
 			}),
 		);
 
@@ -141,6 +156,43 @@ describe("<RunList />", () => {
 		expect(
 			screen.queryByRole("button", { name: "Remove Hall instrument filter" }),
 		).not.toBeInTheDocument();
+	});
+
+	it("filters by the users picked as technicians, and removes one", async () => {
+		const bob = createFakeUserNested({ username: "bob" });
+		const eve = createFakeUserNested({ username: "eve" });
+		mockFindInstruments([]);
+		mockListUsers([bob, eve]);
+		const findRuns = mockFindRuns([createFakeRun()]);
+		const { router } = await renderRoute("/runs?page=2");
+
+		await userEvent.click(await screen.findByRole("button", { name: "Users" }));
+		await userEvent.click(await screen.findByRole("option", { name: "bob" }));
+		await waitFor(() =>
+			expect(router.state.location.searchStr).toBe(`?users=${bob.id}`),
+		);
+		await userEvent.click(screen.getByRole("option", { name: "eve" }));
+
+		await waitFor(() =>
+			expect(findRuns).toHaveBeenLastCalledWith({
+				data: {
+					instrumentIds: [],
+					page: 1,
+					perPage: 25,
+					technicianIds: [bob.id, eve.id],
+					term: "",
+				},
+			}),
+		);
+
+		await userEvent.keyboard("{Escape}");
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Remove bob user filter" }),
+		);
+
+		await waitFor(() =>
+			expect(router.state.location.searchStr).toBe(`?users=${eve.id}`),
+		);
 	});
 
 	it("reads a link with one instrument and keeps it through a search", async () => {
@@ -160,7 +212,13 @@ describe("<RunList />", () => {
 		);
 		await waitFor(() =>
 			expect(findRuns).toHaveBeenLastCalledWith({
-				data: { instrumentIds: [3], page: 1, perPage: 25, term: "A" },
+				data: {
+					instrumentIds: [3],
+					page: 1,
+					perPage: 25,
+					technicianIds: [],
+					term: "A",
+				},
 			}),
 		);
 

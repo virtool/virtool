@@ -32,6 +32,7 @@ const findRunsSchema = z.object({
 	instrumentIds: z.array(rowIdSchema).max(100).default([]),
 	page: pageSchema,
 	perPage: perPageSchema,
+	technicianIds: z.array(rowIdSchema).max(100).default([]),
 	term: searchTermSchema,
 });
 
