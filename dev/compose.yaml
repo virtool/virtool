@@ -133,6 +133,9 @@ services:
         exec setpriv --reuid="$$dev_uid" --regid="$$dev_gid" --clear-groups env HOME=/tmp/virtool-home pnpm --filter @virtool/web exec vite --host 0.0.0.0 --port 9900 --strictPort
     environment:
       <<: *environment
+      # The shared proxy is published on loopback only, so Nitro's per-device
+      # approval adds nothing here.
+      NITRO_DEV_ACCESS_CONTROL: "false"
       VT_DEV_SERVER_ALLOWED_HOST: ${VT_DEV_HOSTNAME}
     labels: *labels
     healthcheck:
