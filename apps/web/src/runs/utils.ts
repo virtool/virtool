@@ -1,19 +1,4 @@
-import type {
-	Account,
-	GroupMinimal,
-	Instrument,
-	RunOrigin,
-} from "@virtool/contracts";
-
-const originDisplayNames: Record<RunOrigin, string> = {
-	declared: "Declared",
-	detected: "Detected",
-};
-
-/** Get the human-readable name of a run's origin. */
-export function getRunOriginDisplayName(origin: RunOrigin): string {
-	return originDisplayNames[origin];
-}
+import type { Account, GroupMinimal, Instrument } from "@virtool/contracts";
 
 /**
  * Get the groups that keep an account from using an instrument.

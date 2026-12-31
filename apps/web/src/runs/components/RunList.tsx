@@ -10,7 +10,6 @@ import Time from "@base/Time";
 import UserLabel from "@base/UserLabel";
 import { ViewHeader, ViewHeaderTitle, ViewHeaderTitleBadge } from "@base/View";
 import { useSuspenseRuns } from "@runs/queries";
-import { getRunOriginDisplayName } from "@runs/utils";
 import type { RunMinimal } from "@virtool/contracts";
 import { xor } from "es-toolkit";
 import { Dna, SearchX } from "lucide-react";
@@ -35,7 +34,6 @@ function RunItem({ run }: { run: RunMinimal }) {
 					<EmptyValue>None</EmptyValue>
 				)}
 			</td>
-			<td>{getRunOriginDisplayName(run.origin)}</td>
 			<td className="whitespace-nowrap">
 				<Time time={run.firstSeenAt} />
 			</td>
@@ -123,7 +121,6 @@ export default function RunList({
 								<th scope="col">Run Number</th>
 								<th scope="col">Flowcell</th>
 								<th scope="col">Technician</th>
-								<th scope="col">Origin</th>
 								<th scope="col">First Seen</th>
 							</TableHead>
 							<tbody>

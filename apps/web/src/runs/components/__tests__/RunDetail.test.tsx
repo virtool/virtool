@@ -76,7 +76,6 @@ describe("<RunDetail />", () => {
 			"href",
 			`/runs?instrument=${instrument.id}`,
 		);
-		expect(screen.getByText("Detected")).toBeInTheDocument();
 		expect(await screen.findByRole("link", { name: "Leaf" })).toHaveAttribute(
 			"href",
 			`/samples/${sample.id}`,

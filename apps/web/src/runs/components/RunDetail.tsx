@@ -11,7 +11,7 @@ import {
 } from "@base/View";
 import { useInstrumentGate } from "@runs/hooks";
 import { useClaimRun, useSuspenseRun } from "@runs/queries";
-import { getGroupNames, getRunOriginDisplayName } from "@runs/utils";
+import { getGroupNames } from "@runs/utils";
 import EditRun from "./EditRun";
 import RunSamples from "./RunSamples";
 import RunUnusedFiles from "./RunUnusedFiles";
@@ -114,10 +114,6 @@ export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
 									</span>
 								)}
 							</td>
-						</tr>
-						<tr>
-							<th scope="row">Origin</th>
-							<td>{getRunOriginDisplayName(run.origin)}</td>
 						</tr>
 						<tr>
 							<th scope="row">Unused Files</th>
