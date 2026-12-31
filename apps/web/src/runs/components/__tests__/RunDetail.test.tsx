@@ -4,6 +4,7 @@ import { createFakeAccount } from "@tests/fake/account";
 import { createFakeFile } from "@tests/fake/files";
 import { createFakeGroupMinimal } from "@tests/fake/groups";
 import { createFakeLabelNested } from "@tests/fake/labels";
+import { createFakePermissions } from "@tests/fake/permissions";
 import { createFakeInstrument, createFakeRun } from "@tests/fake/runs";
 import { createFakeSampleMinimal } from "@tests/fake/samples";
 import { createFakeUserNested } from "@tests/fake/user";
@@ -24,35 +25,85 @@ describe("<RunDetail />", () => {
 	const group = createFakeGroupMinimal({ name: "Bench" });
 	const instrument = createFakeInstrument({ name: "Hall MiSeq" });
 	const run = createFakeRun({ instrument, name: "Spring" });
+	const creator = createFakeAccount({
+		administratorRole: null,
+		groups: [],
+		permissions: createFakePermissions({ create_sample: true }),
+	});
 
 	beforeEach(() => {
 		mockFindUploads([]);
 	});
 
-	it("links the count of unused files to the filtered Files page", async () => {
+	it.each([
+		{ samples: [], state: "no samples" },
+		{ samples: [createFakeSampleMinimal()], state: "samples" },
+	])(
+		"links the unused files of a run with $state to the filtered Files page",
+		async ({ samples }) => {
+			mockGetRun(run);
+			mockFindInstruments([instrument]);
+			mockFindRunSamples(samples);
+			const findUploads = mockFindUploads([createFakeFile(), createFakeFile()]);
+
+			await renderRoute(`/runs/${run.id}`, { account: creator });
+
+			expect(
+				await screen.findByRole("link", { name: "Create samples" }),
+			).toHaveAttribute("href", `/samples/files?run=${run.id}`);
+			expect(screen.getByText("2 unused files")).toBeInTheDocument();
+			expect(findUploads).toHaveBeenCalledWith({
+				data: expect.objectContaining({ runId: run.id, uploadType: "reads" }),
+			});
+		},
+	);
+
+	it.each([
+		{ account: createFakeAccount(), groups: [], who: "lack the permission" },
+		{ account: creator, groups: [group], who: "are outside the owning groups" },
+	])(
+		"doesn't offer to create samples to users who $who",
+		async ({ account, groups }) => {
+			mockGetRun(run);
+			mockFindInstruments([{ ...instrument, groups }]);
+			mockFindRunSamples([]);
+			mockFindUploads([createFakeFile()]);
+
+			await renderRoute(`/runs/${run.id}`, { account });
+
+			expect(
+				await screen.findByRole("link", { name: "View files" }),
+			).toHaveAttribute("href", `/samples/files?run=${run.id}`);
+			expect(screen.getByText("1 unused file")).toBeInTheDocument();
+			expect(
+				screen.queryByRole("link", { name: "Create samples" }),
+			).not.toBeInTheDocument();
+		},
+	);
+
+	it("shows no link when the run has no unused files", async () => {
 		mockGetRun(run);
 		mockFindInstruments([instrument]);
 		mockFindRunSamples([]);
-		const findUploads = mockFindUploads([createFakeFile(), createFakeFile()]);
 
-		await renderRoute(`/runs/${run.id}`);
+		await renderRoute(`/runs/${run.id}`, { account: creator });
 
+		expect(await screen.findByText("No unused files")).toBeInTheDocument();
 		expect(
-			await screen.findByRole("link", { name: "2 files" }),
-		).toHaveAttribute("href", `/samples/files?run=${run.id}`);
-		expect(findUploads).toHaveBeenCalledWith({
-			data: expect.objectContaining({ runId: run.id, uploadType: "reads" }),
-		});
+			screen.queryByRole("link", { name: "Create samples" }),
+		).not.toBeInTheDocument();
 	});
 
-	it("shows no link when the run has no unused files", async () => {
-		mockGetRun({ ...run, technician: createFakeUserNested() });
+	it("says that the unused files could not load", async () => {
+		mockGetRun(run);
 		mockFindInstruments([instrument]);
 		mockFindRunSamples([]);
+		mockFindUploads([]).mockRejectedValue(new Error("Failed"));
 
-		await renderRoute(`/runs/${run.id}`);
+		await renderRoute(`/runs/${run.id}`, { account: creator });
 
-		expect(await screen.findByText("None")).toBeInTheDocument();
+		expect(await screen.findByText("Could not load files")).toBeInTheDocument();
+		expect(screen.getByText("No samples yet")).toBeInTheDocument();
 	});
 
 	it("shows the run and its samples", async () => {
@@ -83,7 +134,8 @@ describe("<RunDetail />", () => {
 		expect(within(row).getByText("Amplicon")).toBeInTheDocument();
 		expect(within(row).getByText("Greenhouse")).toBeInTheDocument();
 		expect(within(row).getByText("Pathoscope")).toBeInTheDocument();
-		expect(screen.queryByText(/that you can't read/)).not.toBeInTheDocument();
+		expect(screen.getByText("1 sample")).toBeInTheDocument();
+		expect(screen.queryByText(/hidden/)).not.toBeInTheDocument();
 	});
 
 	it("says that a run has no samples yet", async () => {
@@ -97,12 +149,12 @@ describe("<RunDetail />", () => {
 		expect(
 			screen.getByText("Samples made from this run's files show here."),
 		).toBeInTheDocument();
-		expect(screen.queryByText(/that you can't read/)).not.toBeInTheDocument();
+		expect(screen.queryByText(/hidden/)).not.toBeInTheDocument();
 	});
 
 	it.each([
-		{ count: 1, text: "This run has 1 sample that you can't read." },
-		{ count: 3, text: "This run has 3 samples that you can't read." },
+		{ count: 1, text: "1 sample is hidden." },
+		{ count: 3, text: "3 samples are hidden." },
 	])(
 		"says that all $count of the samples are hidden",
 		async ({ count, text }) => {
@@ -113,48 +165,44 @@ describe("<RunDetail />", () => {
 			await renderRoute(`/runs/${run.id}`);
 
 			expect(
-				await screen.findByText("No samples that you can read"),
+				await screen.findByText("You don't have access to this run's samples"),
 			).toBeInTheDocument();
 			expect(screen.getByText(text)).toBeInTheDocument();
 			expect(screen.queryByText("No samples yet")).not.toBeInTheDocument();
 		},
 	);
 
-	it.each([
-		{ count: 1, text: "1 sample that you can't read" },
-		{ count: 3, text: "3 samples that you can't read" },
-	])(
-		"says that $count samples are hidden beside the table",
-		async ({ count, text }) => {
-			mockGetRun(run);
-			mockFindInstruments([instrument]);
-			mockFindRunSamples([createFakeSampleMinimal({ name: "Leaf" })], count);
+	it("counts the hidden samples beside the readable ones", async () => {
+		mockGetRun(run);
+		mockFindInstruments([instrument]);
+		mockFindRunSamples([createFakeSampleMinimal({ name: "Leaf" })], 3);
 
-			await renderRoute(`/runs/${run.id}`);
+		await renderRoute(`/runs/${run.id}`);
 
-			expect(
-				await screen.findByRole("link", { name: "Leaf" }),
-			).toBeInTheDocument();
-			expect(screen.getByText(text)).toBeInTheDocument();
-		},
-	);
+		expect(
+			await screen.findByText("1 sample · 3 hidden from you"),
+		).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Leaf" })).toBeInTheDocument();
+	});
 
-	it("attributes a detected run to an upload, dated by first seen", async () => {
+	it("says when a detected run was first seen, without a user", async () => {
 		const firstSeenAt = new Date("2025-03-04T05:06:07.000Z");
-		mockGetRun({ ...run, firstSeenAt });
+		mockGetRun({
+			...run,
+			firstSeenAt,
+			user: createFakeUserNested({ username: "uploader" }),
+		});
 		mockFindInstruments([instrument]);
 		mockFindRunSamples([]);
 
 		await renderRoute(`/runs/${run.id}`);
 
-		expect(
-			await screen.findByText(/uploaded a file from this run, first seen/),
-		).toBeInTheDocument();
+		expect(await screen.findByText(/^First seen/)).toBeInTheDocument();
 		expect(document.querySelector("time")).toHaveAttribute(
 			"datetime",
 			firstSeenAt.toISOString(),
 		);
-		expect(screen.queryByText(/^created/)).not.toBeInTheDocument();
+		expect(screen.queryByText("uploader")).not.toBeInTheDocument();
 	});
 
 	it("says who created a declared run, and when", async () => {
@@ -172,7 +220,7 @@ describe("<RunDetail />", () => {
 		);
 	});
 
-	it("claims an unclaimed run for a member of an owning group", async () => {
+	it("makes a member of an owning group the technician", async () => {
 		mockGetRun(run);
 		mockFindInstruments([{ ...instrument, groups: [group] }]);
 		mockFindRunSamples([]);
@@ -181,14 +229,16 @@ describe("<RunDetail />", () => {
 		await renderRoute(`/runs/${run.id}`, {
 			account: createFakeAccount({ groups: [group] }),
 		});
-		await userEvent.click(await screen.findByRole("button", { name: "Claim" }));
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Set me as technician" }),
+		);
 
 		await waitFor(() =>
 			expect(claimRun).toHaveBeenCalledWith({ data: { runId: run.id } }),
 		);
 	});
 
-	it("says why users outside the owning groups can't claim the run", async () => {
+	it("says who can be the technician to users outside the owning groups", async () => {
 		mockGetRun(run);
 		mockFindInstruments([{ ...instrument, groups: [group] }]);
 		mockFindRunSamples([]);
@@ -198,10 +248,13 @@ describe("<RunDetail />", () => {
 		});
 
 		expect(
-			await screen.findByText("Only members of Bench can claim this run"),
+			await screen.findByText(
+				"None. Only members of Bench can be the technician.",
+			),
 		).toBeInTheDocument();
+		expect(screen.getByText("Person who operated the run")).toBeInTheDocument();
 		expect(
-			screen.queryByRole("button", { name: "Claim" }),
+			screen.queryByRole("button", { name: "Set me as technician" }),
 		).not.toBeInTheDocument();
 	});
 

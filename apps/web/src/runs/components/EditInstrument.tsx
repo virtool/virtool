@@ -111,7 +111,8 @@ function EditInstrumentForm({
 					/>
 					<p className="mt-2 mb-6 text-gray-500 text-sm">
 						Only members of these groups can create samples from the
-						instrument's files and claim its runs. With no groups, everyone can.
+						instrument's files and be the technician of its runs. With no
+						groups, everyone can.
 					</p>
 				</>
 			)}

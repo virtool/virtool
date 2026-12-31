@@ -98,7 +98,7 @@ it("runs list", async () => {
 it("run detail", async () => {
 	mockGetRun(unclaimed);
 	await renderRoute(`/runs/${unclaimed.id}`, { account });
-	await screen.findByRole("button", { name: "Claim" });
+	await screen.findByRole("button", { name: "Set me as technician" });
 	await screen.findByText("Apple 12");
 	await takeShot();
 });

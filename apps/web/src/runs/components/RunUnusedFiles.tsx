@@ -1,32 +1,59 @@
+import { useCheckAdminRoleOrPermission } from "@administration/hooks";
 import { pluralize } from "@app/format";
-import { DEFAULT_PER_PAGE } from "@app/pagination";
 import EmptyValue from "@base/EmptyValue";
 import Link from "@base/Link";
-import { useListFiles } from "@uploads/queries";
+import { useInstrumentGate } from "@runs/hooks";
+import type { Run } from "@virtool/contracts";
 
-/** The number of a run's files that no sample uses, linked to those files. */
-export default function RunUnusedFiles({ runId }: { runId: number }) {
-	// The same query as the first page of the list that the link opens.
-	const { data, isError } = useListFiles(
-		"reads",
-		1,
-		DEFAULT_PER_PAGE,
-		undefined,
-		"descending",
-		runId,
-	);
+type RunUnusedFilesProps = {
+	/** The number of files, or undefined until it loads */
+	count: number | undefined;
 
-	if (!data) {
-		return isError ? <EmptyValue>Could not load files</EmptyValue> : null;
+	/** Whether the number failed to load */
+	isError: boolean;
+	run: Run;
+};
+
+/**
+ * The number of a run's files that no sample uses, with a link to those files.
+ * The link only offers to create samples if the user may.
+ */
+export default function RunUnusedFiles({
+	count,
+	isError,
+	run,
+}: RunUnusedFilesProps) {
+	const { hasPermission } = useCheckAdminRoleOrPermission("create_sample");
+	const { getBlockingGroups, isPending } = useInstrumentGate();
+	const canCreate =
+		hasPermission && getBlockingGroups(run.instrument?.serial).length === 0;
+
+	if (count === undefined && !isError) {
+		return null;
 	}
 
-	if (data.foundCount === 0) {
-		return <EmptyValue>None</EmptyValue>;
+	if (!count) {
+		return (
+			<span className="text-sm">
+				<EmptyValue>
+					{count === undefined ? "Could not load files" : "No unused files"}
+				</EmptyValue>
+			</span>
+		);
 	}
 
 	return (
-		<Link search={{ run: runId }} to="/samples/files">
-			{pluralize(data.foundCount, "file")}
-		</Link>
+		<span className="flex items-center gap-4 text-sm">
+			<span className="text-gray-600">{pluralize(count, "unused file")}</span>
+			{!isPending && (
+				<Link
+					className="font-medium"
+					search={{ run: run.id }}
+					to="/samples/files"
+				>
+					{canCreate ? "Create samples" : "View files"}
+				</Link>
+			)}
+		</span>
 	);
 }

@@ -3,6 +3,7 @@ import { DEFAULT_PER_PAGE } from "@app/pagination";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
 import Link from "@base/Link";
 import ListEmpty from "@base/ListEmpty";
+import ListHeader from "@base/ListHeader";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import Pagination from "@base/Pagination";
 import QueryError from "@base/QueryError";
@@ -14,20 +15,44 @@ import { useListRunSamples } from "@runs/queries";
 import SampleLabel from "@samples/components/Label/SampleLabel";
 import SampleLibraryTypeLabel from "@samples/components/Label/SampleLibraryTypeLabel";
 import WorkflowTags from "@samples/components/WorkflowTags";
+import { useListFiles } from "@uploads/queries";
+import type { Run } from "@virtool/contracts";
 import { FlaskConical } from "lucide-react";
+import RunUnusedFiles from "./RunUnusedFiles";
 
 type RunSamplesProps = {
 	page: number;
-	runId: number;
+	run: Run;
 	setPage: (page: number) => void;
 };
 
-/** The samples made from a run that the user may read, and how many they may not. */
-export default function RunSamples({ page, runId, setPage }: RunSamplesProps) {
+/**
+ * The samples made from a run that the user may read, how many they may not, and
+ * how many of the run's files no sample uses.
+ */
+export default function RunSamples({ page, run, setPage }: RunSamplesProps) {
 	const { data, isError, isPending } = useListRunSamples(
-		runId,
+		run.id,
 		page,
 		DEFAULT_PER_PAGE,
+	);
+
+	// The same query as the first page of the list that `RunUnusedFiles` links to.
+	const { data: files, isError: isFilesError } = useListFiles(
+		"reads",
+		1,
+		DEFAULT_PER_PAGE,
+		undefined,
+		"descending",
+		run.id,
+	);
+
+	const unusedFiles = (
+		<RunUnusedFiles
+			count={files?.foundCount}
+			isError={isFilesError}
+			run={run}
+		/>
 	);
 
 	function renderSamples() {
@@ -39,23 +64,27 @@ export default function RunSamples({ page, runId, setPage }: RunSamplesProps) {
 			return <LoadingPlaceholder />;
 		}
 
-		const unreadable = `${pluralize(data.unreadableCount, "sample")} that you can't read`;
-
 		if (data.foundCount === 0) {
 			return data.unreadableCount > 0 ? (
 				<ListEmpty
-					description={`This run has ${unreadable}.`}
+					description={`${pluralize(data.unreadableCount, "sample is", "samples are")} hidden.`}
 					icon={FlaskConical}
-					title="No samples that you can read"
-				/>
+					title="You don't have access to this run's samples"
+				>
+					{unusedFiles}
+				</ListEmpty>
 			) : (
 				<ListEmpty
 					description="Samples made from this run's files show here."
 					icon={FlaskConical}
 					title="No samples yet"
-				/>
+				>
+					{unusedFiles}
+				</ListEmpty>
 			);
 		}
+
+		const readable = pluralize(data.foundCount, "sample");
 
 		return (
 			<Pagination
@@ -65,6 +94,15 @@ export default function RunSamples({ page, runId, setPage }: RunSamplesProps) {
 				storedPage={data.page}
 			>
 				<BoxGroup>
+					<ListHeader
+						label={
+							data.unreadableCount > 0
+								? `${readable} · ${data.unreadableCount} hidden from you`
+								: readable
+						}
+					>
+						{unusedFiles}
+					</ListHeader>
 					<BoxGroupTable variant="data">
 						<caption className="sr-only">Samples</caption>
 						<TableHead>
@@ -115,9 +153,6 @@ export default function RunSamples({ page, runId, setPage }: RunSamplesProps) {
 						</tbody>
 					</BoxGroupTable>
 				</BoxGroup>
-				{data.unreadableCount > 0 && (
-					<p className="-mt-3 mb-6 text-gray-600 text-sm">{unreadable}</p>
-				)}
 			</Pagination>
 		);
 	}
@@ -126,7 +161,6 @@ export default function RunSamples({ page, runId, setPage }: RunSamplesProps) {
 		<section>
 			<SectionHeader>
 				<h2>Samples</h2>
-				<p>Samples created from the files of this run.</p>
 			</SectionHeader>
 			{renderSamples()}
 		</section>
