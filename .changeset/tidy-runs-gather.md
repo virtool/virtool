@@ -1,6 +1,6 @@
 ---
-
-## virtool: minor
+virtool: minor
+---
 
 Add pages for sequencing runs and instruments
 
