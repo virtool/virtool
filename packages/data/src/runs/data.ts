@@ -1,10 +1,11 @@
 import type { IlluminaHeader } from "@virtool/bio/illumina";
-import type {
-	LibraryType,
-	Run,
-	RunEntry,
-	RunMinimal,
-	RunSearchResult,
+import {
+	hasSufficientAdminRole,
+	type LibraryType,
+	type Run,
+	type RunEntry,
+	type RunMinimal,
+	type RunSearchResult,
 } from "@virtool/contracts";
 import {
 	and,
@@ -21,7 +22,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { isForeignKeyViolation } from "../db/errors";
 import { getPageCount, getPageOffset } from "../db/pagination";
-import type { Db } from "../db/pg";
+import type { Db, DbOrTx } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
 import { groups } from "../db/schema/groups";
 import { instruments } from "../db/schema/instruments";
@@ -102,6 +103,9 @@ export class RunAlreadyClaimedError extends AppError {}
 
 /** Thrown when an owned instrument's run is claimed by a non-member. */
 export class RunClaimForbiddenError extends AppError {}
+
+/** Thrown when a user may not change the technician of a run. */
+export class RunTechnicianForbiddenError extends AppError {}
 
 const technicians = alias(users, "technicians");
 
@@ -254,7 +258,7 @@ async function getRunInstrumentId(
 
 /** A run on an owned instrument may only have a technician from an owning group. */
 async function assertCanBeTechnician(
-	db: Db,
+	db: DbOrTx,
 	userId: number,
 	instrumentId: number | null,
 ): Promise<void> {
@@ -263,6 +267,33 @@ async function assertCanBeTechnician(
 		!(await canCreateFromInstrument(db, userId, instrumentId))
 	) {
 		throw new RunClaimForbiddenError();
+	}
+}
+
+/**
+ * The technician of a run on an owned instrument may only be changed by a member
+ * of an owning group, the current technician, or an administrator.
+ */
+async function assertCanChangeTechnician(
+	db: DbOrTx,
+	actorId: number,
+	{ instrumentId, technicianId }: Pick<RunRow, "instrumentId" | "technicianId">,
+): Promise<void> {
+	if (
+		instrumentId === null ||
+		technicianId === actorId ||
+		(await canCreateFromInstrument(db, actorId, instrumentId))
+	) {
+		return;
+	}
+
+	const [actor] = await db
+		.select({ administratorRole: users.administratorRole })
+		.from(users)
+		.where(eq(users.id, actorId));
+
+	if (!actor || !hasSufficientAdminRole("base", actor.administratorRole)) {
+		throw new RunTechnicianForbiddenError();
 	}
 }
 
@@ -483,37 +514,53 @@ export async function upsertInstrumentAndRun(
 	return { instrumentId, runId: existing.id };
 }
 
+/**
+ * Update a run on behalf of `actorId`. Any user may change a run, but only some
+ * may change the technician of a run on an owned instrument. The new technician
+ * must be in an owning group, whoever chooses them.
+ */
 export async function updateRun(
 	db: Db,
 	runId: number,
 	values: UpdateRunValues,
+	actorId: number,
 ): Promise<Run> {
 	if (Object.keys(values).length === 0) {
 		return getRun(db, runId);
 	}
 
-	if (typeof values.technicianId === "number") {
-		await assertCanBeTechnician(
-			db,
-			values.technicianId,
-			await getRunInstrumentId(db, runId),
-		);
-	}
-
-	let updated: { id: number }[] = [];
-
 	try {
-		updated = await db
-			.update(runs)
-			.set({ ...values, updatedAt: new Date() })
-			.where(eq(runs.id, runId))
-			.returning({ id: runs.id });
+		await db.transaction(async (tx) => {
+			// The current technician may change the run, so the row stays locked
+			// from the check to the update. A claim or handover can't come between.
+			const [run] = await tx
+				.select({
+					instrumentId: runs.instrumentId,
+					technicianId: runs.technicianId,
+				})
+				.from(runs)
+				.where(eq(runs.id, runId))
+				.for("no key update");
+
+			if (!run) {
+				throw new RunNotFoundError();
+			}
+
+			if (values.technicianId !== undefined) {
+				await assertCanChangeTechnician(tx, actorId, run);
+			}
+
+			if (typeof values.technicianId === "number") {
+				await assertCanBeTechnician(tx, values.technicianId, run.instrumentId);
+			}
+
+			await tx
+				.update(runs)
+				.set({ ...values, updatedAt: new Date() })
+				.where(eq(runs.id, runId));
+		});
 	} catch (error) {
 		mapRunReferenceError(error);
-	}
-
-	if (updated.length === 0) {
-		throw new RunNotFoundError();
 	}
 
 	await emit("runs", runId, "update");

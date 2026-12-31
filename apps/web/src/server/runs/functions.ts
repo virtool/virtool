@@ -13,6 +13,7 @@ import {
 	RunAlreadyClaimedError,
 	RunClaimForbiddenError,
 	RunNotFoundError,
+	RunTechnicianForbiddenError,
 	RunTechnicianNotFoundError,
 	updateRun,
 } from "@virtool/data/runs/data";
@@ -56,6 +57,12 @@ function rethrowAsHttp(err: unknown): never {
 	if (err instanceof RunClaimForbiddenError) {
 		throw new ClientError(
 			"The technician must be a member of a group that owns the instrument.",
+			403,
+		);
+	}
+	if (err instanceof RunTechnicianForbiddenError) {
+		throw new ClientError(
+			"Only administrators, the current technician, and members of a group that owns the instrument can change the technician.",
 			403,
 		);
 	}
@@ -113,10 +120,11 @@ export const updateRunFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(updateRunSchema)
 	.handler(async ({ context, data }) => {
+		const { userId } = context.principal;
 		const { runId, ...values } = data;
 		try {
-			await updateRun(db, runId, values);
-			return await getRunForUser(runId, context.principal.userId);
+			await updateRun(db, runId, values, userId);
+			return await getRunForUser(runId, userId);
 		} catch (err) {
 			return rethrowAsHttp(err);
 		}

@@ -12,6 +12,7 @@ import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import QueryError from "@base/QueryError";
 import SaveButton from "@base/SaveButton";
 import Select, { SelectButton, SelectContent, SelectItem } from "@base/Select";
+import { useTechnicianGate } from "@runs/hooks";
 import { useFetchInstruments, useUpdateRun } from "@runs/queries";
 import { getGroupNames } from "@runs/utils";
 import { useListUsers } from "@users/queries";
@@ -54,6 +55,11 @@ function EditRunForm({ onClose, run, users }: EditRunFormProps) {
 	const { data: instruments } = useFetchInstruments();
 	const owners =
 		instruments?.find((item) => item.id === run.instrument?.id)?.groups ?? [];
+	const { blockingGroups, isPending: isPendingGate } = useTechnicianGate(run);
+	const canChangeTechnician = !isPendingGate && blockingGroups.length === 0;
+	const currentTechnician = run.technician
+		? String(run.technician.id)
+		: noTechnician;
 	const {
 		control,
 		formState: { dirtyFields, errors },
@@ -62,21 +68,23 @@ function EditRunForm({ onClose, run, users }: EditRunFormProps) {
 	} = useForm<EditRunFormValues>({
 		defaultValues: {
 			name: run.name,
-			technician: run.technician ? String(run.technician.id) : noTechnician,
+			technician: currentTechnician,
 		},
 	});
 
 	// Only changed fields are sent, so a save doesn't undo a claim that someone
-	// made while the dialog was open.
+	// made while the dialog was open. A technician picked before the user lost the
+	// right to change it is left out, so the name can still be saved.
 	function onSubmit({ name, technician }: EditRunFormValues) {
 		mutation.mutate(
 			{
 				name: dirtyFields.name ? name : undefined,
-				technicianId: dirtyFields.technician
-					? technician === noTechnician
-						? null
-						: Number(technician)
-					: undefined,
+				technicianId:
+					canChangeTechnician && dirtyFields.technician
+						? technician === noTechnician
+							? null
+							: Number(technician)
+						: undefined,
 			},
 			{ onSuccess: onClose },
 		);
@@ -102,9 +110,13 @@ function EditRunForm({ onClose, run, users }: EditRunFormProps) {
 				control={control}
 				name="technician"
 				render={({ field: { onChange, value } }) => (
-					<Field>
+					<Field data-disabled={!canChangeTechnician}>
 						<FieldLabel>Technician</FieldLabel>
-						<Select onValueChange={onChange} value={value}>
+						<Select
+							disabled={!canChangeTechnician}
+							onValueChange={onChange}
+							value={canChangeTechnician ? value : currentTechnician}
+						>
 							<SelectButton className="w-full normal-case" icon={ChevronDown} />
 							<SelectContent>
 								<SelectItem value={noTechnician}>None</SelectItem>
@@ -121,7 +133,9 @@ function EditRunForm({ onClose, run, users }: EditRunFormProps) {
 						</Select>
 						{owners.length > 0 && (
 							<FieldDescription>
-								{`Only members of ${getGroupNames(owners)} can be the technician, because they own the instrument.`}
+								{blockingGroups.length > 0
+									? `Only administrators, the current technician, and members of ${getGroupNames(blockingGroups)} can change the technician.`
+									: `Only members of ${getGroupNames(owners)} can be the technician, because they own the instrument.`}
 							</FieldDescription>
 						)}
 					</Field>

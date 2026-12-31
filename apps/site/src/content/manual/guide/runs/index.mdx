@@ -33,7 +33,8 @@ files. To see the files from every run again, click **Show all files**.
 
 ## Set the technician
 
-The technician is the person who operated the run. The technician gets no extra rights.
+The technician is the person who operated the run. The only right that the technician
+gets is to change the technician of that run.
 
 - To become the technician of a run that has none, open the run and click **Claim**.
 - To choose a different user, click **modify** beside the name of the run and select a
@@ -41,6 +42,17 @@ The technician is the person who operated the run. The technician gets no extra 
 
 If groups own the instrument, only their members can be the technician. The page of the
 run names these groups in place of **Claim** if you aren't in one.
+
+Only these users can choose a different technician or remove the technician when groups
+own the instrument:
+
+- Members of the owning groups.
+- The current technician, even if they have left the group.
+- Administrators. They can choose a member, but they can't choose themselves or claim a
+  run unless they are also a member.
+
+If no groups own the instrument, or the run has no instrument yet, everyone can change
+the technician. Everyone can change the name of any run.
 
 ## Manage instruments
 

@@ -17,6 +17,7 @@ import {
 import { mockFindUploads } from "@tests/server-fn/uploads";
 import { mockListUsers } from "@tests/server-fn/users";
 import { renderRoute } from "@tests/setup";
+import type { Instrument } from "@virtool/contracts";
 import { beforeEach, describe, expect, it } from "vitest";
 
 describe("<RunDetail />", () => {
@@ -159,7 +160,9 @@ describe("<RunDetail />", () => {
 		mockFindRunSamples([]);
 		mockListUsers([]);
 
-		await renderRoute(`/runs/${run.id}`);
+		await renderRoute(`/runs/${run.id}`, {
+			account: createFakeAccount({ groups: [group] }),
+		});
 		await userEvent.click(
 			await screen.findByRole("button", { name: "modify" }),
 		);
@@ -170,6 +173,104 @@ describe("<RunDetail />", () => {
 			"Only members of Bench can be the technician, because they own the instrument.",
 		);
 	});
+
+	it("lets a user who can't change the technician save the name", async () => {
+		mockGetRun(run);
+		mockFindInstruments([{ ...instrument, groups: [group] }]);
+		mockFindRunSamples([]);
+		mockListUsers([]);
+		const updateRun = mockUpdateRun(run);
+
+		await renderRoute(`/runs/${run.id}`, {
+			account: createFakeAccount({ administratorRole: null, groups: [] }),
+		});
+		await userEvent.click(
+			await screen.findByRole("button", { name: "modify" }),
+		);
+
+		const technician = await screen.findByRole("combobox", {
+			name: "Technician",
+		});
+		expect(technician).toBeDisabled();
+		expect(technician).toHaveAccessibleDescription(
+			"Only administrators, the current technician, and members of Bench can change the technician.",
+		);
+
+		const name = screen.getByRole("textbox", { name: "Name" });
+		await userEvent.clear(name);
+		await userEvent.type(name, "Autumn");
+		await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+		await waitFor(() =>
+			expect(updateRun).toHaveBeenCalledWith({
+				data: { runId: run.id, name: "Autumn", technicianId: undefined },
+			}),
+		);
+	});
+
+	it("keeps the technician disabled until the instruments load", async () => {
+		let resolveInstruments: (instruments: Instrument[]) => void = () =>
+			undefined;
+		mockGetRun(run);
+		mockFindInstruments([]).mockReturnValue(
+			new Promise<Instrument[]>((resolve) => {
+				resolveInstruments = resolve;
+			}),
+		);
+		mockFindRunSamples([]);
+		mockListUsers([]);
+
+		await renderRoute(`/runs/${run.id}`);
+		await userEvent.click(
+			await screen.findByRole("button", { name: "modify" }),
+		);
+
+		const technician = await screen.findByRole("combobox", {
+			name: "Technician",
+		});
+		expect(technician).toBeDisabled();
+		expect(screen.getByRole("textbox", { name: "Name" })).toBeEnabled();
+
+		resolveInstruments([instrument]);
+
+		await waitFor(() => expect(technician).toBeEnabled());
+	});
+
+	it.each([
+		{ administratorRole: null, isTechnician: true, who: "current technician" },
+		{
+			administratorRole: "base" as const,
+			isTechnician: false,
+			who: "administrator",
+		},
+	])(
+		"lets the $who outside the owning groups change the technician",
+		async ({ administratorRole, isTechnician }) => {
+			const account = createFakeAccount({ administratorRole, groups: [] });
+			mockGetRun({
+				...run,
+				technician: createFakeUserNested(
+					isTechnician ? { id: account.id } : {},
+				),
+			});
+			mockFindInstruments([{ ...instrument, groups: [group] }]);
+			mockFindRunSamples([]);
+			mockListUsers([]);
+
+			await renderRoute(`/runs/${run.id}`, { account });
+			await userEvent.click(
+				await screen.findByRole("button", { name: "modify" }),
+			);
+
+			const technician = await screen.findByRole("combobox", {
+				name: "Technician",
+			});
+			await waitFor(() => expect(technician).toBeEnabled());
+			expect(technician).toHaveAccessibleDescription(
+				"Only members of Bench can be the technician, because they own the instrument.",
+			);
+		},
+	);
 
 	it("sets the technician without sending the unchanged name", async () => {
 		const technician = createFakeUserNested({ kind: "human", username: "bob" });

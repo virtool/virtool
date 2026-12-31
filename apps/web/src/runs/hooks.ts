@@ -1,5 +1,6 @@
 import { useFetchAccount } from "@account/account";
-import type { GroupMinimal } from "@virtool/contracts";
+import { useCheckAdminRole } from "@administration/hooks";
+import type { GroupMinimal, Run } from "@virtool/contracts";
 import { useFetchInstruments } from "./queries";
 import { getBlockingGroups } from "./utils";
 
@@ -33,5 +34,40 @@ export function useInstrumentGate(): InstrumentGate {
 				: [];
 		},
 		isPending: isPendingAccount || isPendingInstruments,
+	};
+}
+
+/** Whether the signed-in user may change the technician of a run. */
+export type TechnicianGate = {
+	/**
+	 * The owning groups that keep the user from changing the technician, or an
+	 * empty list when the user may change it.
+	 */
+	blockingGroups: GroupMinimal[];
+
+	isPending: boolean;
+};
+
+/**
+ * Check whether the signed-in user may change the technician of a run. Unlike a
+ * claim, administrators and the current technician are exempt from the ownership
+ * rule. The server enforces the same rule.
+ */
+export function useTechnicianGate(
+	run: Pick<Run, "instrument" | "technician">,
+): TechnicianGate {
+	const { data: account } = useFetchAccount();
+	const { hasPermission: isAdministrator } = useCheckAdminRole("base");
+	const { getBlockingGroups, isPending } = useInstrumentGate();
+
+	const isTechnician =
+		account !== undefined && account.id === run.technician?.id;
+
+	return {
+		blockingGroups:
+			isAdministrator || isTechnician
+				? []
+				: getBlockingGroups(run.instrument?.serial),
+		isPending,
 	};
 }

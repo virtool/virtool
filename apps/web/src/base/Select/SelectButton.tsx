@@ -48,6 +48,7 @@ export default function SelectButton({
 				inputFocusClasses,
 				inputInvalidClasses,
 				"data-[placeholder]:text-gray-500",
+				"disabled:cursor-not-allowed disabled:opacity-50",
 				className,
 			)}
 			data-slot="select-trigger"

@@ -164,6 +164,43 @@ describe("updateRun", () => {
 		expect(set.technician?.id).toBe(userId);
 		expect(cleared.technician).toBeNull();
 	});
+
+	it("applies the caller's identity and role to a technician change", async () => {
+		const memberId = await signIn(db, getRequest, { username: "member" });
+		const { instrumentId, runId } = await upsertInstrumentAndRun(
+			db,
+			identity,
+			memberId,
+		);
+		const groupId = await seedGroup(db, { name: "bench" });
+		await addToGroup(db, memberId, groupId);
+		await updateInstrument(db, instrumentId, { groups: [groupId] });
+		const data = { runId, technicianId: memberId };
+
+		await signIn(db, getRequest, { username: "outsider" });
+
+		await expect(call("updateRunFn", data)).rejects.toMatchObject({
+			message:
+				"Only administrators, the current technician, and members of a group that owns the instrument can change the technician.",
+			status: 403,
+		});
+
+		const administratorId = await signIn(db, getRequest, {
+			administratorRole: "base",
+			username: "administrator",
+		});
+
+		await expect(call("updateRunFn", data)).resolves.toMatchObject({
+			technician: { id: memberId },
+		});
+		await expect(
+			call("updateRunFn", { runId, technicianId: administratorId }),
+		).rejects.toMatchObject({
+			message:
+				"The technician must be a member of a group that owns the instrument.",
+			status: 403,
+		});
+	});
 });
 
 describe("findRunSamples", () => {

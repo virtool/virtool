@@ -1,5 +1,13 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+} from "vitest";
 import { seedUser } from "../auth/test/fixtures";
 import type { Db } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
@@ -14,6 +22,7 @@ import { addToGroup, seedGroup } from "../groups/test/fixtures";
 import { updateInstrument } from "../instruments/data";
 import { resolveSampleActor } from "../samples/data";
 import { collectFrames } from "../test/frames";
+import { getBackendPid, waitForLockWait } from "../test/locks";
 import {
 	type CreateRunValues,
 	claimRun,
@@ -25,6 +34,7 @@ import {
 	RunClaimForbiddenError,
 	RunGroupNotFoundError,
 	RunNotFoundError,
+	RunTechnicianForbiddenError,
 	RunTechnicianNotFoundError,
 	updateRun,
 	upsertInstrumentAndRun,
@@ -255,7 +265,7 @@ describe("findRuns", () => {
 		);
 		await updateInstrument(db, instrumentId, { name: "Hall" });
 		// The detected name starts with the serial, which would match on its own.
-		await updateRun(db, runId, { name: "Autumn" });
+		await updateRun(db, runId, { name: "Autumn" }, userId);
 
 		for (const term of ["hall", "m012"]) {
 			const found = await findRuns(db, { page: 1, perPage: 25, term });
@@ -391,8 +401,13 @@ describe("updateRun", () => {
 		const technicianId = await seedUser(db, { username: "tech" });
 		const { id } = await createRun(db, values());
 
-		const set = await updateRun(db, id, { technicianId, name: "Renamed" });
-		const cleared = await updateRun(db, id, { technicianId: null });
+		const set = await updateRun(
+			db,
+			id,
+			{ technicianId, name: "Renamed" },
+			userId,
+		);
+		const cleared = await updateRun(db, id, { technicianId: null }, userId);
 
 		expect(set.technician).toEqual({
 			id: technicianId,
@@ -405,10 +420,10 @@ describe("updateRun", () => {
 
 	it("throws when the run does not exist", async () => {
 		await expect(
-			updateRun(db, 987654, { name: "Gone" }),
+			updateRun(db, 987654, { name: "Gone" }, userId),
 		).rejects.toBeInstanceOf(RunNotFoundError);
 		await expect(
-			updateRun(db, 987654, { technicianId: userId }),
+			updateRun(db, 987654, { technicianId: userId }, userId),
 		).rejects.toBeInstanceOf(RunNotFoundError);
 	});
 
@@ -424,15 +439,20 @@ describe("updateRun", () => {
 		await updateInstrument(db, instrumentId, { groups: [bench] });
 
 		await expect(
-			updateRun(db, runId, { technicianId: outsider }),
+			updateRun(db, runId, { technicianId: outsider }, userId),
 		).rejects.toBeInstanceOf(RunClaimForbiddenError);
 		expect((await getRun(db, runId)).technician).toBeNull();
 
-		const assigned = await updateRun(db, runId, { technicianId: userId });
+		const assigned = await updateRun(
+			db,
+			runId,
+			{ technicianId: userId },
+			userId,
+		);
 
 		expect(assigned.technician?.id).toBe(userId);
 
-		const cleared = await updateRun(db, runId, { technicianId: null });
+		const cleared = await updateRun(db, runId, { technicianId: null }, userId);
 
 		expect(cleared.technician).toBeNull();
 	});
@@ -441,13 +461,185 @@ describe("updateRun", () => {
 		const outsider = await seedUser(db, { username: "bob" });
 		const { id } = await createRun(db, values());
 
-		const assigned = await updateRun(db, id, { technicianId: outsider });
+		const assigned = await updateRun(
+			db,
+			id,
+			{ technicianId: outsider },
+			userId,
+		);
 
 		expect(assigned.technician).toEqual({
 			id: outsider,
 			username: "bob",
 			kind: "human",
 		});
+	});
+});
+
+describe("technician changes", () => {
+	let bench: number;
+	let member: number;
+	let outsider: number;
+	let runId: number;
+
+	beforeEach(async () => {
+		bench = await seedGroup(db, { name: "bench" });
+		member = await seedUser(db, { username: "member" });
+		outsider = await seedUser(db, { username: "outsider" });
+		await addToGroup(db, member, bench);
+		await addToGroup(db, userId, bench);
+		const created = await upsertInstrumentAndRun(db, identity, userId);
+		runId = created.runId;
+		await updateInstrument(db, created.instrumentId, { groups: [bench] });
+	});
+
+	async function setTechnician(technicianId: number | null) {
+		await db.update(runs).set({ technicianId }).where(eq(runs.id, runId));
+	}
+
+	async function change(actorId: number, technicianId: number | null) {
+		const run = await updateRun(db, runId, { technicianId }, actorId);
+		return run.technician?.id ?? null;
+	}
+
+	it("lets a member set, replace, and clear the technician", async () => {
+		expect(await change(member, member)).toBe(member);
+		expect(await change(member, userId)).toBe(userId);
+		expect(await change(member, null)).toBeNull();
+	});
+
+	it("refuses an outsider who sets, replaces, or clears", async () => {
+		await expect(change(outsider, member)).rejects.toBeInstanceOf(
+			RunTechnicianForbiddenError,
+		);
+		await expect(change(outsider, outsider)).rejects.toBeInstanceOf(
+			RunTechnicianForbiddenError,
+		);
+
+		await setTechnician(userId);
+
+		await expect(change(outsider, member)).rejects.toBeInstanceOf(
+			RunTechnicianForbiddenError,
+		);
+		await expect(change(outsider, null)).rejects.toBeInstanceOf(
+			RunTechnicianForbiddenError,
+		);
+		expect((await getRun(db, runId)).technician?.id).toBe(userId);
+	});
+
+	it("changes nothing and emits nothing when refused", async () => {
+		const frames = await collectFrames(database.client, async () => {
+			await expect(
+				updateRun(db, runId, { name: "New", technicianId: member }, outsider),
+			).rejects.toBeInstanceOf(RunTechnicianForbiddenError);
+		});
+
+		expect(frames).toEqual([]);
+		expect((await getRun(db, runId)).name).not.toBe("New");
+	});
+
+	it("lets the current technician hand over after leaving the group", async () => {
+		await setTechnician(outsider);
+
+		expect(await change(outsider, member)).toBe(member);
+		await expect(change(outsider, null)).rejects.toBeInstanceOf(
+			RunTechnicianForbiddenError,
+		);
+	});
+
+	it("lets the current technician clear after leaving the group", async () => {
+		await setTechnician(outsider);
+
+		expect(await change(outsider, null)).toBeNull();
+	});
+
+	it("lets an administrator choose a member, but not themselves", async () => {
+		const administrator = await seedUser(db, {
+			administratorRole: "base",
+			username: "administrator",
+		});
+
+		expect(await change(administrator, member)).toBe(member);
+		await expect(change(administrator, administrator)).rejects.toBeInstanceOf(
+			RunClaimForbiddenError,
+		);
+		expect(await change(administrator, null)).toBeNull();
+		await expect(claimRun(db, runId, administrator)).rejects.toBeInstanceOf(
+			RunClaimForbiddenError,
+		);
+	});
+
+	it("lets anyone change a run on an unowned instrument", async () => {
+		const { runId: unowned } = await upsertInstrumentAndRun(
+			db,
+			{ ...identity, instrument: "M09999" },
+			userId,
+		);
+
+		for (const technicianId of [member, outsider, null]) {
+			const run = await updateRun(db, unowned, { technicianId }, outsider);
+
+			expect(run.technician?.id ?? null).toBe(technicianId);
+		}
+	});
+
+	it("lets anyone change a run without an instrument", async () => {
+		const { id } = await createRun(db, values());
+
+		for (const technicianId of [member, outsider, null]) {
+			const run = await updateRun(db, id, { technicianId }, outsider);
+
+			expect(run.technician?.id ?? null).toBe(technicianId);
+		}
+	});
+
+	it("lets an outsider rename a run", async () => {
+		await setTechnician(member);
+
+		const run = await updateRun(
+			db,
+			runId,
+			{ name: "Renamed", technicianId: undefined },
+			outsider,
+		);
+
+		expect(run.name).toBe("Renamed");
+		expect(run.technician?.id).toBe(member);
+	});
+
+	it("checks the technician left by a handover that was in progress", async () => {
+		await setTechnician(outsider);
+
+		const holder = database.connect();
+		const waiter = database.connect();
+		const polling = new AbortController();
+		onTestFinished(async () => {
+			polling.abort();
+			await Promise.all([holder.close(), waiter.close()]);
+		});
+		const waiterPid = await getBackendPid(waiter.db);
+
+		// The outcome is wrapped, so the transaction does not wait for it.
+		const { outcome } = await holder.db.transaction(async (tx) => {
+			await tx
+				.update(runs)
+				.set({ technicianId: member })
+				.where(eq(runs.id, runId));
+
+			const outcome = Promise.allSettled([
+				updateRun(waiter.db, runId, { technicianId: null }, outsider),
+			]);
+			await waitForLockWait(db, waiterPid, polling.signal);
+
+			return { outcome };
+		});
+		const [result] = await outcome;
+
+		expect(result).toMatchObject({
+			reason: expect.any(RunTechnicianForbiddenError),
+			status: "rejected",
+		});
+		expect((await getRun(db, runId)).technician?.id).toBe(member);
 	});
 });
 
