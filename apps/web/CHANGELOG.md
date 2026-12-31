@@ -1,3 +1,9 @@
+## 42.76.1 (2026-12-31)
+
+### Maintenance
+
+- Update vulnerable dependencies ([#4255](https://github.com/virtool/virtool/pull/4255))
+
 ## 42.76.0 (2026-12-30)
 
 ### Features
