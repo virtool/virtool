@@ -141,7 +141,7 @@ describe("<ReadSelector>", () => {
 				screen
 					.getAllByRole("heading", { level: 3 })
 					.map((heading) => heading.textContent),
-			).toEqual(["Run 1", "Run 2", "No detected run"]);
+			).toEqual(["Run 1", "Run 2", "No run detected"]);
 			expect(screen.getAllByRole("button", { name: /leaf_R1/ })).toHaveLength(
 				2,
 			);

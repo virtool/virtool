@@ -90,7 +90,9 @@ export default function UploadItem({
 				)}
 				{note && <p className="font-normal text-gray-600 text-sm">{note}</p>}
 			</td>
-			<td>{user === null ? "Retrieved" : <UserLabel user={user} />}</td>
+			<td className="wrap-anywhere">
+				{user === null ? "Retrieved" : <UserLabel user={user} />}
+			</td>
 			<td className="whitespace-nowrap">
 				<Time time={createdAt} />
 			</td>

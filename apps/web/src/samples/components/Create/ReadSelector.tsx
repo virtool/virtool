@@ -170,7 +170,7 @@ export default function ReadSelector({
 							? getBlockingGroups(files[0]?.header?.instrument)
 							: [],
 						key: `run:${runKey}`,
-						name: run?.name ?? "No detected run",
+						name: run?.name ?? "No run detected",
 					},
 					...rowEntries,
 				]
