@@ -89,6 +89,24 @@ describe("<RunList />", () => {
 		});
 	});
 
+	it("returns to the last page when the requested page is empty", async () => {
+		const findRuns = mockFindRuns([]);
+		findRuns.mockImplementation(async ({ data: { page } }) => ({
+			foundCount: 25,
+			items: page === 1 ? [createFakeRun({ name: "Spring" })] : [],
+			page,
+			pageCount: 1,
+			perPage: 25,
+			totalCount: 26,
+		}));
+		const { router } = await renderRoute("/runs?page=2&users=5");
+
+		expect(
+			await screen.findByRole("link", { name: "Spring" }),
+		).toBeInTheDocument();
+		expect(router.state.location.searchStr).toBe("?users=5");
+	});
+
 	it("has nothing to clear when there are no runs", async () => {
 		mockFindRuns([]);
 		await renderRoute("/runs");

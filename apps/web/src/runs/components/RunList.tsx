@@ -120,7 +120,7 @@ export default function RunList({
 				term={term}
 			/>
 
-			{data.items.length === 0 ? (
+			{data.foundCount === 0 ? (
 				<ListEmpty
 					description={
 						isFiltered
