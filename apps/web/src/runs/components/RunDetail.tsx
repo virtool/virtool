@@ -39,7 +39,9 @@ function ClaimRun({ runId, serial }: { runId: number; serial?: string }) {
 	}
 
 	return (
+		// The negative margin keeps the button from making its row taller.
 		<Button
+			className="-my-1"
 			disabled={mutation.isPending}
 			onClick={() => mutation.mutate()}
 			size="small"
