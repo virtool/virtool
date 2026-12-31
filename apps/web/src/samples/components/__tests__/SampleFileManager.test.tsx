@@ -28,6 +28,7 @@ async function renderFiles(files: Upload[]) {
 		<SampleFileManager
 			direction="descending"
 			labels={[]}
+			onClearRun={vi.fn()}
 			page={1}
 			setPage={vi.fn()}
 			setSort={vi.fn()}

@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createFakeAccount } from "@tests/fake/account";
+import { createFakeFile } from "@tests/fake/files";
 import { createFakeGroupMinimal } from "@tests/fake/groups";
 import { createFakeInstrument, createFakeRun } from "@tests/fake/runs";
 import { createFakeSampleMinimal } from "@tests/fake/samples";
@@ -12,14 +13,47 @@ import {
 	mockGetRun,
 	mockUpdateRun,
 } from "@tests/server-fn/runs";
+import { mockFindUploads } from "@tests/server-fn/uploads";
 import { mockListUsers } from "@tests/server-fn/users";
 import { renderRoute } from "@tests/setup";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 describe("<RunDetail />", () => {
 	const group = createFakeGroupMinimal({ name: "Bench" });
 	const instrument = createFakeInstrument({ name: "Hall MiSeq" });
 	const run = createFakeRun({ instrument, name: "Spring" });
+
+	beforeEach(() => {
+		mockFindUploads([]);
+	});
+
+	it("links the count of unused files to the filtered Files page", async () => {
+		mockGetRun(run);
+		mockFindInstruments([instrument]);
+		mockFindRunSamples([]);
+		const findUploads = mockFindUploads([createFakeFile(), createFakeFile()]);
+
+		await renderRoute(`/runs/${run.id}`);
+
+		expect(
+			await screen.findByRole("link", { name: "2 files" }),
+		).toHaveAttribute("href", `/samples/files?run=${run.id}`);
+		expect(findUploads).toHaveBeenCalledWith({
+			data: expect.objectContaining({ runId: run.id, uploadType: "reads" }),
+		});
+	});
+
+	it("shows no link when the run has no unused files", async () => {
+		mockGetRun(run);
+		mockFindInstruments([instrument]);
+		mockFindRunSamples([]);
+
+		await renderRoute(`/runs/${run.id}`);
+
+		expect(
+			await screen.findByRole("row", { name: "Unused Files None" }),
+		).toBeInTheDocument();
+	});
 
 	it("shows the run and its samples", async () => {
 		const sample = createFakeSampleMinimal({ name: "Leaf" });

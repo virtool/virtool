@@ -15,8 +15,10 @@ import {
 import { seedUser } from "../auth/test/fixtures";
 import type { Db, DbOrTx, PgClient } from "../db/pg";
 import { takeFirstOrThrow } from "../db/rows";
+import { instruments } from "../db/schema/instruments";
 import { jobs } from "../db/schema/jobs";
 import { legacyReferences } from "../db/schema/references";
+import { runs } from "../db/schema/runs";
 import { sampleReads } from "../db/schema/samples";
 import { subtractions } from "../db/schema/subtractions";
 import { tasks } from "../db/schema/tasks";
@@ -24,6 +26,7 @@ import { type UploadRow, uploads as uploadsTable } from "../db/schema/uploads";
 import { users } from "../db/schema/users";
 import { createTestDatabase, type TestDatabase } from "../db/test/fixtures";
 import { createEmitter } from "../events/emit";
+import { upsertInstrumentAndRun } from "../runs/data";
 import {
 	createSubtraction,
 	SubtractionUploadNotFoundError,
@@ -77,6 +80,8 @@ beforeEach(async () => {
 	await db.delete(jobs);
 	await db.delete(uploadsTable);
 	await db.delete(tasks);
+	await db.delete(runs);
+	await db.delete(instruments);
 	await db.delete(users);
 });
 
@@ -354,6 +359,43 @@ describe("findUploads", () => {
 			username: "alice",
 			kind: "human",
 		});
+	});
+
+	it("filters by run, counting only its unclaimed uploads", async () => {
+		const userId = await seedUser(db);
+		const identity = { flowcell: "A1B2C", instrument: "M1", runNumber: 7 };
+		const { runId } = await upsertInstrumentAndRun(db, identity, userId);
+		await upsertInstrumentAndRun(db, { ...identity, runNumber: 8 }, userId);
+
+		const header = {
+			headerFlowcell: "A1B2C",
+			headerInstrument: "M1",
+			headerLane: 1,
+			headerRunNumber: 7,
+		};
+		const first = await seedUpload(userId, header);
+		const second = await seedUpload(userId, header);
+		const claimed = await seedUpload(userId, header);
+		await seedPendingRead(claimed.id);
+		await seedUpload(userId, { ...header, headerRunNumber: 8 });
+		await seedUpload(userId);
+
+		const result = await findUploads(db, { page: 1, perPage: 1, runId });
+
+		expect(result.items.map((upload) => upload.run?.id)).toEqual([runId]);
+		expect([first.id, second.id]).toContain(result.items[0]?.id);
+		expect(result.foundCount).toBe(2);
+		expect(result.pageCount).toBe(2);
+		expect(result.totalCount).toBe(4);
+	});
+
+	it("finds nothing for a run that does not exist", async () => {
+		await seedUpload(await seedUser(db));
+
+		const result = await findUploads(db, { page: 1, perPage: 25, runId: 404 });
+
+		expect(result.items).toEqual([]);
+		expect(result.foundCount).toBe(0);
 	});
 
 	describe("sorting", () => {

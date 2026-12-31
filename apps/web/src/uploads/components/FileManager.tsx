@@ -1,6 +1,7 @@
 import { useFetchAccount } from "@account/account";
 import { checkAdminRoleOrPermissionsFromAccount } from "@administration/utils";
 import { byteSize, pluralize } from "@app/format";
+import { DEFAULT_PER_PAGE } from "@app/pagination";
 import Alert from "@base/Alert";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
 import Button from "@base/Button";
@@ -48,6 +49,9 @@ export type FileManagerProps = {
 	/* The type of file accepted. */
 	fileType: UploadType;
 
+	/* Describes the filter on the list, shown above it. */
+	filter?: ReactNode;
+
 	/* A note shown under the upload prompt, describing the accepted file types. */
 	hint?: ReactNode;
 
@@ -73,6 +77,9 @@ export type FileManagerProps = {
 		context: SelectionContext,
 	) => ReactNode;
 
+	/* Limits the list to the files of one run. */
+	runId?: number;
+
 	setPage?: (page: number) => void;
 
 	setSort?: (sort: UploadSortField, direction: SortDirection) => void;
@@ -85,12 +92,14 @@ export function FileManager({
 	accept,
 	direction = "descending",
 	fileType,
+	filter,
 	hint,
 	page = 1,
 	regex,
 	renderItemAction,
 	renderItemNote,
 	renderSelectionAction,
+	runId,
 	setPage = () => {},
 	setSort = () => {},
 	sort,
@@ -104,7 +113,7 @@ export function FileManager({
 		data: files,
 		isPending: isPendingFiles,
 		isError: isErrorFiles,
-	} = useListFiles(fileType, page, 25, sort, direction);
+	} = useListFiles(fileType, page, DEFAULT_PER_PAGE, sort, direction, runId);
 
 	// The uploads themselves are held, not just their ids, so a selection made on
 	// one page survives paging away from it.
@@ -180,6 +189,16 @@ export function FileManager({
 		.map((item) => files.items.find((file) => file.id === item.id) ?? item)
 		.filter((item) => item.state === "ready");
 
+	function getEmptyDescription(): string {
+		if (runId !== undefined) {
+			return "There are no unused files from this run.";
+		}
+
+		return canUpload
+			? "Upload a file to get started."
+			: "No files have been uploaded yet.";
+	}
+
 	function handleSort(field: UploadSortField) {
 		setSort(field, nextSortDirection(field, sort, direction));
 	}
@@ -222,13 +241,11 @@ export function FileManager({
 				</Alert>
 			)}
 
+			{filter}
+
 			{files.foundCount === 0 ? (
 				<ListEmpty
-					description={
-						canUpload
-							? "Upload a file to get started."
-							: "No files have been uploaded yet."
-					}
+					description={getEmptyDescription()}
 					icon={FileUp}
 					title="No files found"
 				/>

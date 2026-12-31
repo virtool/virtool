@@ -229,6 +229,15 @@ describe("findUploads", () => {
 		]);
 	});
 
+	it("limits the list to the requested run", async () => {
+		const userId = await signIn(null);
+		await seedUpload(userId);
+
+		await expect(
+			call("findUploadsFn", { page: 1, perPage: 25, runId: 404 }),
+		).resolves.toMatchObject({ foundCount: 0, totalCount: 1 });
+	});
+
 	it("rejects a column it does not sort by", async () => {
 		await signIn(null);
 

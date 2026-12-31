@@ -376,6 +376,17 @@ export function whereRunOfUpload(): SQL {
 	) as SQL;
 }
 
+/** Matches uploads whose header identifies the given run. */
+function whereUploadFromRun(db: DbOrTx, runId: number): SQL {
+	return exists(
+		db
+			.select({ id: runs.id })
+			.from(runs)
+			.innerJoin(instruments, whereInstrumentOfUpload())
+			.where(and(eq(runs.id, runId), whereRunOfUpload())),
+	);
+}
+
 async function fetchRun(
 	db: DbOrTx,
 	uploadId: number,
@@ -433,6 +444,9 @@ export type FindUploadsOptions = {
 
 	/** Leave out uploads that are processing or failed */
 	readyOnly?: boolean;
+
+	/** Keep only uploads from this run */
+	runId?: number;
 	sort?: UploadSort;
 	type?: UploadType;
 	userId?: number;
@@ -440,7 +454,7 @@ export type FindUploadsOptions = {
 
 export async function findUploads(
 	db: DbOrTx,
-	{ page, perPage, readyOnly, sort, type, userId }: FindUploadsOptions,
+	{ page, perPage, readyOnly, runId, sort, type, userId }: FindUploadsOptions,
 ): Promise<UploadSearchResult> {
 	// A visible upload is finalized, not deleted, and not claimed by a sample.
 	const baseFilters = [
@@ -458,6 +472,9 @@ export async function findUploads(
 	}
 	if (readyOnly) {
 		filters.push(eq(uploadsTable.state, "ready"));
+	}
+	if (runId !== undefined) {
+		filters.push(whereUploadFromRun(db, runId));
 	}
 
 	const [[foundRow], [totalRow], rows] = await Promise.all([

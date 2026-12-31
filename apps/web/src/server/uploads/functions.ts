@@ -30,6 +30,7 @@ const findUploadsSchema = z
 		page: pageSchema,
 		perPage: perPageSchema,
 		readyOnly: z.boolean().optional(),
+		runId: rowIdSchema.optional(),
 		user: rowIdSchema.optional(),
 		// A direction without a column has nothing to order by, so the pair is
 		// taken together: no column means the default newest-first ordering.
@@ -58,6 +59,7 @@ export const findUploadsFn = createServerFn({ method: "POST" })
 			page: data?.page ?? 1,
 			perPage: data?.perPage ?? 25,
 			readyOnly: data?.readyOnly,
+			runId: data?.runId,
 			sort: data?.sort
 				? { direction: data.direction, field: data.sort }
 				: undefined,

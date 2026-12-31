@@ -17,11 +17,16 @@ import type {
 import { uniqBy } from "es-toolkit";
 import CreateSampleFromFile from "./Create/CreateSampleFromFile";
 import CreateSamplesFromFiles from "./Create/CreateSamplesFromFiles";
+import RunFileFilter from "./RunFileFilter";
 
 type SampleFileManagerProps = {
 	direction: SortDirection;
 	labels: Label[];
+	/** Shows the files of every run */
+	onClearRun: () => void;
 	page: number;
+	/** Limits the list to the files of one run */
+	runId?: number;
 	setPage: (page: number) => void;
 	setSort: (sort: UploadSortField, direction: SortDirection) => void;
 	sort?: UploadSortField;
@@ -30,7 +35,9 @@ type SampleFileManagerProps = {
 export default function SampleFileManager({
 	direction,
 	labels,
+	onClearRun,
 	page,
+	runId,
 	setPage,
 	setSort,
 	sort,
@@ -162,6 +169,14 @@ export default function SampleFileManager({
 				}}
 				direction={direction}
 				fileType="reads"
+				filter={
+					runId !== undefined && (
+						<RunFileFilter onClear={onClearRun} runId={runId} />
+					)
+				}
+				// Remounts when the run changes, so files outside the new list are
+				// neither left selected nor shown while it loads.
+				key={runId ?? "all"}
 				page={page}
 				hint="Supports plain or gzipped FASTA and FASTQ, and bzip2 compressed FASTQ"
 				regex={/\.f(ast)?q(\.(gz|bz2))?$/}
@@ -179,6 +194,7 @@ export default function SampleFileManager({
 				}
 				renderItemNote={canCreate ? renderItemNote : undefined}
 				renderSelectionAction={canCreate ? renderSelectionAction : undefined}
+				runId={runId}
 				setPage={setPage}
 				setSort={setSort}
 				sort={sort}

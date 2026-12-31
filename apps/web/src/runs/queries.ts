@@ -48,6 +48,11 @@ export function runQueryOptions(runId: number) {
 	});
 }
 
+/** Fetch a run. */
+export function useFetchRun(runId: number) {
+	return useQuery(runQueryOptions(runId));
+}
+
 /** Fetch a run, suspending until it resolves. */
 export function useSuspenseRun(runId: number) {
 	return useSuspenseQuery(runQueryOptions(runId));

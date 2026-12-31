@@ -12,6 +12,7 @@ import { useClaimRun, useSuspenseRun } from "@runs/queries";
 import { getRunOriginDisplayName } from "@runs/utils";
 import EditRun from "./EditRun";
 import RunSamples from "./RunSamples";
+import RunUnusedFiles from "./RunUnusedFiles";
 
 /**
  * A button that makes the user the technician of a run. It shows only when the
@@ -99,6 +100,12 @@ export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
 						<tr>
 							<th scope="row">Origin</th>
 							<td>{getRunOriginDisplayName(run.origin)}</td>
+						</tr>
+						<tr>
+							<th scope="row">Unused Files</th>
+							<td>
+								<RunUnusedFiles runId={run.id} />
+							</td>
 						</tr>
 					</tbody>
 				</BoxGroupTable>

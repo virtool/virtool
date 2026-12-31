@@ -32,18 +32,20 @@ export function useUploadPolicy() {
 	});
 }
 
+/** Fetch a page of files, limited to those of one run when given `runId`. */
 export function useListFiles(
 	type: UploadType,
 	page: number,
 	perPage: number,
 	sort: UploadSortField | undefined,
 	direction: SortDirection,
+	runId?: number,
 ) {
 	return useQuery<UploadSearchResult>({
-		queryKey: fileQueryKeys.list([type, page, perPage, sort, direction]),
+		queryKey: fileQueryKeys.list([type, page, perPage, sort, direction, runId]),
 		queryFn: () =>
 			findUploadsFn({
-				data: { uploadType: type, page, perPage, sort, direction },
+				data: { uploadType: type, page, perPage, runId, sort, direction },
 			}),
 		placeholderData: keepPreviousData,
 	});

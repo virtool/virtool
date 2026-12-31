@@ -1,3 +1,4 @@
+import { num } from "@app/searchParams";
 import LoadingPlaceholder from "@base/LoadingPlaceholder";
 import QueryError from "@base/QueryError";
 import { useFetchLabels } from "@labels/queries";
@@ -10,10 +11,20 @@ import {
 	uploadsSearch,
 } from "@uploads/search";
 
+type SampleFilesSearch = UploadsSearch & {
+	/** The id of the run the list is limited to */
+	run?: number;
+};
+
 function validateSampleFilesSearch(
-	input: Partial<UploadsSearch> & SearchSchemaInput,
-): UploadsSearch {
-	return uploadsSearch(input);
+	input: Partial<SampleFilesSearch> & SearchSchemaInput,
+): SampleFilesSearch {
+	const run = num(input.run, 0);
+
+	return {
+		...uploadsSearch(input),
+		run: Number.isInteger(run) && run > 0 ? run : undefined,
+	};
 }
 
 export const Route = createFileRoute("/_authenticated/samples/files")({
@@ -41,7 +52,11 @@ function SampleFilesRoute() {
 		<SampleFileManager
 			direction={search.direction}
 			labels={labels}
+			onClearRun={() =>
+				navigate({ search: { ...search, page: 1, run: undefined } })
+			}
 			page={search.page}
+			runId={search.run}
 			setPage={(page) => navigate({ search: { ...search, page } })}
 			setSort={(sort, direction) =>
 				navigate({ search: { ...search, direction, page: 1, sort } })
