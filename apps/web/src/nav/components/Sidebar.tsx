@@ -1,7 +1,14 @@
 import { useLocation } from "@tanstack/react-router";
 import type { AdministratorRoleName } from "@virtool/contracts";
 import { hasSufficientAdminRole } from "@virtool/contracts";
-import { FolderOpen, List, Microscope, Settings, Tag } from "lucide-react";
+import {
+	FolderOpen,
+	List,
+	Microscope,
+	PersonRunning,
+	Settings,
+	Tag,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import SidebarLink from "./SidebarLink";
 
@@ -27,7 +34,7 @@ export default function Sidebar({ administratorRole }: SidebarProps) {
 				icon={List}
 			/>
 		);
-	} else if (pathname.startsWith("/samples")) {
+	} else if (pathname.startsWith("/samples") || pathname.startsWith("/runs")) {
 		links = (
 			<>
 				<SidebarLink
@@ -42,6 +49,17 @@ export default function Sidebar({ administratorRole }: SidebarProps) {
 					icon={List}
 				/>
 				<SidebarLink title="Files" link="/samples/files" icon={FolderOpen} />
+				<SidebarLink
+					exclude={["/runs/instruments"]}
+					title="Runs"
+					link="/runs"
+					icon={PersonRunning}
+				/>
+				<SidebarLink
+					title="Instruments"
+					link="/runs/instruments"
+					icon={Microscope}
+				/>
 				<SidebarLink title="Labels" link="/samples/labels" icon={Tag} />
 				{fullAdministrator ? (
 					<SidebarLink
@@ -50,22 +68,6 @@ export default function Sidebar({ administratorRole }: SidebarProps) {
 						icon={Settings}
 					/>
 				) : null}
-			</>
-		);
-	} else if (pathname.startsWith("/runs")) {
-		links = (
-			<>
-				<SidebarLink
-					exclude={["/runs/instruments"]}
-					title="Browse"
-					link="/runs"
-					icon={List}
-				/>
-				<SidebarLink
-					title="Instruments"
-					link="/runs/instruments"
-					icon={Microscope}
-				/>
 			</>
 		);
 	} else if (pathname.startsWith("/refs")) {

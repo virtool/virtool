@@ -1,6 +1,6 @@
 import { FilterBar, FilterChip, FilterGroup } from "@base/Filter";
 import { useFetchRun } from "@runs/queries";
-import { Dna } from "lucide-react";
+import { PersonRunning } from "lucide-react";
 
 type RunFileFilterBarProps = {
 	/** Shows the files of every run. */
@@ -22,7 +22,7 @@ export default function RunFileFilterBar({
 
 	return (
 		<FilterBar className="mb-3" label="Filters">
-			<FilterGroup icon={<Dna size={14} />} title="Run">
+			<FilterGroup icon={<PersonRunning size={14} />} title="Run">
 				<FilterChip
 					onRemove={onClear}
 					removeLabel={`Remove ${run?.name ?? fallback} run filter`}

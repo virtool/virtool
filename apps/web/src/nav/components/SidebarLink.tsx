@@ -48,6 +48,9 @@ export default function SidebarLink({
 
 	return (
 		<Link
+			// The router ignores `exclude` unless the match is exact.
+			activeOptions={{ exact: !isActive }}
+			aria-current={isActive ? "page" : undefined}
 			to={to}
 			search={search}
 			className={isActive ? activeClassName : baseClassName}

@@ -15,7 +15,7 @@ import { ViewHeader, ViewHeaderTitle } from "@base/View";
 import { useSuspenseRuns } from "@runs/queries";
 import type { RunMinimal } from "@virtool/contracts";
 import { xor } from "es-toolkit";
-import { Dna, SearchX } from "lucide-react";
+import { PersonRunning, SearchX } from "lucide-react";
 import { useState } from "react";
 import RunsFilterBar from "./RunsFilterBar";
 
@@ -107,7 +107,7 @@ export default function RunList({
 							? "No runs match the current search and filters."
 							: "Runs show here when you upload Illumina read files."
 					}
-					icon={isFiltered ? SearchX : Dna}
+					icon={isFiltered ? SearchX : PersonRunning}
 					title={isFiltered ? "No matching runs" : "No runs"}
 				>
 					{isFiltered && (

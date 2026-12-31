@@ -23,7 +23,9 @@ describe("<Nav />", () => {
 		);
 		expect(screen.getByRole("link", { name: "Jobs" })).toBeInTheDocument();
 		expect(screen.getByRole("link", { name: "Samples" })).toBeInTheDocument();
-		expect(screen.getByRole("link", { name: "Runs" })).toBeInTheDocument();
+		expect(
+			screen.queryByRole("link", { name: "Runs" }),
+		).not.toBeInTheDocument();
 		expect(
 			screen.getByRole("link", { name: "References" }),
 		).toBeInTheDocument();
@@ -49,6 +51,32 @@ describe("<Nav />", () => {
 		expect(
 			screen.getByRole("menuitem", { name: "Sign out" }),
 		).toBeInTheDocument();
+	});
+
+	it.each([
+		"/samples",
+		"/samples/files",
+		"/runs",
+		"/runs/3",
+		"/runs/instruments",
+	])("should mark only Samples as current at %s", async (path) => {
+		await renderWithRouter(<Nav {...props} />, path);
+
+		expect(
+			screen
+				.getAllByRole("link", { current: "page" })
+				.map((link) => link.textContent),
+		).toEqual(["Samples"]);
+	});
+
+	it("should not mark Samples as current outside its section", async () => {
+		await renderWithRouter(<Nav {...props} />, "/refs");
+
+		expect(
+			screen
+				.getAllByRole("link", { current: "page" })
+				.map((link) => link.textContent),
+		).toEqual(["References"]);
 	});
 
 	it("opens the About dialog when the About button is clicked", async () => {
