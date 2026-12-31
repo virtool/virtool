@@ -1,14 +1,17 @@
+import { pluralize } from "@app/format";
 import { DEFAULT_PER_PAGE } from "@app/pagination";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
+import Button from "@base/Button";
 import EmptyValue from "@base/EmptyValue";
 import Link from "@base/Link";
 import ListEmpty from "@base/ListEmpty";
+import ListHeader from "@base/ListHeader";
 import Pagination from "@base/Pagination";
 import SearchToolbar from "@base/SearchToolbar";
 import { TableHead } from "@base/Table";
 import Time from "@base/Time";
 import UserLabel from "@base/UserLabel";
-import { ViewHeader, ViewHeaderTitle, ViewHeaderTitleBadge } from "@base/View";
+import { ViewHeader, ViewHeaderTitle } from "@base/View";
 import { useSuspenseRuns } from "@runs/queries";
 import type { RunMinimal } from "@virtool/contracts";
 import { xor } from "es-toolkit";
@@ -63,12 +66,15 @@ export default function RunList({
 	const [termReset, setTermReset] = useState<{ value: string }>();
 	const isFiltered = Boolean(term) || instrumentIds.length > 0;
 
+	function clearFilters() {
+		setTermReset({ value: "" });
+		setSearch({ instrument: [], page: 1, term: "" });
+	}
+
 	return (
 		<>
 			<ViewHeader title="Runs">
-				<ViewHeaderTitle>
-					Runs <ViewHeaderTitleBadge>{data.totalCount}</ViewHeaderTitleBadge>
-				</ViewHeaderTitle>
+				<ViewHeaderTitle>Runs</ViewHeaderTitle>
 			</ViewHeader>
 
 			<SearchToolbar
@@ -104,7 +110,13 @@ export default function RunList({
 					}
 					icon={isFiltered ? SearchX : Dna}
 					title={isFiltered ? "No matching runs" : "No runs"}
-				/>
+				>
+					{isFiltered && (
+						<Button onClick={clearFilters} size="small">
+							Clear filters
+						</Button>
+					)}
+				</ListEmpty>
 			) : (
 				<Pagination
 					currentPage={page}
@@ -113,6 +125,7 @@ export default function RunList({
 					storedPage={data.page}
 				>
 					<BoxGroup>
+						<ListHeader label={pluralize(data.foundCount, "run")} />
 						<BoxGroupTable variant="data">
 							<caption className="sr-only">Runs</caption>
 							<TableHead>

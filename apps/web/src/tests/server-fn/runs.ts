@@ -24,9 +24,18 @@ function toPage<T>(items: T[]) {
 	};
 }
 
-/** Sets up findRuns to resolve with a single page of the given runs. */
-export function mockFindRuns(runs: RunMinimal[]): Mock {
-	runServerFnMocks.findRunsFn.mockResolvedValue(toPage(runs));
+/**
+ * Sets up findRuns to resolve with a single page of the given runs, out of a
+ * total that also counts the runs that the filters leave out.
+ */
+export function mockFindRuns(
+	runs: RunMinimal[],
+	totalCount = runs.length,
+): Mock {
+	runServerFnMocks.findRunsFn.mockResolvedValue({
+		...toPage(runs),
+		totalCount,
+	});
 	return runServerFnMocks.findRunsFn;
 }
 

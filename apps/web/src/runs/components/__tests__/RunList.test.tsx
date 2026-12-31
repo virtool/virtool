@@ -40,6 +40,56 @@ describe("<RunList />", () => {
 		).toBeInTheDocument();
 	});
 
+	it("counts the runs that match the filters", async () => {
+		mockFindInstruments([createFakeInstrument({ id: 3, name: "Hall" })]);
+		mockFindRuns([createFakeRun(), createFakeRun()]);
+		await renderRoute("/runs");
+
+		expect(await screen.findByText("2 runs")).toBeInTheDocument();
+		expect(screen.getByRole("heading", { name: "Runs" })).toBeInTheDocument();
+
+		mockFindRuns([createFakeRun()], 2);
+		await userEvent.click(screen.getByRole("button", { name: "Instruments" }));
+		await userEvent.click(await screen.findByRole("option", { name: "Hall" }));
+
+		expect(await screen.findByText("1 run")).toBeInTheDocument();
+		expect(screen.queryByText("2 runs")).not.toBeInTheDocument();
+	});
+
+	it("clears the search and the instruments when nothing matches", async () => {
+		mockFindInstruments([createFakeInstrument({ id: 3, name: "Hall" })]);
+		const findRuns = mockFindRuns([], 1);
+		const { router } = await renderRoute("/runs?instrument=3&page=2&term=zzz");
+
+		expect(await screen.findByText("No matching runs")).toBeInTheDocument();
+
+		mockFindRuns([createFakeRun({ name: "Spring" })]);
+		await userEvent.click(
+			screen.getByRole("button", { name: "Clear filters" }),
+		);
+
+		expect(
+			await screen.findByRole("link", { name: "Spring" }),
+		).toBeInTheDocument();
+		expect(router.state.location.search).toEqual({});
+		expect(screen.getByRole("textbox", { name: "Search runs" })).toHaveValue(
+			"",
+		);
+		expect(findRuns).toHaveBeenLastCalledWith({
+			data: { instrumentIds: [], page: 1, perPage: 25, term: "" },
+		});
+	});
+
+	it("has nothing to clear when there are no runs", async () => {
+		mockFindRuns([]);
+		await renderRoute("/runs");
+
+		expect(await screen.findByText("No runs")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Clear filters" }),
+		).not.toBeInTheDocument();
+	});
+
 	it("puts the search term in the url", async () => {
 		mockFindRuns([]);
 		const { router } = await renderRoute("/runs");
