@@ -808,6 +808,36 @@ export async function findSamples(
 }
 
 /**
+ * Count the samples of a run that `actor` may not read.
+ *
+ * Only the number may reach the actor, because everything else about these
+ * samples is hidden from them.
+ */
+export async function countUnreadableRunSamples(
+	db: Db,
+	runId: number,
+	actor: SampleActor,
+): Promise<number> {
+	const readable = sampleReadableFilter(actor);
+
+	if (!readable) {
+		return 0;
+	}
+
+	// Subtract instead of negating the filter, which is null, not false, for some
+	// samples without a group. One statement keeps both counts on one snapshot.
+	const [row] = await db
+		.select({
+			total: count(),
+			readable: sql`count(*) filter (where ${readable})`.mapWith(Number),
+		})
+		.from(legacySamples)
+		.where(eq(legacySamples.run_id, runId));
+
+	return row ? row.total - row.readable : 0;
+}
+
+/**
  * Record that a user opened a sample, for the "recently viewed" dashboard card.
  *
  * One row per (user, sample): a repeat view bumps `viewed_at` in place rather

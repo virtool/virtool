@@ -1,4 +1,4 @@
-import type { Run, SampleSearchResult } from "@virtool/contracts";
+import type { Run, RunSampleSearchResult } from "@virtool/contracts";
 import type { Db } from "@virtool/data/db/pg";
 import { authSessions } from "@virtool/data/db/schema/auth";
 import { groups } from "@virtool/data/db/schema/groups";
@@ -228,7 +228,7 @@ describe("findRunSamples", () => {
 				page: 1,
 				perPage: 25,
 				runId,
-			})) as SampleSearchResult;
+			})) as RunSampleSearchResult;
 			return items.map((sample) => sample.name);
 		}
 
@@ -240,5 +240,54 @@ describe("findRunSamples", () => {
 		});
 
 		expect(await findNames()).toEqual(["Open"]);
+	});
+
+	it("tells an outsider only how many samples are hidden, on every page", async () => {
+		const ownerId = await signIn(db, getRequest, {
+			administratorRole: null,
+			username: "owner",
+		});
+		const { runId } = await upsertInstrumentAndRun(db, identity, ownerId);
+		await db.insert(legacySamples).values(
+			[
+				{ all_read: true, name: "Open A" },
+				{ all_read: true, name: "Open B" },
+				{ all_read: false, name: "Private A" },
+				{ all_read: false, name: "Private B" },
+				{ all_read: false, name: "Private C" },
+			].map((sample) => ({
+				...sample,
+				created_at: new Date(),
+				library_type: "normal" as const,
+				run_id: runId,
+				user_id: ownerId,
+			})),
+		);
+		await signIn(db, getRequest, {
+			administratorRole: null,
+			username: "outsider",
+		});
+
+		for (const [page, name] of [
+			[1, "Open A"],
+			[2, "Open B"],
+		] as const) {
+			const result = (await call("findRunSamplesFn", {
+				page,
+				perPage: 1,
+				runId,
+			})) as RunSampleSearchResult;
+
+			expect(result).toEqual({
+				foundCount: 2,
+				items: [expect.objectContaining({ name })],
+				page,
+				pageCount: 2,
+				perPage: 1,
+				totalCount: 2,
+				unreadableCount: 3,
+			});
+			expect(JSON.stringify(result)).not.toContain("Private");
+		}
 	});
 });

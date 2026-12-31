@@ -36,9 +36,18 @@ export function mockGetRun(run: Run): Mock {
 	return runServerFnMocks.getRunFn;
 }
 
-/** Sets up findRunSamples to resolve with a single page of the given samples. */
-export function mockFindRunSamples(samples: SampleMinimal[]): Mock {
-	runServerFnMocks.findRunSamplesFn.mockResolvedValue(toPage(samples));
+/**
+ * Sets up findRunSamples to resolve with a single page of the given samples and
+ * the number of samples that the user can't read.
+ */
+export function mockFindRunSamples(
+	samples: SampleMinimal[],
+	unreadableCount = 0,
+): Mock {
+	runServerFnMocks.findRunSamplesFn.mockResolvedValue({
+		...toPage(samples),
+		unreadableCount,
+	});
 	return runServerFnMocks.findRunSamplesFn;
 }
 

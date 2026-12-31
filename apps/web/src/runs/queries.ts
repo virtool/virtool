@@ -23,8 +23,8 @@ import {
 import type {
 	Instrument,
 	Run,
+	RunSampleSearchResult,
 	RunSearchResult,
-	SampleSearchResult,
 } from "@virtool/contracts";
 
 /** Query options for a page of run search results. */
@@ -69,7 +69,8 @@ export function useSuspenseRun(runId: number) {
 }
 
 /**
- * Fetch a page of the samples of a run that the user may read.
+ * Fetch a page of the samples of a run that the user may read, with the number
+ * that they may not.
  *
  * It is cached with the other sample lists, so a change to a sample refreshes
  * it.
@@ -79,7 +80,7 @@ export function useListRunSamples(
 	page: number,
 	perPage: number,
 ) {
-	return useQuery<SampleSearchResult>({
+	return useQuery<RunSampleSearchResult>({
 		queryKey: samplesQueryKeys.list(["run", runId, page, perPage]),
 		queryFn: () => findRunSamplesFn({ data: { runId, page, perPage } }),
 		placeholderData: keepPreviousData,

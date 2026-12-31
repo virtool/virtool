@@ -3,6 +3,7 @@ import {
 	pageSchema,
 	perPageSchema,
 	type Run,
+	type RunSampleSearchResult,
 	rowIdSchema,
 	searchTermSchema,
 } from "@virtool/contracts";
@@ -17,7 +18,11 @@ import {
 	RunTechnicianNotFoundError,
 	updateRun,
 } from "@virtool/data/runs/data";
-import { findSamples, resolveSampleActor } from "@virtool/data/samples/data";
+import {
+	countUnreadableRunSamples,
+	findSamples,
+	resolveSampleActor,
+} from "@virtool/data/samples/data";
 import { z } from "zod";
 import { authenticated } from "../auth/policy";
 import { db } from "../composition";
@@ -92,29 +97,39 @@ export const getRunFn = createServerFn({ method: "POST" })
 		}
 	});
 
-/** Find the samples of a run that the caller may read. */
+/**
+ * Find the samples of a run that the caller may read, and count the ones that
+ * the caller may not.
+ */
 export const findRunSamplesFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])
 	.validator(findRunSamplesSchema)
-	.handler(async ({ context, data }) =>
-		findSamples(
-			db,
-			{
-				createdAfter: null,
-				createdBefore: null,
-				groups: [],
-				labels: [],
-				page: data.page,
-				perPage: data.perPage,
-				runId: data.runId,
-				sort: { direction: "ascending", field: "name" },
-				term: "",
-				users: [],
-				workflows: [],
-			},
-			await resolveSampleActor(db, context.principal.userId),
-		),
-	);
+	.handler(async ({ context, data }): Promise<RunSampleSearchResult> => {
+		const actor = await resolveSampleActor(db, context.principal.userId);
+
+		const [samples, unreadableCount] = await Promise.all([
+			findSamples(
+				db,
+				{
+					createdAfter: null,
+					createdBefore: null,
+					groups: [],
+					labels: [],
+					page: data.page,
+					perPage: data.perPage,
+					runId: data.runId,
+					sort: { direction: "ascending", field: "name" },
+					term: "",
+					users: [],
+					workflows: [],
+				},
+				actor,
+			),
+			countUnreadableRunSamples(db, data.runId, actor),
+		]);
+
+		return { ...samples, unreadableCount };
+	});
 
 export const updateRunFn = createServerFn({ method: "POST" })
 	.middleware([authenticated()])

@@ -1,3 +1,4 @@
+import { pluralize } from "@app/format";
 import { DEFAULT_PER_PAGE } from "@app/pagination";
 import { BoxGroup, BoxGroupTable } from "@base/Box";
 import Link from "@base/Link";
@@ -21,7 +22,7 @@ type RunSamplesProps = {
 	setPage: (page: number) => void;
 };
 
-/** The samples made from a run that the user may read. */
+/** The samples made from a run that the user may read, and how many they may not. */
 export default function RunSamples({ page, runId, setPage }: RunSamplesProps) {
 	const { data, isError, isPending } = useListRunSamples(
 		runId,
@@ -38,12 +39,20 @@ export default function RunSamples({ page, runId, setPage }: RunSamplesProps) {
 			return <LoadingPlaceholder />;
 		}
 
-		if (data.items.length === 0) {
-			return (
+		const unreadable = `${pluralize(data.unreadableCount, "sample")} that you can't read`;
+
+		if (data.foundCount === 0) {
+			return data.unreadableCount > 0 ? (
 				<ListEmpty
-					description="There are no samples from this run that you can read."
+					description={`This run has ${unreadable}.`}
 					icon={FlaskConical}
-					title="No samples"
+					title="No samples that you can read"
+				/>
+			) : (
+				<ListEmpty
+					description="Samples made from this run's files show here."
+					icon={FlaskConical}
+					title="No samples yet"
 				/>
 			);
 		}
@@ -106,6 +115,9 @@ export default function RunSamples({ page, runId, setPage }: RunSamplesProps) {
 						</tbody>
 					</BoxGroupTable>
 				</BoxGroup>
+				{data.unreadableCount > 0 && (
+					<p className="-mt-3 mb-6 text-gray-600 text-sm">{unreadable}</p>
+				)}
 			</Pagination>
 		);
 	}

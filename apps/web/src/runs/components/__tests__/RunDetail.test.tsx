@@ -83,7 +83,61 @@ describe("<RunDetail />", () => {
 		expect(within(row).getByText("Amplicon")).toBeInTheDocument();
 		expect(within(row).getByText("Greenhouse")).toBeInTheDocument();
 		expect(within(row).getByText("Pathoscope")).toBeInTheDocument();
+		expect(screen.queryByText(/that you can't read/)).not.toBeInTheDocument();
 	});
+
+	it("says that a run has no samples yet", async () => {
+		mockGetRun(run);
+		mockFindInstruments([instrument]);
+		mockFindRunSamples([]);
+
+		await renderRoute(`/runs/${run.id}`);
+
+		expect(await screen.findByText("No samples yet")).toBeInTheDocument();
+		expect(
+			screen.getByText("Samples made from this run's files show here."),
+		).toBeInTheDocument();
+		expect(screen.queryByText(/that you can't read/)).not.toBeInTheDocument();
+	});
+
+	it.each([
+		{ count: 1, text: "This run has 1 sample that you can't read." },
+		{ count: 3, text: "This run has 3 samples that you can't read." },
+	])(
+		"says that all $count of the samples are hidden",
+		async ({ count, text }) => {
+			mockGetRun(run);
+			mockFindInstruments([instrument]);
+			mockFindRunSamples([], count);
+
+			await renderRoute(`/runs/${run.id}`);
+
+			expect(
+				await screen.findByText("No samples that you can read"),
+			).toBeInTheDocument();
+			expect(screen.getByText(text)).toBeInTheDocument();
+			expect(screen.queryByText("No samples yet")).not.toBeInTheDocument();
+		},
+	);
+
+	it.each([
+		{ count: 1, text: "1 sample that you can't read" },
+		{ count: 3, text: "3 samples that you can't read" },
+	])(
+		"says that $count samples are hidden beside the table",
+		async ({ count, text }) => {
+			mockGetRun(run);
+			mockFindInstruments([instrument]);
+			mockFindRunSamples([createFakeSampleMinimal({ name: "Leaf" })], count);
+
+			await renderRoute(`/runs/${run.id}`);
+
+			expect(
+				await screen.findByRole("link", { name: "Leaf" }),
+			).toBeInTheDocument();
+			expect(screen.getByText(text)).toBeInTheDocument();
+		},
+	);
 
 	it("attributes a detected run to an upload, dated by first seen", async () => {
 		const firstSeenAt = new Date("2025-03-04T05:06:07.000Z");

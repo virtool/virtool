@@ -49,6 +49,7 @@ import {
 import {
 	type CreateSampleValues,
 	checkSampleRight,
+	countUnreadableRunSamples,
 	createSample,
 	deleteSample,
 	finalizeSample,
@@ -1539,6 +1540,50 @@ describe("updateSampleRights", () => {
 		await expect(
 			updateSampleRights(db, 123456, { allRead: true }),
 		).rejects.toBeInstanceOf(SampleNotFoundError);
+	});
+});
+
+describe("countUnreadableRunSamples", () => {
+	it("counts what each actor may not read in the run only", async () => {
+		const groupId = await seedGroup(db, { name: "techs" });
+		const memberId = await seedUser(db, { username: "member" });
+		const outsiderId = await seedUser(db, { username: "outsider" });
+		const adminId = await seedUser(db, {
+			administratorRole: "full",
+			username: "admin",
+		});
+		await addToGroup(db, memberId, groupId);
+
+		const identity = { flowcell: "000000000-ABCDE", instrument: "M00123" };
+		const [run, otherRun] = [
+			await upsertInstrumentAndRun(db, { ...identity, runNumber: 1 }, ownerId),
+			await upsertInstrumentAndRun(db, { ...identity, runNumber: 2 }, ownerId),
+		];
+		const run_id = run.runId;
+		await seedSample({ all_read: true, name: "Open", run_id });
+		await seedSample({ name: "No group", run_id });
+		await seedSample({ group_read: true, name: "Null group", run_id });
+		await seedSample({ group_id: groupId, name: "Group denied", run_id });
+		await seedSample({
+			group_id: groupId,
+			group_read: true,
+			name: "Group readable",
+			run_id,
+		});
+		await seedSample({ name: "Other run", run_id: otherRun.runId });
+		await seedSample({ name: "No run" });
+
+		const counts = await Promise.all(
+			[outsiderId, memberId, ownerId, adminId].map(async (userId) =>
+				countUnreadableRunSamples(
+					db,
+					run_id,
+					await resolveSampleActor(db, userId),
+				),
+			),
+		);
+
+		expect(counts).toEqual([4, 3, 0, 0]);
 	});
 });
 

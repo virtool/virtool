@@ -1,5 +1,5 @@
 import type { GroupMinimal } from "./groups";
-import type { LibraryType } from "./samples";
+import type { LibraryType, SampleSearchResult } from "./samples";
 import type { SearchResult } from "./search";
 import type { UserNested } from "./users";
 
@@ -133,4 +133,10 @@ export type Run = RunMinimal & {
 export type RunSearchResult = SearchResult & {
 	/** The runs on this page */
 	items: RunMinimal[];
+};
+
+/** A page of the samples of a run that the caller may read. */
+export type RunSampleSearchResult = SampleSearchResult & {
+	/** The number of samples from the run, on any page, that the caller may not read */
+	unreadableCount: number;
 };
