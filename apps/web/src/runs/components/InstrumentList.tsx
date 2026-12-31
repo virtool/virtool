@@ -59,7 +59,7 @@ export default function InstrumentList() {
 										{instrument.runCount > 0 ? (
 											<Link
 												aria-label={`${pluralize(instrument.runCount, "run")} from ${instrument.name}`}
-												search={{ instrument: instrument.id }}
+												search={{ instrument: [instrument.id] }}
 												to="/runs"
 											>
 												{instrument.runCount}

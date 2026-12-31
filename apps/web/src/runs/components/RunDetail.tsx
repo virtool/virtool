@@ -88,7 +88,7 @@ export default function RunDetail({ page, runId, setPage }: RunDetailProps) {
 							<th scope="row">Instrument</th>
 							<td>
 								{run.instrument && (
-									<Link search={{ instrument: run.instrument.id }} to="/runs">
+									<Link search={{ instrument: [run.instrument.id] }} to="/runs">
 										{run.instrument.name}
 									</Link>
 								)}

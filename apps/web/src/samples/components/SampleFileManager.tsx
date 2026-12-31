@@ -17,7 +17,7 @@ import type {
 import { uniqBy } from "es-toolkit";
 import CreateSampleFromFile from "./Create/CreateSampleFromFile";
 import CreateSamplesFromFiles from "./Create/CreateSamplesFromFiles";
-import RunFileFilter from "./RunFileFilter";
+import RunFileFilterBar from "./RunFileFilterBar";
 
 type SampleFileManagerProps = {
 	direction: SortDirection;
@@ -171,7 +171,7 @@ export default function SampleFileManager({
 				fileType="reads"
 				filter={
 					runId !== undefined && (
-						<RunFileFilter onClear={onClearRun} runId={runId} />
+						<RunFileFilterBar onClear={onClearRun} runId={runId} />
 					)
 				}
 				// Remounts when the run changes, so files outside the new list are

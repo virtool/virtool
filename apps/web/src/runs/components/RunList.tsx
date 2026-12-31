@@ -12,8 +12,10 @@ import { ViewHeader, ViewHeaderTitle, ViewHeaderTitleBadge } from "@base/View";
 import { useSuspenseRuns } from "@runs/queries";
 import { getRunOriginDisplayName } from "@runs/utils";
 import type { RunMinimal } from "@virtool/contracts";
+import { xor } from "es-toolkit";
 import { Dna, SearchX } from "lucide-react";
-import InstrumentRunFilter from "./InstrumentRunFilter";
+import { useState } from "react";
+import RunsFilterBar from "./RunsFilterBar";
 
 function RunItem({ run }: { run: RunMinimal }) {
 	return (
@@ -42,11 +44,11 @@ function RunItem({ run }: { run: RunMinimal }) {
 }
 
 type RunListProps = {
-	/** Limits the list to the runs on one instrument */
-	instrumentId?: number;
+	/** Limits the list to the runs on any of these instruments, if not empty */
+	instrumentIds: number[];
 	page: number;
 	setSearch: (
-		next: { instrument?: number; page?: number; term?: string },
+		next: { instrument?: number[]; page?: number; term?: string },
 		options?: { replace?: boolean },
 	) => void;
 	term: string;
@@ -54,23 +56,14 @@ type RunListProps = {
 
 /** A searchable, paginated table of sequencing runs. */
 export default function RunList({
-	instrumentId,
+	instrumentIds,
 	page,
 	setSearch,
 	term,
 }: RunListProps) {
-	const { data } = useSuspenseRuns(page, DEFAULT_PER_PAGE, term, instrumentId);
-	const isFiltered = Boolean(term) || instrumentId !== undefined;
-
-	function getEmptyDescription(): string {
-		if (term) {
-			return "No runs match the current search.";
-		}
-
-		return isFiltered
-			? "There are no runs from this instrument."
-			: "Runs show here when you upload Illumina read files.";
-	}
+	const { data } = useSuspenseRuns(page, DEFAULT_PER_PAGE, term, instrumentIds);
+	const [termReset, setTermReset] = useState<{ value: string }>();
+	const isFiltered = Boolean(term) || instrumentIds.length > 0;
 
 	return (
 		<>
@@ -84,19 +77,33 @@ export default function RunList({
 				aria-label="Search runs"
 				onChange={(term) => setSearch({ page: 1, term }, { replace: true })}
 				placeholder="Name, flowcell, or instrument"
+				reset={termReset}
 				value={term}
 			/>
 
-			{instrumentId !== undefined && (
-				<InstrumentRunFilter
-					instrumentId={instrumentId}
-					onClear={() => setSearch({ instrument: undefined, page: 1 })}
-				/>
-			)}
+			<RunsFilterBar
+				onClearInstruments={() => setSearch({ instrument: [], page: 1 })}
+				onClearTerm={() => {
+					setTermReset({ value: "" });
+					setSearch({ page: 1, term: "" });
+				}}
+				onToggleInstrument={(instrumentId) =>
+					setSearch({
+						instrument: xor(instrumentIds, [instrumentId]),
+						page: 1,
+					})
+				}
+				selectedInstruments={instrumentIds}
+				term={term}
+			/>
 
 			{data.items.length === 0 ? (
 				<ListEmpty
-					description={getEmptyDescription()}
+					description={
+						isFiltered
+							? "No runs match the current search and filters."
+							: "Runs show here when you upload Illumina read files."
+					}
 					icon={isFiltered ? SearchX : Dna}
 					title={isFiltered ? "No matching runs" : "No runs"}
 				/>

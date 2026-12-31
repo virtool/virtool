@@ -31,10 +31,9 @@ describe("the run filter on the sample Files page", () => {
 
 		await renderRoute("/samples/files?run=5&page=1", { account });
 
-		expect(await screen.findByRole("link", { name: "Spring" })).toHaveAttribute(
-			"href",
-			"/runs/5",
-		);
+		const chip = await screen.findByRole("button", {
+			name: "Remove Spring run filter",
+		});
 
 		await userEvent.click(screen.getByRole("button", { name: /^Size/ }));
 		await waitFor(() =>
@@ -49,7 +48,7 @@ describe("the run filter on the sample Files page", () => {
 		expect(screen.getByText("1 selected")).toBeInTheDocument();
 
 		await userEvent.click(
-			screen.getByRole("button", { name: "Show all files" }),
+			screen.getByRole("button", { name: "Remove Spring run filter" }),
 		);
 
 		await waitFor(() =>
@@ -59,8 +58,9 @@ describe("the run filter on the sample Files page", () => {
 		);
 		expect(await screen.findByText("1 file")).toBeInTheDocument();
 		expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
+		expect(chip).not.toBeInTheDocument();
 		expect(
-			screen.queryByRole("button", { name: "Show all files" }),
+			screen.queryByRole("group", { name: "Filters" }),
 		).not.toBeInTheDocument();
 	});
 
@@ -74,19 +74,20 @@ describe("the run filter on the sample Files page", () => {
 		).toBeInTheDocument();
 	});
 
-	it("says when the run does not exist, and still offers every file", async () => {
+	it("keeps a run that does not exist removable", async () => {
 		mockFindUploads([]);
 		runServerFnMocks.getRunFn.mockRejectedValue(
 			Object.assign(new Error("Run not found."), { status: 404 }),
 		);
 
-		await renderRoute("/samples/files?run=404", { account });
+		const { router } = await renderRoute("/samples/files?run=404", { account });
 
-		expect(
-			await screen.findByText("This run doesn't exist."),
-		).toBeInTheDocument();
-		expect(
-			screen.getByRole("button", { name: "Show all files" }),
-		).toBeInTheDocument();
+		await userEvent.click(
+			await screen.findByRole("button", {
+				name: "Remove Run 404 run filter",
+			}),
+		);
+
+		await waitFor(() => expect(router.state.location.search).toEqual({}));
 	});
 });

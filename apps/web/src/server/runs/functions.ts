@@ -24,7 +24,7 @@ import { db } from "../composition";
 import { ClientError } from "../errors";
 
 const findRunsSchema = z.object({
-	instrumentId: rowIdSchema.optional(),
+	instrumentIds: z.array(rowIdSchema).max(100).default([]),
 	page: pageSchema,
 	perPage: perPageSchema,
 	term: searchTermSchema,

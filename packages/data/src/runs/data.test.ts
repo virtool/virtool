@@ -275,19 +275,19 @@ describe("findRuns", () => {
 		}
 	});
 
-	it("filters by instrument, together with the term", async () => {
+	it("filters by any of the instruments, together with the term", async () => {
 		await createRun(db, values({ name: "Spring" }));
 		const { instrumentId, runId } = await upsertInstrumentAndRun(
 			db,
 			identity,
 			userId,
 		);
-		await upsertInstrumentAndRun(
+		const other = await upsertInstrumentAndRun(
 			db,
 			{ ...identity, instrument: "M09999" },
 			userId,
 		);
-		const options = { instrumentId, page: 1, perPage: 25 };
+		const options = { instrumentIds: [instrumentId], page: 1, perPage: 25 };
 
 		const found = await findRuns(db, { ...options, term: "" });
 
@@ -296,6 +296,20 @@ describe("findRuns", () => {
 		expect(
 			(await findRuns(db, { ...options, term: "M09999" })).foundCount,
 		).toBe(0);
+
+		const both = await findRuns(db, {
+			...options,
+			instrumentIds: [instrumentId, other.instrumentId],
+			term: "",
+		});
+
+		expect(both.items.map((run) => run.id).sort()).toEqual(
+			[runId, other.runId].sort(),
+		);
+		expect(
+			(await findRuns(db, { ...options, instrumentIds: [], term: "" }))
+				.foundCount,
+		).toBe(3);
 	});
 });
 

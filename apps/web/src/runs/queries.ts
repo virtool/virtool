@@ -32,11 +32,11 @@ export function runsQueryOptions(
 	page: number,
 	perPage: number,
 	term: string,
-	instrumentId?: number,
+	instrumentIds: number[],
 ) {
 	return queryOptions<RunSearchResult, Error>({
-		queryKey: runQueryKeys.list([page, perPage, term, instrumentId]),
-		queryFn: () => findRunsFn({ data: { instrumentId, page, perPage, term } }),
+		queryKey: runQueryKeys.list([page, perPage, term, instrumentIds]),
+		queryFn: () => findRunsFn({ data: { instrumentIds, page, perPage, term } }),
 	});
 }
 
@@ -45,9 +45,9 @@ export function useSuspenseRuns(
 	page: number,
 	perPage: number,
 	term: string,
-	instrumentId?: number,
+	instrumentIds: number[],
 ) {
-	return useSuspenseQuery(runsQueryOptions(page, perPage, term, instrumentId));
+	return useSuspenseQuery(runsQueryOptions(page, perPage, term, instrumentIds));
 }
 
 /** Query options for a single run. */

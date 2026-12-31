@@ -55,13 +55,53 @@ describe("<RunList />", () => {
 		expect(await screen.findByText("No matching runs")).toBeInTheDocument();
 	});
 
-	it("keeps the instrument filter through a search, until it is cleared", async () => {
+	it("filters by instruments picked from the popover, and removes one", async () => {
+		mockFindInstruments([
+			createFakeInstrument({ id: 3, name: "Hall" }),
+			createFakeInstrument({ id: 4, name: "Lab" }),
+		]);
+		const findRuns = mockFindRuns([createFakeRun()]);
+		const { router } = await renderRoute("/runs?page=2");
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Instruments" }),
+		);
+		await userEvent.click(await screen.findByRole("option", { name: "Hall" }));
+		await waitFor(() =>
+			expect(router.state.location.searchStr).toBe("?instrument=3"),
+		);
+		await userEvent.click(screen.getByRole("option", { name: "Lab" }));
+
+		await waitFor(() =>
+			expect(findRuns).toHaveBeenLastCalledWith({
+				data: { instrumentIds: [3, 4], page: 1, perPage: 25, term: "" },
+			}),
+		);
+
+		await userEvent.keyboard("{Escape}");
+		await userEvent.click(
+			await screen.findByRole("button", {
+				name: "Remove Hall instrument filter",
+			}),
+		);
+
+		await waitFor(() =>
+			expect(router.state.location.searchStr).toBe("?instrument=4"),
+		);
+		expect(
+			screen.queryByRole("button", { name: "Remove Hall instrument filter" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("reads a link with one instrument and keeps it through a search", async () => {
 		mockFindInstruments([createFakeInstrument({ id: 3, name: "Hall" })]);
 		const findRuns = mockFindRuns([createFakeRun()]);
 		const { router } = await renderRoute("/runs?instrument=3");
 
 		expect(
-			await screen.findByText("Showing only runs from Hall"),
+			await screen.findByRole("button", {
+				name: "Remove Hall instrument filter",
+			}),
 		).toBeInTheDocument();
 
 		await userEvent.type(
@@ -70,33 +110,37 @@ describe("<RunList />", () => {
 		);
 		await waitFor(() =>
 			expect(findRuns).toHaveBeenLastCalledWith({
-				data: { instrumentId: 3, page: 1, perPage: 25, term: "A" },
+				data: { instrumentIds: [3], page: 1, perPage: 25, term: "A" },
 			}),
 		);
 
 		await userEvent.click(
-			await screen.findByRole("button", { name: "Show all runs" }),
+			await screen.findByRole("button", { name: "Clear search term" }),
 		);
 
 		await waitFor(() =>
-			expect(router.state.location.search).toEqual({ term: "A" }),
+			expect(router.state.location.searchStr).toBe("?instrument=3"),
 		);
-		expect(
-			screen.queryByRole("button", { name: "Show all runs" }),
-		).not.toBeInTheDocument();
+		expect(screen.getByRole("textbox", { name: "Search runs" })).toHaveValue(
+			"",
+		);
 	});
 
-	it("says when the instrument does not exist", async () => {
+	it("keeps an instrument that does not exist removable", async () => {
 		mockFindInstruments([]);
 		mockFindRuns([]);
-
-		await renderRoute("/runs?instrument=404");
+		const { router } = await renderRoute("/runs?instrument=404");
 
 		expect(
-			await screen.findByText("This instrument doesn't exist."),
+			await screen.findByText("No runs match the current search and filters."),
 		).toBeInTheDocument();
-		expect(
-			screen.getByText("There are no runs from this instrument."),
-		).toBeInTheDocument();
+
+		await userEvent.click(
+			await screen.findByRole("button", {
+				name: "Remove Instrument 404 instrument filter",
+			}),
+		);
+
+		await waitFor(() => expect(router.state.location.search).toEqual({}));
 	});
 });

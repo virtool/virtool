@@ -13,6 +13,7 @@ import {
 	desc,
 	eq,
 	ilike,
+	inArray,
 	isNotNull,
 	isNull,
 	min,
@@ -80,8 +81,8 @@ export type UpdateRunValues = {
 
 /** Options accepted by {@link findRuns}. */
 export type FindRunsOptions = {
-	/** Keep only runs on this instrument */
-	instrumentId?: number;
+	/** Keep only runs on any of these instruments. Empty keeps every run. */
+	instrumentIds?: number[];
 	page: number;
 	perPage: number;
 
@@ -347,13 +348,13 @@ export async function getRun(
 
 export async function findRuns(
 	db: Db,
-	{ instrumentId, page, perPage, term }: FindRunsOptions,
+	{ instrumentIds = [], page, perPage, term }: FindRunsOptions,
 ): Promise<RunSearchResult> {
 	const pattern = toSearchPattern(term);
 	const filter = and(
-		instrumentId === undefined
-			? undefined
-			: eq(runs.instrumentId, instrumentId),
+		instrumentIds.length > 0
+			? inArray(runs.instrumentId, instrumentIds)
+			: undefined,
 		term
 			? or(
 					ilike(runs.name, pattern),

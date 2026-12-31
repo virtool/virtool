@@ -1,13 +1,13 @@
 import { DEFAULT_PER_PAGE, type Paginated, paginated } from "@app/pagination";
-import { rowIdOptional, str } from "@app/searchParams";
+import { numberArray, str } from "@app/searchParams";
 import RunList from "@runs/components/RunList";
 import type { SearchSchemaInput } from "@tanstack/react-router";
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 
 /** Search params for this route. */
 type RunsSearch = Paginated & {
-	/** The id of the instrument the list is limited to */
-	instrument?: number;
+	/** The ids of the instruments the list is limited to */
+	instrument: number[];
 	term: string;
 };
 
@@ -16,14 +16,16 @@ function validateRunsSearch(
 ): RunsSearch {
 	return {
 		...paginated(input),
-		instrument: rowIdOptional(input.instrument),
+		instrument: numberArray(input.instrument, []),
 		term: str(input.term, ""),
 	};
 }
 
 export const Route = createFileRoute("/_authenticated/runs/")({
 	validateSearch: validateRunsSearch,
-	search: { middlewares: [stripSearchParams({ page: 1, term: "" })] },
+	search: {
+		middlewares: [stripSearchParams({ instrument: [], page: 1, term: "" })],
+	},
 	loaderDeps: ({ search: { instrument, page, term } }) => ({
 		instrument,
 		page,
@@ -47,7 +49,7 @@ function RunsRoute() {
 
 	return (
 		<RunList
-			instrumentId={search.instrument}
+			instrumentIds={search.instrument}
 			page={search.page}
 			setSearch={(next, options) =>
 				navigate({

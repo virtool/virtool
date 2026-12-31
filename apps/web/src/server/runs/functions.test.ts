@@ -122,13 +122,13 @@ describe("claimRun", () => {
 });
 
 describe("findRuns", () => {
-	it("limits the list to the requested instrument", async () => {
+	it("limits the list to the requested instruments", async () => {
 		const userId = await signIn(db, getRequest, { administratorRole: null });
 		await upsertInstrumentAndRun(db, identity, userId);
 
 		await expect(
 			call("findRunsFn", {
-				instrumentId: 987654,
+				instrumentIds: [987654],
 				page: 1,
 				perPage: 25,
 				term: "",
